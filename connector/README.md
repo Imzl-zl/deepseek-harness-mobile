@@ -27,9 +27,10 @@
 > 这条范围放行 **0.2.2 整条线**：`0.2.2-rc.5` 及之后的每个 rc 与 `0.2.2` 正式版都算兼容，
 > 只挡 `0.2.3` 起的版本 —— 上界写成 `-0` 是故意的，判据是
 > `semver.satisfies(runtime, range, { includePrerelease: true })`（`packages/boot/app-boot/src/plugin-compatibility.ts:52`）。
-> 下界是 `rc.5` 而不是 `rc.1`：`0.2.2-rc.5` 把 `listChildren` 从 `SubagentRuntime` 上删了、
-> 并从 `prompt` 请求里去掉 `parentSessionId`/`mode`，本版按新形状改过，旧 rc 上的子代理面不再保证。
-> 停在 `0.2.2-rc.1`~`rc.4` 的宿主请装 `0.1.32`；停在 0.2.1 线的请装 `0.1.20`。
+> 下界是 `rc.5` 而不是 `rc.1`：`0.2.2-rc.5` 的 `subagent.prompt` 请求形状变了
+> （去掉 `parentSessionId` 与 `mode`），本版按新形状发送；`rc.1`~`rc.4` 把这几个字段当**必填**，
+> 收到本版的载荷会被拒。所以停在 `0.2.2-rc.1`~`rc.4` 的宿主请继续用 `0.1.32`，
+> 停在 0.2.1 线的请用 `0.1.20`。
 > 取舍见 `.agents/notes/implemented/2026-12-03-dsh-022-rc5-raise.md`。
 
 ## 安装

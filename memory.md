@@ -4,12 +4,15 @@
 
 ## 现在（2026-12-03 · connector 0.1.33 已发布到 npm；v0.2.25 是线上 App 版）
 
-issue #17「支持 0.2.2-rc5」**我先前判断错了**。第一轮只看 `engines.dsh` 范围，说「已支持、不用改依赖」（[50dbb8d](https://github.com/Imzl-zl/deepseek-harness-mobile/commit/50dbb8d)，那轮顺手修了 README 停在 0.2.1 线的错）。把依赖真抬到 rc.5 跑 `tsc` 才暴露：rc.5 删了 `SubagentRuntime.listChildren`（rc.1 的 `lib/index.js:3162` 有，rc.5 原型上 `undefined`），并从 `SubagentPromptRequest` 去掉 `parentSessionId`/`mode`。**这两条都没写进 rc.2~rc.5 的 41 条升级条目** —— 读文档发现不了，`tsc` 才是探测器。
+issue #17「支持 0.2.2-rc5」这个事我先后判断错两次，**纠正后的真相**：rc.5 确实改了 `subagent` 的类型契约（`listChildren` 从类上删除、`prompt` 请求去掉 `parentSessionId`/`mode`，且这 3 条都没写进 rc.2~rc.5 的 41 条升级条目），但**运行路径本来就没坏** —— `children()` 全仓 0 调用点（死代码）、多余字段被 zod 默认 `strip` 静默丢弃（`safeParse` 通过）。所以 0.1.32 在 rc.5 上并不像我在 issue 里说的那样会 `TypeError`/被拒；**那两条公开诊断是错的，已在笔记与 README 里更正**。
+
+真正必须收窄下界的理由在**反方向**：rc.1~rc.4 把 `parentSessionId`、`mode` 当必填，0.1.33 不发送 → 在那些版本上必被拒。
 
 - 代码在 [b865a57](https://github.com/Imzl-zl/deepseek-harness-mobile/commit/b865a57)：三处基线抬 rc.5、`engines.dsh` = `>=0.2.2-rc.5 <0.2.3-0`、版本 `0.1.33`、删 `SubagentsPort.children`、`deliver` 不再发父级。CI 全绿（protocol/relay/connector/app 四 job）。
 - **已发布**：`connector-v0.1.33` → `publish-connector` success，npm `latest` = **0.1.33**、provenance 已签（SLSA v1）；registry 有约 3 分钟传播延迟，别看到 404 就说没发。`dist.fileCount` 7 / 解包 609,454 B / 产物 `listChildren` 0 处。
 - **connector-only 标签不触发 `release.yml`**（那只认 `v*`），所以 GitHub Release 里没有 0.1.33 的 tgz；历史上 0.1.1~0.1.19 都是这样，不是漏产物。
-- **未真机验**：子代理投递没在真机跑过；本机 `desktop` profile 仍是 `0.1.32`（用户自己装）。
+- **未真机验**：子代理投递没在真机跑过。已在 rc.5 实机跑过测试 profile：插件挂载成功、管理面 `/status|transport|advertise` 均 200、`caps.subagents=true`。
+- **issue #17 仍未收口**：用户说「又有新问题」但没给症状/日志/哪个面，我无法复现；需要这三样才能继续。
 - 代价：`engines.dsh` 下界抬到 rc.5，`rc.1`~`rc.4` 宿主判不兼容，可继续装 `0.1.32`。取舍见 [rc5 抬线笔记](<.agents/notes/implemented/2026-12-03-dsh-022-rc5-raise.md>)；[同线 rc 笔记](<.agents/notes/implemented/2026-12-03-connector-engines-same-line-prereleases.md>) 已被它取代。
 
 - 发行提交 283a6dbc86f935394ea19c6700d46360be57023b（两个提交：43de918 表格滚动条、283a6db 工作区行）；App v0.2.25（基础28）与connector-v0.1.32两个annotated tag均指向它。
