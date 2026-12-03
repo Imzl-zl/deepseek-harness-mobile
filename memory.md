@@ -2,10 +2,13 @@
 
 > 覆盖快照；正式契约在 docs，因果在决策笔记，稳定命令在 tools。
 
-## 现在（2026-12-03 · v0.2.25 / connector 0.1.32 已发布；issue #17 收口）
+## 现在（2026-12-03 · connector 0.1.33 已出码未发布；v0.2.25 是线上版）
 
-issue #17「更新一下依赖，支持 0.2.2-rc5」是**文档错**，不是范围错：`engines.dsh` 一直是 `>=0.2.2-rc.1 <0.2.3-0`（0.2.2 整条线），npm `latest=0.1.32` 实测兼容 `0.2.2-rc.5`；误导来自 `connector/README.md`（= npm 包页正文）的要求表还停在 0.2.1 线。已修文档 + 补用例（[50dbb8d](https://github.com/Imzl-zl/deepseek-harness-mobile/commit/50dbb8d)），CI 全绿，issue 已回两条。**没有抬 devDependencies，也没有发新版本** —— 兼容判定不看它们，理由见 [决策笔记](<.agents/notes/implemented/2026-12-03-connector-engines-same-line-prereleases.md>)。
-npm 上的 README 仍显示旧表，要等下次发版才同步；GitHub 上是现行值。
+issue #17「支持 0.2.2-rc5」**我先前判断错了**。第一轮只看 `engines.dsh` 范围，说「已支持、不用改依赖」（[50dbb8d](https://github.com/Imzl-zl/deepseek-harness-mobile/commit/50dbb8d)，那轮顺手修了 README 停在 0.2.1 线的错）。把依赖真抬到 rc.5 跑 `tsc` 才暴露：rc.5 删了 `SubagentRuntime.listChildren`（rc.1 的 `lib/index.js:3162` 有，rc.5 原型上 `undefined`），并从 `SubagentPromptRequest` 去掉 `parentSessionId`/`mode`。**这两条都没写进 rc.2~rc.5 的 41 条升级条目** —— 读文档发现不了，`tsc` 才是探测器。
+
+- 已在 [b865a57](https://github.com/Imzl-zl/deepseek-harness-mobile/commit/b865a57) 修完：三处基线抬 rc.5、`engines.dsh` = `>=0.2.2-rc.5 <0.2.3-0`、版本 `0.1.33`、删 `SubagentsPort.children`、`deliver` 不再发父级。CI 全绿（protocol/relay/connector/app 四 job）。
+- **未发布、未真机验**：`0.1.33` 还没上 npm 与 Release，子代理投递没在真机跑过。npm 上 `latest` 仍是 `0.1.32`，它在 rc.5 宿主上的子代理面是坏的（对话等其余功能正常）。
+- 代价：`engines.dsh` 下界抬到 rc.5，`rc.1`~`rc.4` 宿主判不兼容，可继续装 `0.1.32`。取舍见 [rc5 抬线笔记](<.agents/notes/implemented/2026-12-03-dsh-022-rc5-raise.md>)；[同线 rc 笔记](<.agents/notes/implemented/2026-12-03-connector-engines-same-line-prereleases.md>) 已被它取代。
 
 - 发行提交 283a6dbc86f935394ea19c6700d46360be57023b（两个提交：43de918 表格滚动条、283a6db 工作区行）；App v0.2.25（基础28）与connector-v0.1.32两个annotated tag均指向它。
 - [发行页](https://github.com/Imzl-zl/deepseek-harness-mobile/releases/tag/v0.2.25) 非draft/非prerelease，三APK与TGZ全部uploaded；notes已手写本版内容与「插件需同升0.1.32」要求。
@@ -22,7 +25,7 @@ npm 上的 README 仍显示旧表，要等下次发版才同步；GitHub 上是�
 
 ## 验证与构建
 
-- connector **945/945**、tsc0、build通过；App **2040/2040**、analyze0。
+- connector **944/944**、tsc0、build通过；App **2040/2040**、analyze0。
 - 协议454/26/49、boundary994、size、图标均PASS。
 - [同SHA CI100](https://github.com/Imzl-zl/deepseek-harness-mobile/actions/runs/45747098021) success后才推tag；[Release](https://github.com/Imzl-zl/deepseek-harness-mobile/actions/runs/45747831452) success。
 - 尺寸棘轮本轮**提了三处**（app_model 5250→5320、main 1950→1995、session_drawer 1400→1650），各在表内写明原因；同时把`DshGroupAction`抽去`ui/dsh_group_action.dart`做了一次真削减。方法数54→56、错误码35→36、`repo.info`金样方法清单+2四处同步。
