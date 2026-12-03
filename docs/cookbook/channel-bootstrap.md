@@ -31,7 +31,7 @@ node mock/proto/tools/verify-icons.cjs     # 改过 mock/proto 才需要
 | Node | `^22.19.0 \|\| >=24.0.0` |
 | DSH 包版本 | 公共 npm 的 **`next` tag = `0.2.0-rc.2`**(`latest` 落后很多,**不要用**) |
 | cordis / schemastery | `4.0.4` / `3.18.4`(`latest`) |
-| 兼容性判据 | `peerDependencies` 对 `@deepseek-ai/dsh*` 的范围(不是 `engines.dsh`) |
+| 兼容性判据 | 包自己的 `engines.dsh` 范围;只有缺它时才比对 `peerDependencies` 里的 `@deepseek-ai/dsh*`(`packages/boot/app-boot/src/plugin-compatibility.ts:57-73`) |
 | 插件接入 | `dsh.bundle.patch` → `cordis.patch.yml`(`insert` 4 行) |
 
 1.1 写 `.agents/notes/implemented/<今天>-connector-workspace-shape.md`,记录:本仓库引入第一套 `package.json` / pnpm(属于"流程与工具链"非平凡改动)、选 pnpm 的理由、peer 精确版本的升级代价。

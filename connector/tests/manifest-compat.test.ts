@@ -11,6 +11,8 @@
  * 取舍与代价见 `.agents/notes/implemented/2026-11-05-connector-engines-upper-bound.md`。
  * 「为什么两条宿主线各发一个版本、而不是放宽这一条范围」见
  * `.agents/notes/implemented/2026-11-05-dual-track-host-version-lines.md`。
+ * 「为什么同一条线上更靠后的 rc 自动算兼容、而不是跟着抬 devDependencies」见
+ * `.agents/notes/implemented/2026-12-03-connector-engines-same-line-prereleases.md`。
  */
 import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
@@ -20,9 +22,10 @@ import { test } from "node:test"
 
 /** `semver` 不带类型声明；这里只借三个函数，签名按 semver 7 的实际行为写。 */
 const semver = createRequire(import.meta.url)("semver") as {
-  parse: (version: string) => { major: number; minor: number; patch: number } | null
+  parse: (version: string) => { major: number; minor: number; patch: number; prerelease: (string | number)[] } | null
   satisfies: (version: string, range: string, options: { includePrerelease: boolean }) => boolean
   minVersion: (range: string) => { version: string } | null
+  gt: (left: string, right: string) => boolean
 }
 
 interface Manifest {
@@ -79,6 +82,31 @@ test("engines.dsh 的下界就是被测版本，上界挡住下一条线的全�
       semver.satisfies(probe, range, { includePrerelease: true }),
       false,
       `engines.dsh 放行了没测过的 ${probe}（上界要写成 <${nextLine}-0）`,
+    )
+  }
+})
+
+test("同一条线上更靠后的预发布与正式版都放行", () => {
+  const range = manifest.engines?.dsh
+  assert.ok(range !== undefined && range !== "", "package.json 缺少 engines.dsh")
+  const [pinned] = dshVersions()
+  assert.ok(pinned !== undefined, "没有找到任何 @deepseek-ai/dsh* 依赖")
+  const parsed = semver.parse(pinned)
+  assert.ok(parsed !== null, `无法解析版本 ${pinned}`)
+
+  // 下界是 0.2.2-rc.1 时，0.2.2-rc.5 仍属于同一条 0.2.2 线：宿主跟着官方往前挪 rc 是常态
+  // （issue #17 就是在问这个），范围不该每出一个 rc 就重新论证一次。
+  const line = `${String(parsed.major)}.${String(parsed.minor)}.${String(parsed.patch)}`
+  const rcNumber = typeof parsed.prerelease[1] === "number" ? parsed.prerelease[1] : 1
+  const later = `${line}-rc.${String(rcNumber + 4)}`
+  assert.ok(semver.gt(later, pinned), `探针 ${later} 必须晚于下界 ${pinned}`)
+  for (const probe of [later, line]) {
+    // 探针本身必须是合法版本：写错了会让下面的断言空转，等于没有这条用例。
+    assert.ok(semver.parse(probe) !== null, `探针 ${probe} 不是合法版本`)
+    assert.equal(
+      semver.satisfies(probe, range, { includePrerelease: true }),
+      true,
+      `engines.dsh 把同一条线上的 ${probe} 判成不兼容`,
     )
   }
 })
