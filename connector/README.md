@@ -37,11 +37,11 @@
 **两条通道，装哪个都行**（当前都指向 `0.1.33`）：
 
 ```bash
-# ① npm（DSH 插件面板里按包名装 = 走这条）
+# ① npm（DSH 插件面板里按包名装 = 走这条；已带 provenance）
 dsh plugin --profile <profile> add dsh-mobile-connector
 
-# ② GitHub Release 的 tgz（面板「安装」里也能直接粘这个 URL）
-#    文件名带版本号，换成最新 Release 里那个：dsh-mobile-connector-<版本>.tgz
+# ② GitHub Release 的 tgz —— 只在打过 v* 标签的批次里有；
+#    connector-only 发版（connector-v*）只上 npm，见 docs/cookbook/release.md §2.5
 dsh plugin --profile <profile> add \
   https://github.com/Imzl-zl/deepseek-harness-mobile/releases/download/<tag>/dsh-mobile-connector-<版本>.tgz
 ```
