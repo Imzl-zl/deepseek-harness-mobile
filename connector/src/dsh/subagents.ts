@@ -10,9 +10,11 @@
  *    （**只有** `reason`，没有 `activity`/`mode`/`label`）
  *    （`packages/subagent/subagent/src/control-types.ts:53-70`）。
  *    不拍平的话手机侧会按 child 渲染诊断行、拿到一屏 `undefined`。
- * 2. **只用 `listDescendants` 提供活动态**：`listChildren` 的返回里**根本没有** `activity`
- *    字段（`subagent/src/projection-types.ts:10-19` 只有 `{id, createdAt, mode, label?}`），
- *    只有 `listDescendants` 的行才有（`subagent/src/list-children.ts:16-21`）。
+ * 2. **活动态只来自 `listDescendants`**：宿主的直接子级清单（旧的 `listChildren`）
+ *    行里**根本没有** `activity`（`subagent/src/projection-types.ts:10-19` 只有
+ *    `{id, createdAt, mode, label?}`）。`0.2.2-rc.5` 起 `listChildren` 不再是
+ *    `SubagentRuntime` 的方法（只在包内当自由函数用），直接子级改读 `subagentCatalog` 投影
+ *    （`docs/subsystems/subagent-page.md`），本文件不再提供 children 端口。
  *
  * `activity` 的语义必须如实传达：取值是 `'running' | 'inactive'`，**只表达会话当前是否驻留**，
  * 源码注释原文 "This does not encode a durable outcome or guarantee continuation delivery"
@@ -22,9 +24,9 @@
  * （`packages/client/ui-subagent/src/client/SubagentHeaderLineage.tsx:243-249`）。
  * 所以本文件**不**把 `inactive` 翻译成任何像「已结束」的措辞。
  *
- * 依赖较重且失败策略不对称：`listChildren` 需要 `sessionQuery` 与 `subagentCatalog` 投影
- * （`list-children.ts:36-52`），`listDescendants` 还要 `sessions`（`:69-75`）；
- * **root 读失败整体 reject，子分支不可读只让那一行降级成诊断**（`:100-109`）。
+ * 依赖较重且失败策略不对称：`listDescendants` 需要 `sessions` 与 `subagentCatalog` 投影
+ * （`list-children.ts:67-75`）；**root 读失败整体 reject，子分支不可读只让那一行降级成诊断**
+ * （`:110-125`）。
  */
 import type { SubagentRuntime } from '@deepseek-ai/dsh-subagent'
 
@@ -41,14 +43,6 @@ import type { PromptPart } from './sessions.js'
  * 未知取值不静默当默认值。
  */
 export type SubagentMode = 'one-shot' | 'continuable' | 'unknown' | 'external'
-
-/** `listChildren` 的行。**没有活动态** —— 原始类型里就没有。 */
-export interface SubagentEntry {
-  id: string
-  createdAt: number
-  mode: SubagentMode
-  label?: string
-}
 
 /** 拍平后的子代理行。`diagnostic` 不是「一个子代理」，是一条读不出来的分支。 */
 export type SubagentRow =
@@ -74,8 +68,6 @@ export type SubagentRow =
 
 /** 给可继续子会话投递一条人写的消息（`subagent.prompt` 的落点）。 */
 export interface SubagentDelivery {
-  /** 父会话的 DSH id（宿主要按它找"活着的直接父级"）。 */
-  parentSessionId: string
   /** 子会话的 DSH id。 */
   childSessionId: string
   /** **人铸的幂等键**：宿主把它持久在被接受的那条消息上。 */
@@ -86,8 +78,6 @@ export interface SubagentDelivery {
 }
 
 export interface SubagentsPort {
-  /** 直接子代；无活动态。 */
-  children(dshSessionId: string, signal?: AbortSignal): Promise<readonly SubagentEntry[]>
   /** 递归子代，带活动态与深度。 */
   descendants(dshSessionId: string, signal?: AbortSignal): Promise<readonly SubagentRow[]>
   /**
@@ -96,29 +86,20 @@ export interface SubagentsPort {
    * **这是子会话唯一的写入口**：对子会话直接调 `sessionController.prompt` 会被
    * 宿主拒成 `internal: session "…" is owned by subagent routing`
    * （2026-10-21 真机实测：手机上表现成「发送失败」）。DSH 的入口是
-   * `SubagentRuntime.prompt`（`packages/subagent/subagent/src/index.ts:447` 的
-   * `@Remote('prompt')`，服务键 `subagents`，请求形状 `control-types.ts:94-112`）。
+   * `SubagentRuntime.prompt`（`packages/subagent/subagent/src/index.ts:491` 的
+   * `@Remote('prompt')`，服务键 `subagents`）。**`0.2.2-rc.5` 起请求里不再有
+   * `parentSessionId` 与 `mode`**：宿主自己按 `childSessionId` 找到所在子代理树的根
+   * （`control-types.ts` 的 `SubagentPromptRequest` 只剩
+   * `requestId` / `childSessionId` / `delivery` / `content` / `clientTimeZone`）。
    */
   deliver(request: SubagentDelivery, signal?: AbortSignal): Promise<{ messageId: string }>
 }
 
 export function createSubagentsPort(subagents: SubagentRuntime): SubagentsPort {
   return {
-    async children(dshSessionId, signal) {
-      // `listChildren(parentSessionId, signal?): Promise<SubagentCatalogEntry[]>`
-      // （`packages/subagent/subagent/src/index.ts:374`）。
-      const entries = await subagents.listChildren(dshSessionId as never, signal)
-      return entries.map((entry) => ({
-        id: entry.id,
-        createdAt: entry.createdAt,
-        mode: entry.mode,
-        ...(entry.label === undefined ? {} : { label: entry.label }),
-      }))
-    },
-
     async descendants(dshSessionId, signal) {
       // `listDescendants(rootSessionId, signal?): Promise<SubagentDescendantListEntry[]>`
-      // （`packages/subagent/subagent/src/index.ts:393`）。
+      // （`packages/subagent/subagent/src/index.ts:467`）。
       const entries = await subagents.listDescendants(dshSessionId as never, signal)
       return entries.map((entry): SubagentRow => {
         const base = { id: entry.id, parentId: entry.parentId, depth: entry.depth }
@@ -138,15 +119,17 @@ export function createSubagentsPort(subagents: SubagentRuntime): SubagentsPort {
 
     async deliver(request, signal) {
       // `prompt(request: SubagentPromptRequest, signal): Promise<SubagentPromptReceipt>`
-      // （`packages/subagent/subagent/src/index.ts:447-448`）。
-      // `mode` 是**必填判别式**（`control-types.ts:97`）：只有可继续子会话能收人写的消息，
-      // 一次性 / 外部任务的子会话在手机上本来就是只读框（`docs/subsystems/subagent-page.md` §5）。
+      // （`packages/subagent/subagent/src/index.ts:491`）。
+      // 请求里**不带** `parentSessionId` / `mode`：0.2.2-rc.5 把这两个字段从
+      // `SubagentPromptRequest` 删了，宿主按 `childSessionId` 自己解析子代理树根
+      // （`control.ts:15-17` 的 `CONTROL_ID_SCHEMAS['subagent.prompt']` 只剩
+      // `childSessionId` 与 `delivery`）。"只有可继续子会话能收人写的消息"这条纪律
+      // 仍由宿主判（拒绝时抛 `subagent/not-resumable`），一次性 / 外部任务的子会话
+      // 在手机上本来就是只读框（`docs/subsystems/subagent-page.md` §5）。
       const receipt = await subagents.prompt(
         {
           requestId: request.requestId as never,
-          parentSessionId: request.parentSessionId as never,
           childSessionId: request.childSessionId as never,
-          mode: 'continuable',
           delivery: request.delivery,
           content: request.content as never,
         },

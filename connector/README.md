@@ -20,27 +20,30 @@
 
 | 项 | 版本 |
 |---|---|
-| DSH | `>=0.2.2-rc.1 <0.2.3-0` |
+| DSH | `>=0.2.2-rc.5 <0.2.3-0` |
 | Node | `^22.19.0 \|\| >=24.0.0` |
 | 对端 | 手机 App（[Release](https://github.com/Imzl-zl/deepseek-harness-mobile/releases) 里的 APK） |
 
-> 这条范围放行 **0.2.2 整条线**：`0.2.2-rc.1` 之后的每个 rc（含 `rc.5`）与 `0.2.2` 正式版都算兼容，
+> 这条范围放行 **0.2.2 整条线**：`0.2.2-rc.5` 及之后的每个 rc 与 `0.2.2` 正式版都算兼容，
 > 只挡 `0.2.3` 起的版本 —— 上界写成 `-0` 是故意的，判据是
 > `semver.satisfies(runtime, range, { includePrerelease: true })`（`packages/boot/app-boot/src/plugin-compatibility.ts:52`）。
-> 停在 0.2.1 线的宿主请装 `0.1.20`，不要升到本包。
-> 取舍见 `.agents/notes/implemented/2026-12-03-connector-engines-same-line-prereleases.md`。
+> 下界是 `rc.5` 而不是 `rc.1`：`0.2.2-rc.5` 把 `listChildren` 从 `SubagentRuntime` 上删了、
+> 并从 `prompt` 请求里去掉 `parentSessionId`/`mode`，本版按新形状改过，旧 rc 上的子代理面不再保证。
+> 停在 `0.2.2-rc.1`~`rc.4` 的宿主请装 `0.1.32`；停在 0.2.1 线的请装 `0.1.20`。
+> 取舍见 `.agents/notes/implemented/2026-12-03-dsh-022-rc5-raise.md`。
 
 ## 安装
 
-**两条通道，装哪个都行**（当前都指向 `0.1.32`）：
+**两条通道，装哪个都行**（当前都指向 `0.1.33`）：
 
 ```bash
 # ① npm（DSH 插件面板里按包名装 = 走这条）
 dsh plugin --profile <profile> add dsh-mobile-connector
 
-# ② GitHub Release 的 tgz（面板「安装」里也能直接粘这个 URL；要最新版就换成最新 Release 里的同名文件）
+# ② GitHub Release 的 tgz（面板「安装」里也能直接粘这个 URL）
+#    文件名带版本号，换成最新 Release 里那个：dsh-mobile-connector-<版本>.tgz
 dsh plugin --profile <profile> add \
-  https://github.com/Imzl-zl/deepseek-harness-mobile/releases/download/v0.2.25/dsh-mobile-connector-0.1.32.tgz
+  https://github.com/Imzl-zl/deepseek-harness-mobile/releases/download/<tag>/dsh-mobile-connector-<版本>.tgz
 ```
 
 > **装完要重启一次 DSH**：插件热重载会让旧 fiber 先拆、新 fiber 再挂，

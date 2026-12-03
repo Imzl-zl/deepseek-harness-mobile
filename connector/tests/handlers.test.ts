@@ -137,7 +137,7 @@ test('repo.info：电脑名是展示值；取不到或为空就**不报这个字
 // 2026-10-21 真机：可继续子会话里输入框是正常的，但发出去被宿主拒成
 // `internal: session "…" is owned by subagent routing` —— 手机上表现成「发送失败」。
 // 子会话的写入口只有一个：`subagents.prompt`，父级从清单行取。
-test('subagent.prompt：父级从清单行来，投递交给子代理面（可继续那一档）', async () => {
+test('subagent.prompt：投递交给子代理面（可继续那一档），请求里不带父级', async () => {
   const deliveries: unknown[] = []
   const handlers = build({
     aliases: preloadedAliases(),
@@ -160,7 +160,6 @@ test('subagent.prompt：父级从清单行来，投递交给子代理面（可�
       cancel: () => ({ accepted: true as const }),
     },
     subagents: {
-      children: () => Promise.resolve([]),
       descendants: () => Promise.resolve([]),
       deliver: (request) => {
         deliveries.push(request)
@@ -176,9 +175,11 @@ test('subagent.prompt：父级从清单行来，投递交给子代理面（可�
     { requestId: 'p-1' },
   )
   assert.deepEqual(result, { accepted: true, messageId: 'msg-1' })
+  // 投递里**没有** `parentSessionId`：0.2.2-rc.5 把它从 `SubagentPromptRequest` 删了，
+  // 宿主按 `childSessionId` 自己解析子代理树根。父级仍要从清单行确认（下面那条用例守着），
+  // 但不再往宿主送 —— 送了就是第二份会漂的真值。
   assert.deepEqual(deliveries, [
     {
-      parentSessionId: 'dsh-parent',
       childSessionId: 'dsh-1',
       requestId: 'p-1',
       content: [{ type: 'text', text: '继续' }],
@@ -202,7 +203,6 @@ test('subagent.prompt：不是子会话就回 bad-frame（客户端用错了方�
       cancel: () => ({ accepted: true as const }),
     },
     subagents: {
-      children: () => Promise.resolve([]),
       descendants: () => Promise.resolve([]),
       deliver: () => Promise.resolve({ messageId: 'msg-1' }),
     },

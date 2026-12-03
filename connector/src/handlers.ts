@@ -955,7 +955,6 @@ export function createHandlers(deps: HandlerDeps): Partial<Record<MethodName, Me
         )
       }
       const receipt = await deps.subagents!.deliver({
-        parentSessionId: row.parentSessionId,
         childSessionId: dshChildId,
         requestId,
         content,

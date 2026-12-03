@@ -152,7 +152,7 @@ Apple 官方:静默推送在用户强杀 App 后由系统丢弃;受设备级 ene
 | 取消 | `cancel()` 保留待处理收件箱 | `src/commands.ts:511-525`(转述) |
 | 后台任务 | `list` / `readAt`(不移动模型游标)/ `kill`(仅请求,等 settled)/ `events.subscribe`;`JobId` 形如 `bash-1` 由**进程内计数器**生成、跨重启重用;无主任务并进每个会话 | `packages/jobs/jobs/src/index.ts:100-192`、`jobs-local/src/index.ts:229-231`(一手 + 转述) |
 | 任务输出截断 | 每帧 64 KiB / ring 256 KiB / 客户端尾 128 KiB;结算后 ring 裁到 16 KiB | `api/job-controller/src/index.ts:32`、`jobs-local/src/index.ts:36,39`、`api/job-controller/src/client/model.ts:16`(转述) |
-| 子代理 | `listChildren` / `listDescendants`;`activity` 只表达"会话是否驻留" | `subagent/src/index.ts:374,393`(一手) |
+| 子代理 | `listDescendants`;`activity` 只表达"会话是否驻留"(0.2.2-rc.5 起 `listChildren` 不在服务上) | `subagent/src/index.ts:467`(一手) |
 | 附件 | 图片内联 base64;文件走前置上传拿 receipt;MIME 名单实名 `mediaTypes`(`ImageMediaType`) | `api/session-controller/src/types.ts:89-97`、`packages/attachment/attachment/src/types.ts:8`(一手) |
 | 密钥 | `credentials.resolve()` **会返回值本身**;"不回传"是 Remote 面(describe)的性质 | `tool-cordis/src/api-catalog.ts:767,770,773-776`(一手) |
 | 会话落盘 | JSONL + 可选压缩(zstd/none)、sqlite 查询索引层;格式版本 **4**,迁移链 v0→v1→v2→v3→v4 | `packages/core/session/src/types.ts:89`(一手)、迁移包与压缩默认值为转述 |

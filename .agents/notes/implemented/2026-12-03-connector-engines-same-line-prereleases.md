@@ -2,6 +2,12 @@
 
 Status: implemented
 
+> **本文的结论已被取代**：同日晚些时候实测发现 `0.2.2-rc.5` 真的破坏了子代理面
+> （`SubagentRuntime.listChildren` 被删、`prompt` 请求去掉 `parentSessionId`/`mode`），
+> 连接器因此把下界抬到了 `rc.5`（`>=0.2.2-rc.5 <0.2.3-0`）。
+> 本文「同线更靠后的 rc 一律放行」的结论**在相容的 rc 之间仍成立**，但「rc.1 与 rc.5 等价」不成立。
+> 现行结论见 `.agents/notes/implemented/2026-12-03-dsh-022-rc5-raise.md`。
+
 ## Problem
 
 `connector/package.json` 写 `engines.dsh: ">=0.2.2-rc.1 <0.2.3-0"`，语义本来就是「0.2.2 整条线」：

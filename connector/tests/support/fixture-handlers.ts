@@ -691,7 +691,6 @@ export function fixtureHandlers(
     // 子代理面：只用到写的一面（`subagent.prompt`）。`deliver` 回一条确定的回执，
     // 于是那条方法的金样样本是确定的。
     subagents: {
-      children: async () => [],
       descendants: async () => [],
       deliver: async () => ({ messageId: 'msg-1' }),
     },
