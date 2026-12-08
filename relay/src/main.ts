@@ -37,6 +37,7 @@ import { createFailureLockout } from './lockout.ts'
 import { createJsonLogger } from './json-logger.ts'
 import { readMeteringState } from './metering-state.ts'
 import { startRelay, type AccountsRuntime, type ConnectorEnroll } from './server.ts'
+import { resolveStunPort, startStun, type StunServer } from './stun.ts'
 import { parseAuthConfig, type AuthConfig } from './accounts/config.ts'
 import { createAccountsDb, type AccountsDb } from './accounts/db.ts'
 import { createSmtpMailer, sendSmtpMail, type SmtpConfig } from './accounts/smtp.ts'
@@ -97,6 +98,14 @@ interface RelayConfig {
    * - `required`：只认管理员签发的令牌（`--issue-token` 或管理面板）。
    */
   connectorAuth?: 'open' | 'required'
+  /**
+   * 内置 STUN 的 UDP 端口（跨网打洞的第一步：两端先要问到自己在外面的映射）。
+   *
+   * **`0` / 不写 = 不启动**。`RELAY_STUN_PORT` 优先于这一格（见 `stun.ts`
+   * 的 `resolveStunPort`）：容器编排里映射的 UDP 端口必须与它一致。
+   * 只答 `Binding Request`，不做 TURN —— 那套属于另一台机器的事。
+   */
+  stunPort?: number
   /**
    * 自动签发总数上限（只数 `source: "auto"` 且未吊销的条目）。
    *
@@ -720,6 +729,10 @@ const lockout = createFailureLockout({
   cooldownMs: config.lockout?.cooldownMs ?? 15 * 60_000,
 })
 
+// 一份日志面给两张监听（HTTP/WS 与 UDP STUN）共用：容器里 grep 一次就够，
+// 两个时间线也不该各带一套格式。
+const log = createJsonLogger({ debug: process.env['DSH_RELAY_DEBUG'] === '1' })
+
 const relay = await startRelay({
   port: config.port ?? 8787,
   host: config.host ?? '127.0.0.1',
@@ -746,8 +759,26 @@ const relay = await startRelay({
   // 中转必须**留声**：它只转发与记账，出问题时（投递目标不在、丢弃、认证被拒）
   // 日志是唯一的线索。一行一个 JSON 事件（`json-logger.ts`）：容器里能 grep 字段，
   // 面板与排障读同一份东西。`debug` 级默认关（`DSH_RELAY_DEBUG=1` 打开）。
-  log: createJsonLogger({ debug: process.env['DSH_RELAY_DEBUG'] === '1' }),
+  log,
 })
+
+/**
+ * 可选：内置 STUN（跨网打洞的第一步）。
+ *
+ * **端口配错就让启动失败**：一个"配了 3478 但实际没在听"的中转会让客户端以为
+ * 有自建 STUN、打洞失败后再悄悄回退公共 STUN —— 那种静默降级查起来最费时间。
+ * 容器里的端口映射（`3478:3478/udp`）是否真的通了不是进程能判断的事，
+ * 归 `docs/cookbook/relay-on-a-server.md` 的验收步骤。
+ */
+let stun: StunServer | undefined
+try {
+  const stunPort = resolveStunPort(config.stunPort, process.env['RELAY_STUN_PORT'])
+  if (stunPort !== 0) stun = await startStun({ port: stunPort, log })
+} catch (error) {
+  console.error(`STUN 启动失败：${error instanceof Error ? error.message : String(error)}`)
+  await relay.close()
+  process.exit(2)
+}
 
 console.log(
   `中转已监听 ws://${config.host ?? '127.0.0.1'}:${relay.port}（摘要表 ${table.size} 条`
@@ -756,6 +787,7 @@ console.log(
   + `${config.admin === undefined ? '' : `，管理面 /admin 已启用（${config.admin.id}）`}`
   + `${accountsDb === undefined ? '' : `，账号 ${accountsDb.countUsers()} 个（注册 ${authConfig?.registration.mode ?? 'open'}`
     + `${authConfig === undefined || authConfig.registration.emailDomains.length === 0 ? '' : `，只限 ${authConfig.registration.emailDomains.map((item) => `@${item}`).join('、')}`}）`}`
+  + `${stun === undefined ? '' : `，STUN udp:${stun.port}`}`
   + `）`,
 )
 
@@ -764,7 +796,7 @@ const shutdown = (signal: string): void => {
   if (closing) return
   closing = true
   console.log(`收到 ${signal}：正在关闭`)
-  void relay.close().then(() => {
+  void Promise.all([relay.close(), stun?.close() ?? Promise.resolve()]).then(() => {
     accountsDb?.close()
     process.exit(0)
   })

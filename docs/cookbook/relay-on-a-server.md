@@ -381,6 +381,38 @@ docker compose -f relay/docker-compose.server.yml --env-file relay/.env logs --t
 
 **默认两台电脑、5 GiB/月**：在 `/admin` 的「用户」分区逐人改；降低电脑上限不踢已有电脑，要立刻收线用「停用」。
 
+## 6.9 内置 STUN（可选：UDP 3478）
+
+中转自带一个极简 STUN（`relay/src/stun.ts`）：只应答 RFC 5389 的 `Binding Request`，
+回 `XOR-MAPPED-ADDRESS`。它是**跨网打洞的第一步** —— 手机与电脑要先问到一个公网上的
+第三方"我在你眼里是什么 IP:端口"，才谈得上同时向对方的映射发包。不做 TURN、不做认证、
+不做分配，那套属于另一台机器的事。
+
+**开关**：配置里 `stunPort`（`0` / 不写 = 不启动），容器里由 `RELAY_STUN_PORT` 覆盖
+（**环境变量优先**，见 `resolveStunPort`）。`relay/docker-compose.yml` 已经配好
+`"3478:3478/udp"` + `RELAY_STUN_PORT: "3478"`；不要它就把这两行一起去掉。
+
+```bash
+# ① 容器真的在听 UDP（不是"配了但没起"）
+ss -lunp | grep ':3478'          # 期望：users:(("node",pid=…)) 那一行
+docker compose -f relay/docker-compose.server.yml logs --tail 5 relay   # 期望：STUN 已监听 udp://:::3478
+
+# ② 从**另一台机器**打一发真请求（自己回环通了不算公网通）
+node -e '
+const s=require("node:dgram").createSocket("udp4");
+const m=Buffer.alloc(20); m.writeUInt16BE(1,0); m.writeUInt16BE(0,2);
+m.writeUInt32BE(0x2112a442,4); require("node:crypto").randomBytes(12).copy(m,8);
+s.on("message",r=>{console.log("应答字节",r.length,"类型",r.readUInt16BE(0).toString(16));s.close()});
+s.send(m,3478,"<服务器公网 IP>")'
+```
+
+- 期望：**32 字节**、类型 `101`（IPv4；IPv6 对端是 44 字节）。
+- 收不到应答时先查**华为云安全组入方向 UDP 3478** —— 容器里 `ss` 有、外面打不进，
+  九成是这一层（安全组只能由账号持有人在控制台改，服务器上没有任何防火墙可配）。
+- `"3478:3478/udp"` **不能**像 8787 那样收进 `127.0.0.1`：UDP 没有柜台可站，
+  Caddy 也终结不了它，客户端必须能从公网直接打过来。它按来源 IP 限流、
+  应答大小固定（IPv4 32 / IPv6 44 字节），对伪造来源的反射放大最多 2.2 倍。
+
 ## 7. 已知边界
 
 - **中转重启会清空设备名册**：手机换票先拿到 401，但**这不是终态** —— 名册是电脑侧在

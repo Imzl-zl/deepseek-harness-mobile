@@ -41,6 +41,12 @@ services:
       # 明文 http/ws 上，连接器令牌（`Authorization: Bearer`）对链路上的任何人都可见，
       # 拿到它就能替你的电脑向中转报名册。柜台（Caddy）终结 TLS 之后再用这一行。
       - "8787:8787"
+      # **内置 STUN**（跨网打洞的第一步：两端先要问到自己在外面的映射）。
+      # 这一条**不能**像上面那样收进 127.0.0.1 —— UDP 没有柜台可站，Caddy 也终结不了它，
+      # 手机/电脑必须能从公网直接打过来。它只答 `Binding Request`、应答恒 32 字节
+      # （IPv6 44）、按来源 IP 限流，见 `relay/src/stun.ts`。
+      # 不想要就把这一条与下面的 `RELAY_STUN_PORT` 一起去掉（客户端的公共 STUN 兜底不受影响）。
+      - "3478:3478/udp"
     volumes:
       # **读写**挂载：`--issue-token` / `--revoke-token` 会改这份文件。
       # 只读部署（令牌在别处签发）可以加 `:ro`。
@@ -52,6 +58,10 @@ services:
     environment:
       # 必须与 relay.config.json 的 `port` 一致：镜像的健康检查按它连端口。
       RELAY_PORT: "8787"
+      # STUN 的 UDP 端口。**环境变量优先于配置里的 `stunPort`**（见 `stun.ts` 的
+      # `resolveStunPort`）：容器映射了哪个端口就该听哪个端口，两者不一致时
+      # 表现是"配了 STUN 但外面打不进来"，最费时间的那类。写 `0` = 不启动。
+      RELAY_STUN_PORT: "3478"
       # 若 `auth.smtp.pass` 写成 `env:RELAY_SMTP_PASS`，就在这里注入（推荐）。
       # RELAY_SMTP_PASS: ""
 

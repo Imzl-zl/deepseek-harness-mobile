@@ -15,12 +15,14 @@ import { test } from 'node:test'
 import { createDigestAuthenticator } from '../src/digest-auth.ts'
 import { startRelay } from '../src/server.ts'
 import { parseAuthConfig } from '../src/accounts/config.ts'
+import { resolveStunPort } from '../src/stun.ts'
 
 const EXAMPLE = new URL('../relay.config.example.json', import.meta.url)
 
 interface ExampleConfig {
   port: number
   host?: string
+  stunPort?: number
   // 摘要表**只放连接器令牌**：设备令牌由电脑侧签发、摘要经 POST /devices 进名册。
   // 样例里若出现 device 条目，中转会在启动时明确拒绝（见 issue-token.test.ts 的用例）。
   tokens: { kind: 'connector'; id: string; hash: string }[]
@@ -55,6 +57,8 @@ test('样例配置能真的把中继起起来（样例坏了，操作者会遇�
     assert.equal(Number.isInteger(config.quota.defaultBytes), true)
     for (const bytes of Object.values(config.quota.owners ?? {})) assert.equal(Number.isInteger(bytes), true)
   }
+  // STUN 端口：样例写的就是**我们要的那一档**（3478），且过得了启动校验。
+  assert.equal(resolveStunPort(config.stunPort, undefined), 3478, '样例的 stunPort 必须能直接启动')
 
   const authenticate = createDigestAuthenticator(config.tokens)
   const relay = await startRelay({
