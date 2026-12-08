@@ -335,6 +335,10 @@ window.__ModuleLoader__.load({
       idle: '未连接',
       foreground: '前台',
       background: '后台',
+      // 此刻这条链路（只读事实：`presence.ts` 的 live 表按"这条 socket 从哪来"给）。
+      linkLan: '局域网',
+      linkP2p: 'P2P',
+      linkRelay: '中转',
       disabled: '已停用',
       neverSeen: '还没答过话',
       deviceShort: '短码 {code}',
@@ -491,6 +495,9 @@ window.__ModuleLoader__.load({
       idle: 'not connected',
       foreground: 'foreground',
       background: 'background',
+      linkLan: 'LAN',
+      linkP2p: 'P2P',
+      linkRelay: 'relay',
       disabled: 'disabled',
       neverSeen: 'no answers yet',
       deviceShort: 'code {code}',
@@ -741,6 +748,34 @@ window.__ModuleLoader__.load({
       const hours = Math.floor(mins / 60)
       if (hours < 24) return t('hoursAgo', { n: hours })
       return t('daysAgo', { n: Math.floor(hours / 24) })
+    }
+
+    /**
+     * 此刻这条链路的说法（`presence.transportKind`）。
+     *
+     * **不认识就回空串**：老连接器不报这一格，行上少一段比编一个"中转"好 ——
+     * 后者会把"不知道"画成一个具体事实。
+     */
+    function linkLabel(kind, t) {
+      if (kind === 'lan') return t('linkLan')
+      if (kind === 'p2p') return t('linkP2p')
+      if (kind === 'relay') return t('linkRelay')
+      return ''
+    }
+
+    /**
+     * 设备那一行"状态"格：`已连接 · P2P · 前台` / `未连接`。
+     *
+     * 链路那一段**缺席就不占位**（老连接器不报它）—— 空串拼进去会留下两个点。
+     */
+    function deviceStateLine(device, t) {
+      if (!device.online) return t('idle')
+      const parts = [
+        t('running'),
+        linkLabel(device.transportKind, t),
+        device.foreground ? t('foreground') : t('background'),
+      ]
+      return parts.filter((part) => part !== '').join(' · ')
     }
 
     /** 倒计时 `m:ss`。到期返回 null（调用方据此清掉二维码）。 */
@@ -2050,8 +2085,7 @@ window.__ModuleLoader__.load({
                     device.revoked
                       ? h('span', { style: S.dim }, t('disabled'))
                       : h('span', { style: device.online ? S.ok : S.dim },
-                          `${device.online ? t('running') : t('idle')}`
-                          + `${device.online ? ` · ${device.foreground ? t('foreground') : t('background')}` : ''}`),
+                          deviceStateLine(device, t)),
                   ),
                   // 三个动作分开：**停用**是软的（断连、留记录、可解禁），
                   // **删除**是硬的（抹掉行）。用户说"记录删不了"指的就是只有前者。

@@ -1460,13 +1460,16 @@ function buildSteps(assembly: Assembly): LifecycleStep[] {
          * 抽成工厂是因为**拨号与接受两条路各要一份**（监听面每 accept 一条就调一次）。
          * 两者共用同一份 `scopeDeps`，差别只有 `dial`：接受来的连接没有拨号目标。
          */
-        const makeConnection = (binding?: DeviceBinding): Connection => {
+        const makeConnection = (binding?: DeviceBinding, transportKind?: 'lan' | 'p2p' | 'relay'): Connection => {
           // 自己的引用（`onDeviceEstablished` 回调里要用它登记 `devId → Connection`）。
           let self: Connection | null = null
           const connection = createDeviceConnection({
             identity: pcIdentity, pcId: connectorId, pairing: pairingCore, enrollment,
             scope: {
               ...scopeDeps,
+              // **这条 socket 从哪来**（局域网监听 / P2P 打通 / 中转数据通道）：
+              // 管理面的设备行要报"此刻这条链路"，而它是事实、不是配置的投影。
+              ...(transportKind === undefined ? {} : { transportKind }),
               // 握手成功时**登记这台设备的连接**：管理面停用/删除要能显式把它收掉
               // （见 `deviceAdmin` 的 `disconnect`）。同一台设备重连会覆盖旧条目，
               // 旧连接本身已经被拨号层收口（`replaced`）。
@@ -1500,7 +1503,7 @@ function buildSteps(assembly: Assembly): LifecycleStep[] {
         // （与监听面 accept 只差"没有 WS 握手"这一步 —— `DialSocket` 已经把两者抹平）。
         // `binding` 不给：设备身份仍由接下来的 E2EE 握手从 `hello` 里认。
         attachP2p = (socket) => {
-          makeConnection().attach(socket)
+          makeConnection(undefined, 'p2p').attach(socket)
         }
 
         /**
@@ -1600,7 +1603,7 @@ function buildSteps(assembly: Assembly): LifecycleStep[] {
               const record = devicesTable?.get(binding.deviceId)
               return record !== undefined && record.revokedAt === undefined
             },
-            createData: makeConnection,
+            createData: (binding) => makeConnection(binding, 'relay'),
           })
           connection.start()
         }
@@ -1649,7 +1652,7 @@ function buildSteps(assembly: Assembly): LifecycleStep[] {
             accept: (request) => {
               // `?pair=` 在 = 这条连接是配对候选（用途在**建连接之前**就要定，
               // 握手第一步要拿候选公钥验签）；否则是已配对设备的普通直连。
-              const accepted = makeConnection(bindingOfUpgrade(request))
+              const accepted = makeConnection(bindingOfUpgrade(request), 'lan')
               return {
                 port: accepted,
                 attach: (socket) => accepted.attach(socket as DialSocket),
@@ -1874,6 +1877,11 @@ function buildSteps(assembly: Assembly): LifecycleStep[] {
                     ...(lastInteractedAt === undefined
                       ? {}
                       : { lastInteractedAt: Math.max(0, ...Object.values(lastInteractedAt)) }),
+                    // 此刻这条链路（只读事实；离线时没有）。**不按配置猜** ——
+                    // 同一台设备换网后会在局域网 / P2P / 中转之间变。
+                    ...(present?.transportKind === undefined
+                      ? {}
+                      : { transportKind: present.transportKind }),
                   },
                 ]
               }).sort(compareDevicesForDisplay)

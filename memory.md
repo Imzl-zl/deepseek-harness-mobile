@@ -36,12 +36,13 @@
   `data/p2p_trigger.dart` 的五条判据（serving + 走中转 + `caps.p2p` + 策略 auto +
   本周期没试过）调一次协调器；打通就 `EndpointTransport.adopt` + 一次正常重连
   （关旧、握手、水位续接全走既有语义）。
-  **还差最后一截**：连接卡显示「P2P 直连」（`EndpointTransport.onP2p` 已有事实，
-  界面还没读）、面板上的 `enableP2p` 勾选、电脑侧 `transportKind` 的只读可观测性。
+  **还差最后一截**：面板上的 `enableP2p` 勾选（配置字段与判据都有，只差那一格表单）——
+  在那之前关掉 P2P 只能改配置文件。电脑侧的 `transportKind` 已接（管理面设备行显示
+  「已连接 · P2P · 前台」），但**真值要等真机打通一次**。
 
 ## 本轮验证（都是实跑数字）
 
-- connector：`tsc` 0 错、`build` ok、`pnpm test` **984/984**。
+- connector：`tsc` 0 错、`build` ok、`pnpm test` **985/985**。
 - app：`dart analyze --fatal-infos` 0、`dart format` 0 changed、`flutter test` **2076/2076**。
 - 协议：fixtures **454** / loopback **26** / 向量 **49** / P2P 向量 **42**。
 - 边界 `verify-platform-boundary` **1047**、尺寸棘轮 PASS、

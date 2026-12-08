@@ -27,6 +27,9 @@
  * 见 `.agents/notes/implemented/2026-10-10-interaction-to-phone-chain.md`。
  */
 
+/** 这台设备的链路走的是哪条腿。**只读事实**（由装配层在逐连接装配时给定）。 */
+export type TransportKind = 'lan' | 'p2p' | 'relay'
+
 /** 一台设备的状态快照（管理面与 presence 的读取面共用这一个形状）。 */
 export interface DeviceState {
   id: string
@@ -36,6 +39,13 @@ export interface DeviceState {
   pairedAt: number
   /** 按会话记的"最近答话时间"（管理面排序用）。 */
   lastInteractedAt?: Record<string, number>
+  /**
+   * 此刻这条在线连接的链路（局域网直连 / P2P / 中转）。
+   *
+   * **不按配置猜**：同一台设备可能这次走局域网、下次走中转，而界面要说的是
+   * "此刻这条"。离线时不带这个字段（没有"链路"可言）。
+   */
+  transportKind?: TransportKind
 }
 
 /** 手机声明的应用态（契约 §5.4 的 `sync.hello.app`）。 */
@@ -47,6 +57,8 @@ export interface LiveDeviceRecord {
   foreground: boolean
   subscribed: string[]
   lastInteractedAt?: Record<string, number>
+  /** 这条连接的链路（见 `DeviceState.transportKind`）。 */
+  transportKind?: TransportKind
   /**
    * 占着这条记录的那一条连接（不透明令牌，由连接层给）。
    *
@@ -69,8 +81,10 @@ export interface DevicePresence extends PresenceDevices {
    *
    * @param holder - 这条连接的令牌（连接层给）。同一台设备重连时新令牌覆盖旧令牌，
    *   之后旧连接的 `offline` 不会误删新连接占上的服务位。
+   * @param transportKind - 这条连接走哪条腿（局域网 / P2P / 中转）。**装配层给定、只读**：
+   *   它是"此刻这条"的事实，不是配置的投影（同一台设备换网后会变）。
    */
-  online(devId: string, holder?: object): void
+  online(devId: string, holder?: object, transportKind?: TransportKind): void
   /**
    * 连接离开服务态（断开 / 重连中 / 插件卸载）。**整条记录作废**，不只是置离线。
    *
@@ -136,6 +150,7 @@ export function createDevicePresence(options: PresenceDevices): DevicePresence {
         foreground: record.foreground,
         subscribed: record.subscribed,
         ...(record.lastInteractedAt === undefined ? {} : { lastInteractedAt: record.lastInteractedAt }),
+        ...(record.transportKind === undefined ? {} : { transportKind: record.transportKind }),
       })
     }
     return rows
@@ -144,12 +159,16 @@ export function createDevicePresence(options: PresenceDevices): DevicePresence {
   return {
     pairedAtOf: options.pairedAtOf,
 
-    online(devId, holder) {
+    online(devId, holder, transportKind) {
       const record = recordOf(devId)
       record.online = true
       // **新连接接管记录**：同一台设备换网重连时，旧连接之后迟到的 offline
       // 会因为这个令牌不同而**什么都不做**（见 `offline`）。
       if (holder !== undefined) record.holder = holder
+      // 链路随连接一起换：P2P 打通后的换腿就是"同一条连接换了一条腿"，
+      // 所以这里要**覆盖**而不是只在缺席时补。
+      if (transportKind !== undefined) record.transportKind = transportKind
+      else delete record.transportKind
     },
 
     offline(devId, holder) {

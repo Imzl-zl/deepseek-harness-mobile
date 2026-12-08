@@ -109,6 +109,13 @@ export interface AdminDeviceRow {
   foreground: boolean
   /** 最后交互时刻（毫秒）；从未交互过就没有这个字段。 */
   lastInteractedAt?: number
+  /**
+   * 此刻这条在线连接的链路：`lan` / `p2p` / `relay`。
+   *
+   * **只读、只报事实**（来自 `presence.ts` 的 live 表，由装配层按"这条 socket 从哪来"给定）。
+   * 离线时不带这个字段；老连接器也没有它 —— 界面退回只显示在线/离线。
+   */
+  transportKind?: 'lan' | 'p2p' | 'relay'
 }
 
 export interface AdminDeps {

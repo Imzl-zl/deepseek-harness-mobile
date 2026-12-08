@@ -49,6 +49,30 @@ test('四个上报时机各自改变判定输入', () => {
   assert.deepEqual(presence.devices()[0]?.subscribed, ['sid_2'])
 })
 
+test('链路种类：随连接一起报，换腿覆盖，缺了就如实不带这个字段', () => {
+  const presence = makePresence(PAIRED)
+
+  // 局域网直连连上：带 `lan`。
+  presence.online('dev-a', undefined, 'lan')
+  assert.equal(presence.devices()[0]?.transportKind, 'lan')
+
+  // 同一台设备换腿（P2P 打通后的那条新连接）：**覆盖**，不是并列。
+  presence.online('dev-a', undefined, 'p2p')
+  assert.equal(presence.devices()[0]?.transportKind, 'p2p')
+
+  // 老连接器 / 不报链路：字段**缺席**（不是空串，也不是猜一个 `relay`）。
+  presence.online('dev-b', undefined)
+  const devB = presence.devices().find((row) => row.id === 'dev-b')
+  assert.equal(devB?.transportKind, undefined, '没报就不该有这一格')
+
+  // 断开 ⇒ 整条作废，链路事实也跟着消失（离线没有"这条链路"可言）。
+  presence.offline('dev-a')
+  assert.equal(
+    presence.devices().some((row) => row.id === 'dev-a'),
+    false,
+  )
+})
+
 test('连接层认证过不等于授权过：未配对与已吊销的设备都不出现在列表里', () => {
   const presence = makePresence({ 'dev-a': 100, 'dev-b': undefined })
   presence.online('dev-a')

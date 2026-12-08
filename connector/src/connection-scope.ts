@@ -18,7 +18,7 @@ import {
 } from './observability.js'
 import type { Idempotency } from './idempotency.js'
 import type { SessionBuffer } from './session-buffer.js'
-import type { DeviceAppState } from './presence.js'
+import type { DeviceAppState, TransportKind } from './presence.js'
 import type { WireFrame } from './protocol/frame.js'
 import { hostStatePayload, type HostStateKey } from './protocol/host-state.js'
 import { ProtocolError } from './protocol/errors.js'
@@ -36,7 +36,7 @@ export interface DevicePresenceSink {
    * @param holder - 这条连接的令牌：同一台设备换网重连时，旧连接迟到的 `offline`
    *   靠它认出"记录已经不属于我了"（见 `presence.ts` 的 `offline`）。
    */
-  online(devId: string, holder?: object): void
+  online(devId: string, holder?: object, transportKind?: TransportKind): void
   /** 连接离开服务态（令牌不同则视为旧连接迟到，不删记录）。 */
   offline(devId: string, holder?: object): void
   /** 手机声明前后台态（`sync.hello`）。 */
@@ -73,6 +73,13 @@ export interface ConnectionScopeDeps {
    * 仍然能答，只是不上报前后台态。
    */
   presence?: DevicePresenceSink
+  /**
+   * 这条连接走哪条腿（局域网直连 / P2P / 中转）。**由装配层按"这条 socket 从哪来"给定**。
+   *
+   * 只用于**上报事实**（管理面的设备行要说"此刻这条是 P2P 还是中转"）；
+   * 缺了就不报那个字段 —— 不猜、不按配置推（同一台设备换网后会变）。
+   */
+  transportKind?: TransportKind
   /**
    * 该会话上仍在途的 ask 事件（重连重投，见 `session-subscriptions.ts` 的 `pendingOf`）。
    * **可缺**：只测方法面 / 订阅骨架的用例不需要它；缺了就是"没有要重投的"。
@@ -227,7 +234,7 @@ export function createConnectionScope(
       deviceId = devId
       // 鉴权完成 = 这台设备在线了。**前台态此时仍为 false**（还没收到 `sync.hello`），
       // 于是一个刚连上的设备不会被 `foreground` 档误判成"用户正看着手机"。
-      deps.presence?.online(devId, holder)
+      deps.presence?.online(devId, holder, deps.transportKind)
       // 新身份真的连上了：重新配对替换掉的旧行现在才能裁（`index.ts` 的 `pruneReplaced`）。
       deps.onDeviceEstablished?.(devId)
     },
