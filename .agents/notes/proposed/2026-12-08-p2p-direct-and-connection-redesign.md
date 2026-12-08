@@ -8,7 +8,7 @@ Status: proposed（**P2P 部分 0 行代码**；阶段 1 已落地，见 `implem
 > - **阶段 1 余项 ✅**：配对页探到第一条可用路即自动择优（策略内、局域网优先），三块折成确认卡下方一行摘要「通过 局域网直连 配对 · 切换路径 ⌄」，一条都没通/策略冲突才展开。
 > - **阶段 2 ✅**：`relay/src/stun.ts`（RFC 5389 子集，应答恒 32/44 字节、按来源 IP 令牌桶）、`stunPort` + `RELAY_STUN_PORT`、compose `3478/udp`、12 条单测（含 RFC 5769 字节向量）。**服务器侧已上线**（容器 healthy、`:::3478` 在听）；**外部打不进 = 华为云安全组未放行 UDP 3478**（本机对照实验：同一发法对 `stun.miwifi.com` 有应答、对 `115.175.66.247` 无）。取舍见 `implemented/2026-12-08-relay-builtin-stun.md`。
 > - **阶段 3 ✅（两侧）**：`docs/subsystems/p2p-direct.md` 线级规范；`protocol/p2p-vectors.json` **42 项**跨端向量（`node:crypto` 机生成）；电脑侧 `connector/src/transport/p2p/*`、手机侧 `app/lib/core/p2p/*` + `platform/udp_socket_{io,memory}.dart`，两端各自复现同一批字节。取舍见 `implemented/2026-12-08-p2p-udp-kernel.md`。
-> - **阶段 4 部分**：电脑侧已落 `enableP2p` + `caps.p2p` + `p2p.negotiate`（方法面 57）+ 协商器 + 连上后仍应答 PUNCH。**手机侧调用方、无感切流、`transportKind` 可观测性、面板勾选、`p2p.negotiate` 金样未做** —— 这四项只在真打通过一次之后才有真值可报，应同批做。
+> - **阶段 4 ✅（代码齐）**：电脑侧 `enableP2p` + `caps.p2p` + `p2p.negotiate`（方法面 57，金样已收）+ 协商器 + 连上后仍应答 PUNCH + `transportKind` 只读可观测性（设备行显示「已连接 · P2P · 前台」）+ 面板勾选；手机侧 `wire/rpc/p2p.dart` + `p2pAvailable` + `EndpointTransport.adopt` + `data/p2p_coordinator.dart` + 五条触发判据 + 连接卡「P2P 直连」。**剩下的只有真机验收**（同 WiFi / 4G↔家宽 / 禁 UDP / 换网四场景）与华为云安全组放行 `UDP 3478`。
 > - 范围修正：`enableP2p` / `stunServers` **不随阶段 1 落**（它们此刻没有任何消费者，一个只进手机端通用表单的 `.volatile()` 字段就是假旋钮，见 `implemented/2026-10-29-drop-inert-device-limit.md`）。它们随阶段 2 / 4 各自有读取方时再加。
 
 > 说明：本方案落地后将部分取代 `.agents/notes/rejected/2026-11-10-no-frp-tunnel.md` 的 Alternatives #3（当时按"重造一套中继 + 从零写全套 ICE"估算，未利用现有 `relay/` 兼做信令与兜底），并取代 `.agents/notes/implemented/2026-11-13-connection-route-model.md` 与 `2026-11-17-pairing-route-choice-on-phone.md` 中关于桌面双开关与配对页默认展开三卡的界面安排。旧篇待实际落地时再按契约标注取代并移入 `archived/`，当前不改旧篇。
