@@ -32,16 +32,19 @@
   + `EndpointTransport.adopt()`（换腿缝：P2P 打通后当"下一轮拨号的结果"，复用
   "关旧 → connect → 重新握手 → `sync.hello` 水位续接"）+ `data/p2p_coordinator.dart`
   （开 socket → 收候选 → 协商 → **先打洞** → 交出已打通的 `UdpTransport`）。
-  **还差最后一截**：`AppModel` 的触发点（serving + 走中转 + `caps.p2p` + 策略 auto → 调协调器）、
-  `main.dart` 的装配、连接卡显示「P2P 直连」、面板上的 `enableP2p` 勾选、电脑侧
-  `transportKind` 的只读可观测性 —— 在这一截补完之前，协调器**没有任何人调**。
+  **触发与换腿都接上了**：`AppModel` 在进服务态时按
+  `data/p2p_trigger.dart` 的五条判据（serving + 走中转 + `caps.p2p` + 策略 auto +
+  本周期没试过）调一次协调器；打通就 `EndpointTransport.adopt` + 一次正常重连
+  （关旧、握手、水位续接全走既有语义）。
+  **还差最后一截**：连接卡显示「P2P 直连」（`EndpointTransport.onP2p` 已有事实，
+  界面还没读）、面板上的 `enableP2p` 勾选、电脑侧 `transportKind` 的只读可观测性。
 
 ## 本轮验证（都是实跑数字）
 
 - connector：`tsc` 0 错、`build` ok、`pnpm test` **984/984**。
-- app：`dart analyze --fatal-infos` 0、`dart format` 0 changed、`flutter test` **2070/2070**。
+- app：`dart analyze --fatal-infos` 0、`dart format` 0 changed、`flutter test` **2076/2076**。
 - 协议：fixtures **454** / loopback **26** / 向量 **49** / P2P 向量 **42**。
-- 边界 `verify-platform-boundary` **1042**、尺寸棘轮 PASS、
+- 边界 `verify-platform-boundary` **1047**、尺寸棘轮 PASS、
   `verify-rpc-single-caller` PASS、图标 PASS、工具路径 PASS。
 
 ## 未做与已知缺口

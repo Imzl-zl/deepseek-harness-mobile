@@ -193,6 +193,9 @@ IPv6 只有防火墙没有 NAT，"两端同时发"就能穿。IPv4 走 srflx。
 - **换腿的接口形状**：`EndpointTransport.adopt(ChannelTransport)` —— 打通的通道被当成
   "下一轮拨号的结果"，于是复用连接层已有的"关旧 → `connect()` → 重新握手 → `sync.hello`
   带水位续接"语义，**连接状态机不开第二个入口**。打洞在交出之前完成（失败时旧腿还在）。
+- **触发时机只有一处**：`data/p2p_trigger.dart` 的 `shouldTryP2pUpgrade` ——
+  进服务态 + 此刻是中转 + 电脑报 `caps.p2p` + 策略 `auto` + 这一网络周期没试过，
+  五条同时成立才试一次。真断开（换网）才作废"试过了"。
 - 老版本兼容：老 `relay` 没有 STUN（回落公共 STUN）、老 `connector` 没有 `caps.p2p`
   （手机不发 negotiate）、老 `app` 不发 negotiate —— 三种情况都照常走局域网 + 中转。
 

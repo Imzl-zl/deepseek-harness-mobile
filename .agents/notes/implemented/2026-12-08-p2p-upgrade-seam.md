@@ -70,5 +70,8 @@ Status: implemented
 
 - `app/lib/core/endpoint_transport.dart` —— `adopt()` 与 `onP2p`（含"为什么复用重连语义"）。
 - `app/lib/data/p2p_coordinator.dart` —— 升级尝试与"先打后交"的时序。
+- `app/lib/data/p2p_trigger.dart` —— **什么时候试**的五条判据（纯函数）。它单独成文件，
+  因为那是"该不该"而不是"怎么做"：`AppModel` 只留"记着这一周期试过了 + 叫装配层去试"。
+- `app/lib/main.dart` —— 协调器的三道缝与 `onP2pUpgrade`（adopt + `client.reconnect()`）。
 - `app/lib/core/p2p/udp_transport.dart` —— `alreadyPunched`（换腿专用的免二次打洞）。
-- `docs/subsystems/p2p-direct.md` §7 —— 换腿的接口形状。
+- `docs/subsystems/p2p-direct.md` §7 —— 换腿的接口形状与触发时机。

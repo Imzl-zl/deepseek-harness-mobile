@@ -80,6 +80,7 @@ import 'ids.dart';
 import 'item_derivations.dart';
 import 'job_book.dart';
 import 'notices.dart';
+import 'p2p_trigger.dart' show shouldTryP2pUpgrade;
 import 'projection.dart';
 import 'projection_coalescer.dart';
 import 'session_rows.dart';
@@ -170,6 +171,7 @@ class AppModel extends ChangeNotifier implements HostStateTarget {
     bool allowPlaintextPublic = false,
     this.onRequestEndpoint,
     this.onReconnect,
+    this.onP2pUpgrade,
     this.onEndpointsChanged,
     this.onEndpointsMetaChanged,
     this.onConnectionTerminated,
@@ -490,6 +492,13 @@ class AppModel extends ChangeNotifier implements HostStateTarget {
 
   /// 立刻重拨。由装配层接到 `SyncClient.reconnect`。
   final Future<void> Function()? onReconnect;
+
+  /// 试一次 P2P 升级（阶段 4）。由装配层接到 `data/p2p_coordinator.dart`。
+  ///
+  /// **它自己决定"怎么试"**（开 socket、协商、打洞、换腿）；这一层只决定"什么时候试"：
+  /// 进服务态、此刻走的是中转、这台电脑愿意（`caps.p2p`）、策略是 auto，且这一网络
+  /// 周期还没试过。失败就留在中转 —— 那不是错误，不该弹任何东西。
+  final Future<void> Function()? onP2pUpgrade;
 
   /// **用这个端点立刻连接**（点名连接）。
   ///
@@ -2174,6 +2183,7 @@ class AppModel extends ChangeNotifier implements HostStateTarget {
         _skillsAvailable = false;
         _filesAvailable = false;
         _pluginsAvailable = false;
+        _p2pAvailable = false;
         if (!_disposed) notifyListeners();
         return;
       }
@@ -2190,6 +2200,7 @@ class AppModel extends ChangeNotifier implements HostStateTarget {
       _pluginsAvailable = info.pluginsAvailable;
       _jobsAvailable = info.jobsAvailable;
       _teamAvailable = info.teamAvailable;
+      _p2pAvailable = info.p2pAvailable;
       // **读到了**才置位：界面靠它区分"这台电脑没有这个面"与"还没读到"
       // （离线时 `caps.files` 只是默认 false，不是电脑的答复）。
       _repoInfoKnown = true;
@@ -2471,6 +2482,13 @@ class AppModel extends ChangeNotifier implements HostStateTarget {
   bool get jobsAvailable => _jobsAvailable;
   bool _jobsAvailable = true;
   bool _pluginsAvailable = false;
+
+  /// 电脑侧愿不愿意试跨网打洞（`repo.info.caps.p2p`）。老连接器 ⇒ false。
+  ///
+  /// 它只决定"要不要发起一次真的打洞"（会绑 UDP socket、发一圈包），
+  /// 与 `jobsAvailable` 同一档：缺了不是"少一屏"，而是**根本不该发**。
+  bool get p2pAvailable => _p2pAvailable;
+  bool _p2pAvailable = false;
 
   /// 已经读到的插件行（**顺序就是电脑侧给的顺序**，手机不重排）。
   List<PluginRow> get plugins => _plugins;
@@ -2800,6 +2818,9 @@ class AppModel extends ChangeNotifier implements HostStateTarget {
       // **断连期间不排队**（契约 §5.9）：`host` 帧的重取请求在重连那一刻必然过期，
       // 而重连本身由 `landAfterConnect()` → `connectLanding` 整份重取兜底。
       _hostState.dropPending();
+      // **换了一个网络周期**：P2P 那一次尝试的"试过了"作废（换 WiFi / 4G 之后
+      // 打洞的成功率完全不同，不重置等于永远不再试）。
+      if (state == ConnectionState.closed) _p2pAttempted = false;
     }
     // **身份不被认是终态**：连接层确认"不再退避重连"后，把那个终态协议错误
     // 呈递给上层**一次**（`onConnectionTerminated` → `ConnectionRecovery`）。
@@ -2845,7 +2866,32 @@ class AppModel extends ChangeNotifier implements HostStateTarget {
       // 失败只留声，不打断主链：拿不到端点表不影响已经建立的这条连接，
       // 而下一次重连会再问一次。
       unawaited(_discoverEndpoints());
+      // **P2P 升级**：只在"经中转连上、且这台电脑愿意"时试一次（见 `_maybeUpgradeToP2p`）。
+      // 与 `_discoverEndpoints` 同一个时机、同一条纪律：失败只留声，不打断主链。
+      _maybeUpgradeToP2p();
     }
+  }
+
+  /// 这一次网络环境里试过 P2P 了没有（换网时才作废）。
+  bool _p2pAttempted = false;
+
+  /// 跨网时试一次"能不能直连"（阶段 4）。
+  ///
+  /// **判据在 `data/p2p_trigger.dart`**（纯函数、可逐条单测）：这一层只负责
+  /// "记着试过了"与"叫装配层去试"，不重新表达那五条条件。
+  void _maybeUpgradeToP2p() {
+    final upgrade = onP2pUpgrade;
+    if (upgrade == null) return;
+    final should = shouldTryP2pUpgrade(
+      serving: true,
+      onRelay: activeEndpoint?.kind == EndpointKind.relay,
+      hostSupportsP2p: _p2pAvailable,
+      policy: routePolicy,
+      attemptedThisCycle: _p2pAttempted,
+    );
+    if (!should) return;
+    _p2pAttempted = true;
+    unawaited(upgrade());
   }
 
   /// 拉一次 `endpoint.describe` 并并进端点表。

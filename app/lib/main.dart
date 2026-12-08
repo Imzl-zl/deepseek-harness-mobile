@@ -43,6 +43,7 @@ import 'data/app_services.dart';
 import 'data/connection_recovery.dart';
 import 'data/host_scope.dart';
 import 'data/host_sessions.dart';
+import 'data/p2p_coordinator.dart';
 import 'data/scoped_store.dart';
 import 'data/store.dart';
 import 'model/appearance.dart';
@@ -62,6 +63,7 @@ import 'platform/photo_picker.dart';
 import 'platform/sqflite_item_store.dart';
 import 'platform/ticketed_transport.dart';
 import 'platform/transport_factory.dart';
+import 'platform/udp_socket_io.dart';
 import 'platform/update_checker.dart';
 import 'platform/wallpaper_store.dart';
 import 'platform/websocket_transport.dart';
@@ -86,6 +88,7 @@ import 'ui/usage_page.dart';
 import 'wire/events.dart' show kWireEventIdReaders;
 import 'wire/host_rpc.dart' show WireHostRpc;
 import 'wire/reading.dart';
+import 'wire/rpc/p2p.dart' show negotiateP2p;
 import 'wire/rpc/session_page.dart' show WireHistoryReader;
 
 void main() {
@@ -1915,6 +1918,37 @@ Future<AppModel> _assemble(
   // 界面上就是"别处的消息"。分域取代了"换电脑清库"：清库会把 `device.*` 偏好与
   // `schema.data_version` 一起删掉，代价是切一次电脑主题/字号回默认、切回去整段重刷。
 
+  // **P2P 升级的协调器**（阶段 4）：只在装配层建一次。
+  //
+  // 三道缝都由这里注入：开 socket / 枚举本机地址（`dart:io` 只在 `platform/`）/
+  // 发一次协商（协议知识只在 `wire/rpc/`）。**什么时候试**不在这里判 ——
+  // 那是 `AppModel` 的事（判据是 `data/p2p_trigger.dart` 的纯函数）。
+  //
+  // STUN 列表：**内置中转的 `:3478` 在前**（它就在这台电脑用的那台中转上），
+  // 公共兜底在后 —— 自建中转的安全组没放行时，客户端要能自动改用公共 STUN
+  // （`docs/subsystems/p2p-direct.md` §2 的硬要求）。
+  final relayStunHost = Uri.tryParse(credentials.relayUrl)?.host;
+  final p2pCoordinator = P2pCoordinator(
+    negotiate: ({required connId, required punchKey, required candidates}) =>
+        negotiateP2p(
+          client,
+          connId: connId,
+          punchKey: punchKey,
+          candidates: candidates,
+        ),
+    openSocket: UdpSocketIo.bind,
+    localAddresses: localUdpAddresses,
+    stunServers: [
+      if (relayStunHost != null &&
+          relayStunHost.isNotEmpty &&
+          relayStunHost != '127.0.0.1' &&
+          relayStunHost != 'localhost')
+        '$relayStunHost:3478',
+      'stun.miwifi.com:3478',
+      'stun.qq.com:3478',
+    ],
+  );
+
   final app = AppModel(
     // 偏好走同一个库的 `meta` 表（见 `_assembleWithoutCredentials` 同一处）。
     prefs: MetaPreferences(store),
@@ -1957,6 +1991,16 @@ Future<AppModel> _assemble(
     // 分开是因为传输层不认识连接层 —— 谁拨号、谁重拨，各管一段。
     onRequestEndpoint: transport.requestEndpoint,
     onReconnect: client.reconnect,
+    // **P2P 换腿**：打通的通道交给传输层，再走一次**正常重连** —— 关旧中转数据通道、
+    // 重新握手、`sync.hello` 带水位续接全在那套既有语义里
+    // （见 `implemented/2026-12-08-p2p-upgrade-seam.md`）。
+    // 打不通就什么都不做：连接照旧在中转上，用户无感。
+    onP2pUpgrade: () async {
+      final result = await p2pCoordinator.upgrade();
+      if (result is! P2pUpgraded) return;
+      transport.adopt(result.transport);
+      await client.reconnect();
+    },
     // **写回这一台的槽**：端点表与路由记忆都属于当前配对的这台电脑。
     onEndpointsChanged: (list) => pairingStore.saveEndpoints(
       hostId: credentials.pcSignPubHex,
