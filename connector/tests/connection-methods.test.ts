@@ -107,6 +107,8 @@ test('端到端：手机问 repo.info，电脑侧回一个可解的 res（id 对
       'job.kill',
       'job.list',
       'job.unfollow',
+      // 按码位排序：`p2p.negotiate` 排在 `permission.*` 之前（`2` < `e`）。
+      'p2p.negotiate',
       'permission.catalog',
       'permission.switch',
       'plugin.cancelInstall',

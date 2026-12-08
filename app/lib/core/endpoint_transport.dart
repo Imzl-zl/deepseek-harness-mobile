@@ -139,6 +139,25 @@ class EndpointTransport implements ChannelTransport {
   Endpoint? get activeEndpoint => _activeEndpoint;
   Endpoint? _activeEndpoint;
 
+  /// 当前这条链路是不是 **P2P**（[adopt] 塞进来的那一条）。
+  ///
+  /// 界面要显示「局域网直连 / P2P 直连 / 中转」三档，而 P2P 那档**没有 `Endpoint`**
+  /// （候选与 `connId` 随会话生灭，不进端点表）—— 所以这个事实只能由这里报。
+  /// 它只描述"此刻这条 socket 是哪来的"，不预测、不推断。
+  bool get onP2p => _onP2p;
+  bool _onP2p = false;
+
+  /// 下一轮拨号**直接用这条传输**（P2P 打通之后由协调层塞进来）。
+  ///
+  /// 为什么走这里而不是"在连接层底下换 socket"：连接层的重连语义本来就是
+  /// 「关掉旧的 → `transport.connect()` → 重新握手 → `sync.hello` 带已持久化的水位」。
+  /// 把 P2P 通道当成"下一轮拨号的结果"复用同一套语义，就**不用在连接状态机里
+  /// 开第二个入口** —— 切流间隙的那几帧由恢复语义补齐（`remote-channel.md` §5.4）。
+  ///
+  /// 一条只够用一次：`connect()` 取走它就清空（下一条要重新打洞、换 `connId`）。
+  void adopt(ChannelTransport transport) => _adopted = transport;
+  ChannelTransport? _adopted;
+
   @override
   Future<Stream<TransportEvent>> connect() async {
     // 上一次的连接先收干净：不的话 `send` 会委托给一条已经断的 socket，
@@ -183,6 +202,33 @@ class EndpointTransport implements ChannelTransport {
     final budget = Timer(totalBudget, () {
       settle(_AllFailed(failures, timedOut: true));
     });
+
+    // **被塞进来的 P2P 通道优先**（协调层打洞成功后走这条）：它已经建好了，
+    // 这里只把它接上 —— 旧那条（中转）已在上面 `_disposeActive()` 里关掉。
+    // 换腿复用同一套语义："关旧的 → `connect()` → 重新握手 → `sync.hello` 水位续接"。
+    final adopted = _adopted;
+    if (adopted != null) {
+      _adopted = null;
+      try {
+        final stream = await adopted.connect();
+        _active = adopted;
+        _activeEndpoint = null;
+        _onP2p = true;
+        // **不报 `onAttempt`**：P2P 不是端点表里的一条，报它会把"通不通"的统计
+        // 混进端点列表（设置页那三档状态是按端点算的）。
+        budget.cancel();
+        return stream;
+      } catch (error) {
+        // 塞进来的通道自己坏了（打洞后对端消失）：**如实抛**，让连接层照常退避重连
+        // —— 下一轮它走端点表，于是自然回落到中转，不在这里编一条"P2P 专用"重试。
+        budget.cancel();
+        await _closeQuietly(adopted);
+        _onP2p = false;
+        throw error is TransportException
+            ? error
+            : TransportException('P2P 通道建连失败：$error');
+      }
+    }
 
     Future<void> dial(Endpoint endpoint, int index) async {
       // **中转端点串行**：同一时刻只让一条 relay 换票 + 建数据通道，
@@ -328,6 +374,7 @@ class EndpointTransport implements ChannelTransport {
     final active = _active;
     _active = null;
     _activeEndpoint = null;
+    _onP2p = false;
     if (active == null) return;
     await _closeQuietly(active);
   }

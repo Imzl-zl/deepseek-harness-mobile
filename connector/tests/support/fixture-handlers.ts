@@ -53,6 +53,10 @@ export const CAPS = {
   // 所以手机那枚 tab 不出现（与 `jobs` / `subagents` / `files` 的 false 同一档）。
   // 真宿主上它是 true —— 判据只看 `agentTeams` 服务在不在。
   team: false,
+  // 跨网 P2P（`caps.p2p`）：判据是配置（`config.ts` 的 `p2pAvailable`），不是服务。
+  // 夹具给 true，与下面提供的协商器一致 —— 两者不一致的夹具会让"金样说有能力、
+  // 方法却不在表里"这类漂移从测试里溜过去。
+  p2p: true,
 } as const
 
 /** 假会话 id → 别名。定值，且**不含** DSH 会话 id（"id 不过线"的断言才有意义）。 */
@@ -306,6 +310,14 @@ export function fixtureHandlers(
     // 同一份夹具在不同机器上产出不同金样（文件就得跟着机器改）。
     hostName: () => 'build-machine',
     devices: () => [{ id: 'dev-1', name: '我的手机', pairedAt: 1000, revoked: false }],
+    // P2P 协商（`p2p.negotiate`）：**定值候选**，金样才可复现。
+    // 真实现会去问 STUN、打洞、成功后起一条连接（`transport/p2p/negotiator.ts`）。
+    p2p: {
+      negotiate: async () => ({
+        ok: true,
+        candidates: [{ family: 4, ip: '192.0.2.10', port: 40000, kind: 'host' }],
+      }),
+    },
     sessions: {
       // **不是手写的端口行**：DSH 对象走真实适配器（见上方 `DSH_SESSION_ITEMS`）。
       list: () => dshSessionRows(),

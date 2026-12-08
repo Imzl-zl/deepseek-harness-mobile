@@ -644,4 +644,79 @@ void main() {
       expect(log, [direct, relay], reason: '自动队列：按顺序试到第一个通的');
     });
   });
+
+  // 阶段 4 的换腿缝：P2P 打通之后由协调层把那条通道塞进来，下一轮拨号直接用它。
+  group('P2P 换腿（adopt）', () {
+    test('塞进来的通道直接用：工厂一次都不调，旧的中转被关掉', () async {
+      final first = build([relay]);
+      await first.connect();
+      final oldRelay = created['wss://relay.example']!;
+
+      final p2p = _AdoptedTransport();
+      first.adopt(p2p);
+      await first.connect();
+
+      expect(p2p.connectCount, 1, reason: 'adopt 之后这一轮就不再拨端点表');
+      expect(log, [relay], reason: '第二轮没有拨任何端点');
+      expect(oldRelay.closed, isTrue, reason: '换腿就是关旧的 —— 中转那条数据通道不能留着');
+      expect(first.onP2p, isTrue, reason: 'UI 靠这个事实显示「P2P 直连」');
+      expect(first.activeEndpoint, isNull, reason: 'P2P 不是端点表里的一条');
+    });
+
+    test('adopt **只够一次**：下一轮回到端点表，`onP2p` 归 false', () async {
+      final transport = build([relay]);
+      transport.adopt(_AdoptedTransport());
+      await transport.connect();
+      expect(transport.onP2p, isTrue);
+
+      await transport.connect();
+      expect(transport.onP2p, isFalse, reason: '第二条连接不该被当成 P2P');
+      // 第一轮走的是 adopt（一次工厂都没调），所以这一轮之后 `log` 里只有一条。
+      expect(log, [relay], reason: 'adopt 用完之后这一轮真的拨了端点表');
+    });
+
+    test('塞进来的通道自己连不上 ⇒ 如实抛，`onP2p` 回 false（下一轮自然回落中继）', () async {
+      final transport = build([relay]);
+      transport.adopt(_AdoptedTransport(fail: true));
+
+      await expectLater(
+        transport.connect(),
+        throwsA(
+          isA<TransportException>().having(
+            (error) => error.message,
+            'message',
+            contains('P2P'),
+          ),
+        ),
+      );
+      expect(transport.onP2p, isFalse);
+      // 下一轮照常走端点表 —— 不在这一层编"P2P 专用重试"。
+      await transport.connect();
+      expect(log, [relay]);
+    });
+  });
+}
+
+/// 一条被塞进来的 P2P 通道（打洞已经完成，`connect()` 只是把流交出去）。
+class _AdoptedTransport implements ChannelTransport {
+  _AdoptedTransport({this.fail = false});
+
+  final bool fail;
+  int connectCount = 0;
+  int closeCount = 0;
+
+  @override
+  Future<Stream<TransportEvent>> connect() async {
+    connectCount += 1;
+    if (fail) throw const TransportException('P2P 打洞后对端消失');
+    return const Stream<TransportEvent>.empty();
+  }
+
+  @override
+  bool send(String line) => true;
+
+  @override
+  Future<void> close() async {
+    closeCount += 1;
+  }
 }

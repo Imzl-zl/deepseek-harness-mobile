@@ -1100,7 +1100,8 @@
         "settings": false,
         "credentials": true,
         "direct": false,
-        "team": false
+        "team": false,
+        "p2p": true
       },
       "aliasVersion": 7,
       "hostName": "build-machine",
@@ -1498,6 +1499,19 @@
           }
         }
       }
+    }
+  ],
+  "p2p.negotiate": [
+    {
+      "ok": true,
+      "candidates": [
+        {
+          "family": 4,
+          "ip": "192.0.2.10",
+          "port": 40000,
+          "kind": "host"
+        }
+      ]
     }
   ]
 }

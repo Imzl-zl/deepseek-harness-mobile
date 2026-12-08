@@ -87,6 +87,10 @@ WireReading<RepoInfo> readRepoInfo(Object? result) =>
         // ⇒ false ⇒ tab 不出现）。它只决定"画不画一块只读面板"，猜错的代价是
         // 一整块不存在的界面，所以默认往"没有"那边倒。
         teamAvailable: caps['team'] == true,
+        // **跨网 P2P**（`p2p.negotiate`）。与 `jobs` 同一档（`!= false` 太宽了：
+        // 这个能力位决定"要不要发起一次真的打洞"，猜错的代价是白发一圈 UDP，
+        // 所以**必须电脑侧明说 `true`** 才发 —— 老连接器没有这个键）。
+        p2pAvailable: caps['p2p'] == true,
         dshVersion: fields.optionalNonEmptyString('dshVersion'),
         hostName: fields.optionalNonEmptyString('hostName'),
         methodCount: _methodCountOf(fields),

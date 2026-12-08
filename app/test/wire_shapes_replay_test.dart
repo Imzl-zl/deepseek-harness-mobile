@@ -57,6 +57,7 @@ import 'package:dsh_mobile/wire/rpc/changes.dart'
 import 'package:dsh_mobile/wire/rpc/command.dart';
 import 'package:dsh_mobile/wire/rpc/file.dart';
 import 'package:dsh_mobile/wire/rpc/job.dart';
+import 'package:dsh_mobile/wire/rpc/p2p.dart';
 import 'package:dsh_mobile/wire/rpc/permission.dart';
 import 'package:dsh_mobile/wire/rpc/plugin.dart';
 import 'package:dsh_mobile/wire/rpc/projections.dart';
@@ -758,6 +759,8 @@ void main() {
     expect(info.mentionsAvailable, caps['references'] == true);
     expect(info.filesAvailable, caps['files'] == true);
     expect(info.pluginsAvailable, caps['plugins'] == true);
+    // P2P 能力位：同一份金样里的 `caps.p2p` 必须与解码结果一致（它是"要不要发起协商"的唯一判据）。
+    expect(info.p2pAvailable, caps['p2p'] == true);
     // 金样采样时把 `methods` 归一掉了（它会随任何方法增减而变），所以这里是 0 条。
     expect(info.methodCount, 0);
     expect(info.dshVersion, sample['dshVersion']);
@@ -781,6 +784,22 @@ void main() {
     expect(reading, isA<WireBad<RepoInfo>>());
     expect(valueOrReport(reading, 'repo.info'), isNull);
     expect(WireDiagnostics.badCount, 1);
+  });
+
+  test('p2p.negotiate：候选逐条等于金样（线上叫 `ip`，内部叫 `host`）', () {
+    final sample = _sampleOf(golden, 'p2p.negotiate');
+    final rows = (sample['candidates']! as List).cast<Object?>();
+    final reading = readP2pNegotiate(sample);
+    expect(reading, isA<WireOk<P2pNegotiation>>());
+    final value = (reading as WireOk<P2pNegotiation>).value;
+    expect(value.ok, isTrue, reason: '金样是"允许打洞"那一种应答');
+    expect(value.candidates.length, rows.length);
+    final row = (rows.first! as Map).cast<String, Object?>();
+    expect(value.candidates.first.host, row['ip'], reason: '线上字段是 ip');
+    expect(value.candidates.first.port, row['port']);
+    expect(value.candidates.first.family, row['family']);
+    expect(value.candidates.first.kind, row['kind']);
+    expect(WireDiagnostics.badCount, 0);
   });
 
   test('endpoint.describe：端点表逐条等于金样（顺序即偏好，原样保留）', () {

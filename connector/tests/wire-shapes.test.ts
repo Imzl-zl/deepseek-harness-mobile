@@ -123,6 +123,8 @@ const SAMPLED_METHODS = [
   // "不占预算"说的是调用口，不是"没人断言它"。
   'session.page',
   'session.refetch',
+  // 跨网 P2P 协商：**应答是我方候选**（不是"打通了"），手机收到就开始打洞。
+  'p2p.negotiate',
 ] as const
 
 type SampledMethod = (typeof SAMPLED_METHODS)[number]
@@ -260,6 +262,17 @@ const SAMPLES: Record<SampledMethod, readonly WireSample[]> = {
   // 历史页：`{items, hasMore, throughSeq}`；item 是 `record` / `refetch` 的判别联合。
   'session.page': [{ params: { sid: sidOf('dsh-1'), beforeSeq: 4, maxMessages: 2 } }],
   'session.refetch': [{ params: { sid: sidOf('dsh-1'), seq: 9 } }],
+  // P2P 协商：`punchKey` 是 32 字节的 base64url（桩里定值，金样才可复现）；
+  // 应答是 `{ok, candidates[]}` —— 手机据此开始打洞。
+  'p2p.negotiate': [
+    {
+      params: {
+        connId: '1a2b3c4d',
+        punchKey: Buffer.alloc(32, 0x5a).toString('base64url'),
+        candidates: [{ family: 4, ip: '192.0.2.7', port: 41000, kind: 'srflx' }],
+      },
+    },
+  ],
 }
 
 /** **线上那一层**：丢掉 `undefined`、规整成 JSON 标量，再比较。 */

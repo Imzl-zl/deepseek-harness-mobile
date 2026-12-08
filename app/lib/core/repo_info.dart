@@ -21,6 +21,7 @@ final class RepoInfo {
     required this.skillsAvailable,
     required this.jobsAvailable,
     required this.teamAvailable,
+    required this.p2pAvailable,
     required this.dshVersion,
     required this.hostName,
     required this.methodCount,
@@ -68,6 +69,16 @@ final class RepoInfo {
   /// **它不管"Team 开没开"**：那是投影 `agentTeam.enabled` 的事。两件事混起来
   /// 会出现"服务在、开关关着却被当成没能力"（故意不混，见 `model/team_board.dart` 文件头）。
   final bool teamAvailable;
+
+  /// `caps.p2p`：这台电脑愿不愿意试跨网打洞（`p2p.negotiate`）。
+  ///
+  /// 判据在电脑侧是**配置**而不是服务：`connectionMode === 'auto'` 且没被 `enableP2p`
+  /// 关掉（`connector/src/config.ts` 的 `p2pAvailable`）。
+  ///
+  /// **`== true` 才算有能力**：它决定"要不要发起一次真的打洞"（会绑 UDP socket、
+  /// 发一圈包）。老连接器没有这个键 ⇒ 不发，照旧走中转 —— 猜错的代价不是少一屏，
+  /// 而是每次都白打一轮洞。
+  final bool p2pAvailable;
 
   /// 电脑侧 DSH 运行时版本（拿不到就是 `null`，不编一个）。
   final String? dshVersion;
