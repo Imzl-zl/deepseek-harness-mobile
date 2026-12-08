@@ -214,6 +214,13 @@ class _PairingPageState extends State<PairingPage> {
   /// 用户在两条路里选的那条；`null` = 一条都没通。
   PairingDial? _selectedDial;
 
+  /// 用户主动展开了路径详情（默认收起）。
+  ///
+  /// 收起不等于藏起来：**没有可用路**时它照样展开（由 `build` 里那条
+  /// `!_ready` 决定），因为那时逐路原因就是唯一能回答"为什么配不上"的东西。
+  /// 这里只记"用户在**有路**的情况下还想看/想换"。
+  bool _routeDetail = false;
+
   /// 本次配对生成的主种子（确认那一步之后才落盘，见 `_commit`）。
   String? _masterSeedHex;
 
@@ -265,9 +272,11 @@ class _PairingPageState extends State<PairingPage> {
   /// 第一段：解析二维码 → **同时探两条路**（真的拨上去、完成受限握手）。
   /// **不发秘密。**
   ///
-  /// 探完不自动选一条了事：两条都通时把选择交回用户（`PairingRoutePicker`），
-  /// 只有"按策略该先走哪条"作为预选。两种失败（这条不通 / 这张码不含这条）
-  /// 在界面上是两种说法，不混成一句。
+  /// 探到第一条能用的路就**自动择优**（`_preselect`：策略内、局域网优先），
+  /// 于是确认卡立刻出现，路径三块折进确认卡下方那一行摘要 —— 用户扫完码
+  /// 直接看到「确认并配对」。两条都通时想换一条，点开那一行即可。
+  /// 一条都没通 / 策略与码冲突时摘要自动展开，因为那时逐路原因就是答案。
+  /// 两种失败（这条不通 / 这张码不含这条）在界面上是两种说法，不混成一句。
   Future<void> _connect() async {
     final text = _input.text.trim();
     if (text.isEmpty) return;
@@ -283,6 +292,7 @@ class _PairingPageState extends State<PairingPage> {
       _offer = null;
       _probe = null;
       _selectedDial = null;
+      _routeDetail = false;
       _attempt = null;
       _busyLabel = '解析二维码…';
     });
@@ -525,6 +535,7 @@ class _PairingPageState extends State<PairingPage> {
       _attempt = null;
       _probe = null;
       _selectedDial = null;
+      _routeDetail = false;
       _masterSeedHex = null;
       _previousPairingId = null;
       _pcFingerprint = null;
@@ -675,28 +686,6 @@ class _PairingPageState extends State<PairingPage> {
             ),
           ),
           const SizedBox(height: 12),
-          // **这张码有哪几条路**：扫完就摆出来。降级码在这里显式说"只能同一 WiFi"，
-          // 两条都在时说明先试哪条、正在试哪条（`_busyLabel` 就是当前那一步）。
-          if (_offer != null && _result == null) ...[
-            PairingOfferRoutes(
-              offer: _offer!,
-              busy: _busy || _probing,
-              stage: _busyLabel,
-            ),
-            const SizedBox(height: 12),
-            // **码里写了什么**（上面）与**此刻实测哪条通**（这里）是两件事：
-            // 前者是电脑出码时的承诺，后者是真的拨通了。分开画，用户不用从
-            // 一句失败文案里倒推是哪一边的问题。
-            PairingRoutePicker(
-              offer: _offer!,
-              probe: _probe,
-              selected: _selectedDial,
-              busy: _probing,
-              policy: widget.prefer,
-              onSelect: _select,
-            ),
-            const SizedBox(height: 12),
-          ],
           FilledButton(
             // 已经有一条候选通道挂着时不许再开一条（中转对同一台设备只该有一条）。
             onPressed: _busy || _probing || attempt != null || result != null
@@ -710,6 +699,8 @@ class _PairingPageState extends State<PairingPage> {
             // 而不是"解析一下"。用户按下去之后电脑侧会出现一行候选记录。
             child: Text(_busy ? _busyLabel : '连接电脑'),
           ),
+          // 确认卡排在路径摘要**之前**：先回答"要不要配对"，再回答"走的哪条、
+          // 还能不能换"。反过来就是让每个用户先读一段网络诊断。
           if (attempt != null) ...[
             const SizedBox(height: 16),
             _IdentityCard(
@@ -725,6 +716,30 @@ class _PairingPageState extends State<PairingPage> {
               // 重新配对同一台电脑：把"会替换旧记录"说在确认之前 ——
               // 用户该知道这一扫之后电脑侧少一行、而不是又多一行。
               replacing: _previousPairingId != null,
+            ),
+          ],
+          // 路径这块**只有一行**（确认卡正下方）。展开后才是那两块：
+          // 码里的承诺（`PairingOfferRoutes`）与此刻实测（`PairingRoutePicker`）。
+          //
+          // 展开的两个来源不同，别合成一个布尔：
+          // - `attempt == null`（一条都没通 / 策略与码冲突）：**强制展开** ——
+          //   那时逐路原因就是"为什么配不上"的唯一答案，而且没有可切换的对象；
+          // - `_routeDetail`（用户自己点开）：有路可选时才成立，可以再点回去。
+          if (_offer != null && _result == null) ...[
+            const SizedBox(height: 12),
+            PairingRouteSummary(
+              offer: _offer!,
+              probe: _probe,
+              policy: widget.prefer,
+              selected: _selectedDial,
+              busy: _busy || _probing,
+              stage: _busyLabel,
+              expanded: attempt == null || _routeDetail,
+              // 没有可选路时没有"收起"这回事（收起就只剩一句"没有可用的路径"）。
+              onToggle: attempt == null
+                  ? null
+                  : () => setState(() => _routeDetail = !_routeDetail),
+              onSelect: _select,
             ),
           ],
           if (result != null) ...[

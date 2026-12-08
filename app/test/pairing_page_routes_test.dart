@@ -5,6 +5,9 @@
 /// - 两条路都在 → 走哪两条、先试哪条、现在正在试哪条。
 ///
 /// 判据是"用户看得见"：`Key('pairing-lan-only')` 与 `Key('pairing-stage')` 都真的在树上。
+/// 2026-12-08 起这些细节**折在一行摘要后面**：有路可选时默认只有那一行
+/// （`pairing_progress_test.dart` 钉），一条都没通时自动展开 —— 下面几条正是
+/// 那个"没通"的分支，所以它们仍然直接看得见。
 library;
 
 import 'dart:async';
@@ -82,6 +85,9 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byKey(const Key('pairing-lan-only')), findsOneWidget);
+    // 一条都没通：摘要行说"没有可用的路径"，详情**不用点就展开**（那才是原因）。
+    expect(find.text('没有可用的路径'), findsOneWidget);
+    expect(find.byKey(const Key('pairing-route-picker')), findsOneWidget);
     expect(
       find.textContaining('只能在同一 Wi-Fi 下使用'),
       findsWidgets,

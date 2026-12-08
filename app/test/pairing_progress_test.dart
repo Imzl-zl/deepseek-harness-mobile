@@ -129,6 +129,48 @@ class PairingUiHarness {
 }
 
 void main() {
+  testWidgets('扫完码自动择优：确认卡直接出现，路径三块折成一行摘要', (tester) async {
+    final harness = await PairingUiHarness.create((_) async {}, relay: true);
+    try {
+      await harness.start(tester);
+      // ① 有路可选时**不再**让用户先做选择题：确认卡与那一行摘要同时在。
+      expect(find.text('确认并配对'), findsOneWidget);
+      expect(find.text('通过 局域网直连 配对'), findsOneWidget);
+      expect(find.text('切换路径'), findsOneWidget);
+      // ② 逐路详情默认**不在树上**（不是"滚出屏幕"，是根本没建）。
+      expect(find.byKey(const Key('pairing-route-picker')), findsNothing);
+      expect(find.byKey(const Key('pairing-routes')), findsNothing);
+
+      // ③ 主动展开：承诺与实测**两块都回来，且仍是两块**。
+      final summary = find.byKey(const Key('pairing-route-summary'));
+      await tester.ensureVisible(summary);
+      await tester.tap(summary);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('pairing-routes')), findsOneWidget);
+      expect(find.byKey(const Key('pairing-route-picker')), findsOneWidget);
+      expect(find.byKey(const Key('pairing-route-lan')), findsOneWidget);
+      expect(find.byKey(const Key('pairing-route-relay')), findsOneWidget);
+
+      // ④ 再点收回一行（摘要两向都可拨）。
+      await tester.ensureVisible(summary);
+      await tester.tap(summary);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('pairing-route-picker')), findsNothing);
+      expect(find.text('通过 局域网直连 配对'), findsOneWidget);
+    } finally {
+      await tester.pumpWidget(const SizedBox());
+      if (!harness.ticket.isCompleted) {
+        harness.ticket.complete(
+          const HttpResult(
+            status: 409,
+            body: '{"error":"pairing-unavailable"}',
+          ),
+        );
+      }
+      await harness.pump(tester);
+    }
+  });
+
   testWidgets('局域网已通立即可确认，不等待挂起的中转换票', (tester) async {
     PairingResult? saved;
     final harness = await PairingUiHarness.create((result) async {
