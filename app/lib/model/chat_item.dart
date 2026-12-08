@@ -1163,9 +1163,20 @@ ConnectionSummary connectionSummary({
 
   /// 用户自己按了「断开连接」——**优先级最高**：这不是故障，别用"未连接"糊过去。
   bool userDisconnected = false,
+
+  /// 此刻这条链路是 **P2P 直连**（`EndpointTransport.onP2p` 的事实）。
+  ///
+  /// 为什么必须单独一格：P2P **没有 `Endpoint`**（候选与 `connId` 随会话生灭，
+  /// 不进端点表），所以 `active == null` 与"没连上"在这个函数里长得一样。
+  /// 少了它，打通之后界面会显示「未连接」—— 比不显示更糟。
+  bool onP2p = false,
 }) {
   if (userDisconnected) {
     return (line: '已断开连接', note: '凭据还在，点「重新连接」随时回来');
+  }
+  if (onP2p && state == ConnectionStateView.serving) {
+    // 走的是直连，**没有任何"为什么没走首选"可解释** —— 这正是我们主动换过来的。
+    return (line: '当前连接：P2P 直连', note: null);
   }
   if (state != ConnectionStateView.serving || active == null) {
     // 没连上：给状态名；**端点表里每一条都拨不通时补一句诊断** ——

@@ -113,14 +113,19 @@ class EndpointTransport implements ChannelTransport {
   /// **可后设**（装配时 `AppModel` 还没建出来，见 `main.dart` 的 `_assemble`）。
   void Function(Endpoint endpoint)? onActivated;
 
-  /// 某个端点**试过了**（拨通或失败）时回调。只报事实，不改表。
-  ///
+  /// 某个端点**试过了**（拨通或失败）时回调。只报事实，不改表。  ///
   /// 与 [onActivated] 的分工：那个只报"赢了哪个"，这个报"每个试过的结局" ——
   /// 设置页的"通不通"与"为什么走了中转"都要后者（回落时 active 是中转，
   /// 而用户关心的是"直连怎么没了"）。失败也报：**一次拨不通是下一轮
   /// "通不通"的唯一证据**，连接层退避重连时每一轮都会重报。
   /// **可后设**（同 [onActivated]）。
   void Function(Endpoint endpoint, EndpointAttempt attempt)? onAttempt;
+
+  /// **此刻这条是不是 P2P** 变了就回调（只报事实）。
+  ///
+  /// 与 [onActivated] 分开：那条报的是"赢了哪个端点"，而 P2P 根本没有端点。
+  /// 界面靠这一格显示「P2P 直连」—— 少了它，打通之后界面会显示「未连接」。
+  void Function(bool onP2p)? onTransportKind;
 
   ChannelTransport? _active;
 
@@ -214,6 +219,7 @@ class EndpointTransport implements ChannelTransport {
         _active = adopted;
         _activeEndpoint = null;
         _onP2p = true;
+        onTransportKind?.call(true);
         // **不报 `onAttempt`**：P2P 不是端点表里的一条，报它会把"通不通"的统计
         // 混进端点列表（设置页那三档状态是按端点算的）。
         budget.cancel();
@@ -372,9 +378,11 @@ class EndpointTransport implements ChannelTransport {
 
   Future<void> _disposeActive() async {
     final active = _active;
+    final wasP2p = _onP2p;
     _active = null;
     _activeEndpoint = null;
     _onP2p = false;
+    if (wasP2p) onTransportKind?.call(false);
     if (active == null) return;
     await _closeQuietly(active);
   }

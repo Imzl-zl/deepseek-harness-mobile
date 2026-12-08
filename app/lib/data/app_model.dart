@@ -2490,6 +2490,19 @@ class AppModel extends ChangeNotifier implements HostStateTarget {
   bool get p2pAvailable => _p2pAvailable;
   bool _p2pAvailable = false;
 
+  /// 此刻这条链路是不是 **P2P 直连**（传输层报的事实，见 `EndpointTransport.onP2p`）。
+  ///
+  /// 界面要显示「P2P 直连」只能靠它：P2P 没有 `Endpoint`，`activeEndpoint` 是 `null`。
+  bool get onP2p => _onP2p;
+  bool _onP2p = false;
+
+  /// 传输层报"这条是不是 P2P"。只在新旧不同时通知（避免每次重连都刷一遍界面）。
+  void reportP2p(bool value) {
+    if (_onP2p == value) return;
+    _onP2p = value;
+    if (!_disposed) notifyListeners();
+  }
+
   /// 已经读到的插件行（**顺序就是电脑侧给的顺序**，手机不重排）。
   List<PluginRow> get plugins => _plugins;
   List<PluginRow> _plugins = const <PluginRow>[];

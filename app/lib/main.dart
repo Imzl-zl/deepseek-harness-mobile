@@ -2028,5 +2028,8 @@ Future<AppModel> _assemble(
   // 每个端点试过的结局也报给界面：设置页的"通不通"与"为什么走了中转"
   // （连接方式选择器第 3 步）都读它。同样只报事实。
   transport.onAttempt = app.reportEndpointAttempt;
+  // P2P 打通/断开时报"这条是不是直连"：界面显示「P2P 直连」只能靠它
+  // （P2P 没有 `Endpoint`，`activeEndpoint` 是 null）。
+  transport.onTransportKind = app.reportP2p;
   return app;
 }

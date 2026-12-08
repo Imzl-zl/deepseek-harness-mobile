@@ -64,6 +64,7 @@ class ConnectionModePage extends StatelessWidget {
                 endpoints: app.endpoints,
                 attemptOf: app.attemptOf,
                 userDisconnected: app.userDisconnected,
+                onP2p: app.onP2p,
               ),
               onReconnect: () => reconnectNow(context, app),
               reconnecting: app.connection == ConnectionStateView.connecting,

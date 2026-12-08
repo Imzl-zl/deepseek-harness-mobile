@@ -1568,6 +1568,7 @@ class ChatPageState extends State<ChatPage> {
           attemptOf: widget.app.attemptOf,
           hint: widget.app.connectionHint,
           userDisconnected: widget.app.userDisconnected,
+          onP2p: widget.app.onP2p,
         ),
         // **换电脑**（已配对两台以上才给这一行）：装配层注入，页面只转发。
         hostSwitch: widget.hostSwitch,
@@ -3124,6 +3125,7 @@ class _ChatTab extends StatelessWidget {
           active: app.activeEndpoint,
           endpoints: app.endpoints,
           attemptOf: app.attemptOf,
+          onP2p: app.onP2p,
         ).note,
       );
     }

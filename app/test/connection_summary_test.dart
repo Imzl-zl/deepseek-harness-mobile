@@ -30,12 +30,27 @@ void main() {
     Endpoint? active,
     List<Endpoint> endpoints = const [_direct, _relay],
     Map<String, EndpointAttempt> attempts = const {},
+    bool onP2p = false,
   }) => connectionSummary(
     state: state,
     active: active,
     endpoints: endpoints,
     attemptOf: (e) => attempts[e.id],
+    onP2p: onP2p,
   );
+
+  test('走 P2P：说「P2P 直连」，且**不显得没连上**（P2P 没有 Endpoint）', () {
+    // P2P 打通后 `activeEndpoint` 是 null —— 少了 `onP2p` 这一格，
+    // 界面会把"直连"画成「未连接」，比不显示更糟。
+    final result = summary(active: null, onP2p: true);
+    expect(result.line, '当前连接：P2P 直连');
+    expect(result.note, isNull, reason: '这是我们主动换过来的，没有"为什么没走首选"可解释');
+  });
+
+  test('P2P 不再是 P2P（已回落）⇒ 照端点表说', () {
+    final result = summary(active: _relay, onP2p: false);
+    expect(result.line, '当前连接：中转 · ws://192.168.2.43:8787');
+  });
 
   test('kind 与端点行的说法各只有一套', () {
     expect(endpointKindLabel(EndpointKind.direct), '直连');
