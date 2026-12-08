@@ -49,6 +49,8 @@ import type { PermissionFace } from './dsh/permissions.js'
 import { type CommandLineRunner } from './dsh/command-line.js'
 import type { SkillCatalogPort } from './dsh/skills.js'
 import type { AgentPresetsFace } from './dsh/agent-presets.js'
+import type { P2pNegotiatorPort } from './transport/p2p/negotiator.js'
+import type { P2pCandidate } from './transport/p2p/puncher.js'
 import {
   SettingsConflictError,
   SettingsScopeError,
@@ -189,6 +191,13 @@ export interface HandlerDeps {
    * 手机 `/` 菜单里就没有"技能"一段，而不是一个会回错的候选。
    */
   skills?: SkillCatalogPort
+  /**
+   * P2P 打洞协商（`p2p.negotiate`，规范 `docs/subsystems/p2p-direct.md`）。
+   *
+   * 缺了**不挂**那个方法 —— 老电脑 / 模式不是 `auto` / `enableP2p` 关掉时，
+   * 手机看到 `repo.info` 里没有它，就从不发起（不会先发一次再收一个"不支持"）。
+   */
+  p2p?: P2pNegotiatorPort
   /**
    * Agent 预设目录（**`agentPresets` 服务不在时不给**）。
    *
@@ -1454,6 +1463,70 @@ export function createHandlers(deps: HandlerDeps): Partial<Record<MethodName, Me
       // 不认识就 `session/not-found`（与 `session.projections` 同一个判据）。
       requireSession(sid)
       return skills.of(sid)
+    }
+  }
+
+  /**
+   * 解析 `p2p.negotiate` 的候选数组（规范 `p2p-direct.md` §4.1）。
+   *
+   * 形状不对一律 `gateway/bad-request`：这些字段是**手机侧填给我们的**，不是宿主给的，
+   * 所以与 `settings.update` 的越界同一归类（`protocol/bad-frame` 留给"解帧就失败"）。
+   * 上限 16 条：候选由两端自己枚举，一条地址一条；更多只可能是伪造或 bug。
+   */
+  const p2pCandidates = (value: unknown): P2pCandidate[] => {
+    if (!Array.isArray(value)) throw new ProtocolError('gateway/bad-request', 'candidates 必须是数组')
+    if (value.length > 16) throw new ProtocolError('gateway/bad-request', 'candidates 最多 16 条')
+    return value.map((item, index) => {
+      if (item === null || typeof item !== 'object') {
+        throw new ProtocolError('gateway/bad-request', `candidates[${index}] 必须是对象`)
+      }
+      const row = item as Record<string, unknown>
+      const family = row['family']
+      const ip = row['ip']
+      const port = row['port']
+      const kind = row['kind']
+      if (family !== 4 && family !== 6) {
+        throw new ProtocolError('gateway/bad-request', `candidates[${index}].family 只能是 4 或 6`)
+      }
+      if (typeof ip !== 'string' || ip === '') {
+        throw new ProtocolError('gateway/bad-request', `candidates[${index}].ip 必填`)
+      }
+      if (typeof port !== 'number' || !Number.isInteger(port) || port <= 0 || port > 65_535) {
+        throw new ProtocolError('gateway/bad-request', `candidates[${index}].port 不合法`)
+      }
+      if (kind !== 'host' && kind !== 'srflx') {
+        throw new ProtocolError('gateway/bad-request', `candidates[${index}].kind 只能是 host / srflx`)
+      }
+      return { family, ip, port, kind }
+    })
+  }
+
+  // P2P 打洞协商（契约 §5.7；规范 `docs/subsystems/p2p-direct.md`）。
+  //
+  // **按能力位挂**（`caps.p2p`，判据是 `config.ts` 的 `p2pAvailable`：模式 auto 且没被
+  // `enableP2p` 关掉）：缺了就不挂，手机侧看到 `repo.info` 里没有这个方法 ⇒ 从不发起，
+  // 而不是发一次换一个"不支持"。
+  //
+  // 应答只有"我方候选"：打洞在后台继续，成功后电脑侧自己起一条连接
+  // （`transport/p2p/negotiator.ts`）。手机收到候选就开始打洞；它超时了就是留在中转。
+  if (deps.p2p !== undefined) {
+    const p2p = deps.p2p
+    handlers['p2p.negotiate'] = async (params) => {
+      const body = params === null || typeof params !== 'object' ? {} : (params as Record<string, unknown>)
+      const connId = body['connId']
+      if (typeof connId !== 'string' || !/^[0-9a-f]{8}$/.test(connId)) {
+        throw new ProtocolError('gateway/bad-request', 'connId 必须是 8 位十六进制')
+      }
+      const punchKeyB64 = body['punchKey']
+      if (typeof punchKeyB64 !== 'string' || punchKeyB64 === '') {
+        throw new ProtocolError('gateway/bad-request', 'punchKey 必填（base64url）')
+      }
+      const punchKey = Buffer.from(punchKeyB64, 'base64url')
+      if (punchKey.length !== 32) {
+        throw new ProtocolError('gateway/bad-request', 'punchKey 必须是 32 字节')
+      }
+      const candidates = p2pCandidates(body['candidates'])
+      return p2p.negotiate({ connId, punchKey, candidates })
     }
   }
 

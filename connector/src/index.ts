@@ -104,6 +104,8 @@ import {
   type ChannelState,
   type TransportChannels,
 } from './transport/channels.js'
+import { createP2pNegotiator } from './transport/p2p/negotiator.js'
+import type { P2pPeer } from './transport/p2p/udp-socket.js'
 import { relayHintFor } from './pairing.js'
 import { defaultRouteIPv4 } from './lan-address.js'
 import {
@@ -976,11 +978,39 @@ function buildSteps(assembly: Assembly): LifecycleStep[] {
             : createSettingsPort({ settings: settingsService, credentials: ctx.credentials })
 
         /**
+         * P2P 打洞协商（`p2p.negotiate`）。
+         *
+         * **`attachP2p` 是晚绑定的**：协商器在方法面挂载时就要进 `handlerDeps`，
+         * 而"把一条 UDP 通道变成一条连接"的那个工厂（`makeConnection`）定义在后面
+         * （它要用到每连接的 `scopeDeps`）。打通是**运行时**事件，那时两个都已就位 ——
+         * 所以这里留一个赋值点，而不是把装配顺序拧一圈。
+         *
+         * 模式不是 `auto` 或 `enableP2p` 关掉 ⇒ 不造协商器 ⇒ 方法不挂（`repo.info`
+         * 里没有它，手机从不发起）。判据只在 `config.ts` 的 `p2pAvailable`。
+         */
+        let attachP2p: ((socket: DialSocket, peer: P2pPeer) => void) | null = null
+        const p2pNegotiator = p2pInUse()
+          ? createP2pNegotiator({
+              log: logger,
+              onPunched: (socket, peer) => {
+                if (attachP2p === null) {
+                  logger.warn('P2P 打通了但装配点还没就位（不该发生）：收掉这条 socket')
+                  return
+                }
+                logger.info(`P2P 通道接管：${peer.address}:${peer.port}`)
+                attachP2p(socket, peer)
+              },
+            })
+          : null
+
+        /**
          * 方法面的挂载级依赖。**每连接的那三个端口不在这里** ——
          * `createHandlers` 的 deps 类型上已经不收它们（见 `ConnectionScopeDeps.handlers`）。
          */
         const handlerDeps: ConnectionScopeDeps['handlers'] = {
           caps: () => readCaps(ctx, { direct: listener !== null, p2p: p2pInUse() }),
+          // 没有协商器就没有 `p2p.negotiate`（老电脑 / 模式不是 auto / 被关掉）。
+          ...(p2pNegotiator === null ? {} : { p2p: p2pNegotiator }),
           aliasVersion: () => aliases?.version ?? 0,
           // 宿主运行时的 DSH 版本（不是构建期常量）：取不到就**不报这个字段**，
           // 手机那边显示"未读到"—— 见 `dsh/host-version.ts` 的三条取法。
@@ -1464,6 +1494,13 @@ function buildSteps(assembly: Assembly): LifecycleStep[] {
           })
           self = connection
           return connection
+        }
+
+        // P2P 打通之后走的是同一条装配路：**一条新连接，socket 是那张 UDP 通道**
+        // （与监听面 accept 只差"没有 WS 握手"这一步 —— `DialSocket` 已经把两者抹平）。
+        // `binding` 不给：设备身份仍由接下来的 E2EE 握手从 `hello` 里认。
+        attachP2p = (socket) => {
+          makeConnection().attach(socket)
         }
 
         /**

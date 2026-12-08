@@ -138,6 +138,9 @@ streamSeq(4) | ackSeq(4) | sackMask(4) | recvWin(2) | fragFlag(1) | payloadLen(2
 - 收到任意合法 PUNCH（即使来源端口与候选不同 —— 对称 NAT 会换端口），
   **立刻学习该真实来源**并回 PUNCH_ACK，同时把它作为发送目标（锁定地址对）。
 - 收到 PUNCH_ACK 且其 `challenge` 是自己发过的那个 ⇒ 双向连通，打洞结束。
+- **打通之后仍要继续应答合法 PUNCH**：两端是同时打的，先成功的那一端若立刻收摊，
+  晚一步的那一端永远等不到自己的 PUNCH_ACK —— 结局是"一边 UDP、一边中转"，而两边界面
+  都显示"已连接"。应答器与打洞器共用 `kPunch`，收到 `FIN`/关会话才退订。
 - **HMAC 不对的包静默丢弃**：公网 UDP 会被随机扫描打到，不做回声。
 
 ### 4.3 双栈取舍
@@ -155,7 +158,7 @@ IPv6 只有防火墙没有 NAT，"两端同时发"就能穿。IPv4 走 srflx。
 | 选择确认 | `sackMask` 报"空洞之后已经收到的那些"，让发送方不必等超时 |
 | 重传 | RTO 初始 **200ms**，按 `srtt` 平滑，指数退避上限 **3s** |
 | 快速重传 | 同一片连续收到 **3 次** 重复的 `ackSeq`（且它没被 SACK 覆盖）⇒ 立刻重发 |
-| 背压 | `send()` 返回 `false` 只在**这一行没被接手**时（待发队列超过 9 MiB 硬上限，或通道已关）。窗口满时那一行仍被接手、排在内部队列，确认到达后自动前移 —— 所以 `true` 的意思必须是"一定会发完"，否则调用方会重发同一行。9 MiB 这个数**必须大于单帧上限 8 MiB**，否则最大的合法帧永远进不了队列 |
+| 背压 | **两端都保证同一句话**：`send()` 返回 `false` = 这一行**没有被接手**（调用方据此排队重试），`true` = 一定会发完。触发阈值是实现选择（电脑侧用待发队列硬上限 9 MiB，手机侧用对端窗口），但语义必须一致 —— 否则要么丢消息、要么重发成两条 |
 | 接收窗口 | `RECV_WINDOW = 256` 片（约 285 KB 在途） |
 | 保活 | 每 **20s** 一个 PING，对端回 PONG；连续 **3 次**无 PONG（60s）判断开 |
 | 关闭 | `FIN` ⇒ 对端回 `FIN` 并关；任一方向收到 `FIN` 即不再发业务帧 |
@@ -170,9 +173,9 @@ IPv6 只有防火墙没有 NAT，"两端同时发"就能穿。IPv4 走 srflx。
 | 规范 | `docs/subsystems/p2p-direct.md`（本篇） | — |
 | 向量 | `protocol/p2p-vectors.json` / `protocol/verify-p2p-vectors.mjs` | 机生成（`protocol/tools/gen-p2p-vectors.mjs` + 参考实现 `protocol/tools/p2p-core.mjs`），两端各自复现 |
 | 电脑 | `connector/src/transport/p2p/{codec,stun-client,puncher,udp-arq,udp-socket,p2p-manager}.ts` | `codec` = 字节层（纯函数）；`stun-client` / `puncher` / `udp-arq` 只依赖 `UdpSocketPort`；`node:dgram` 只在 `udp-socket.ts`；`p2p-manager` 是唯一装配点 |
-| 手机 | `app/lib/core/p2p/{p2p_packet,p2p_crypto,stun_client,puncher,udp_arq,udp_transport,udp_socket_port}.dart` | **零 `dart:io`**（`verify-platform-boundary.mjs` 拦） |
+| 手机 | `app/lib/core/p2p/{p2p_packet,p2p_crypto,stun_client,puncher,udp_arq,udp_transport,udp_socket_port,p2p_clock}.dart` | **零 `dart:io`**（`verify-platform-boundary.mjs` 拦）。`p2p_clock` 是时钟缝：ARQ / 打洞 / STUN 三处都要它，塞进任一单元都会让别的单元反向依赖 |
 | 手机 socket | `app/lib/platform/udp_socket_io.dart` / `udp_socket_memory.dart` | `RawDatagramSocket` 只在这里；内存实现给单测 |
-| 分派点 | `app/lib/platform/transport_factory.dart` | 按 `EndpointKind` 加第三档，**只有这一处** |
+| 分派点 | `app/lib/platform/transport_factory.dart` | **只有这一处**：多一个 `P2pDial?` 入参，带着它就造 `UdpTransport`。**不给 `EndpointKind` 加 `p2p` 值**：`kind` 是**落盘**字段（`core/endpoint.dart` 的 `kind.name` + 白名单解析），而 P2P 会话没有可持久化的地址（候选与 `connId` 随会话生灭），加一个值只会制造"没有 URL 的端点" |
 
 两端都实现同一个 `UdpSocketPort` 形状（`bind` / `send(bytes, host, port)` /
 `onMessage` / `close`），所以 ARQ 与打洞的全部逻辑都能用**内存 socket** 在单测里精确构造

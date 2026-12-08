@@ -212,6 +212,15 @@ export const METHODS = [
   // 让 `agent` 这个 lookup 由宿主自己解析（否则"要不要 resume 一个不在内存里的会话"
   // 就成了我们的决定，见 `dsh/team.ts` 的文件头）。
   'team.setEnabled',
+  // P2P 打洞协商（契约 §5.7，规范 `docs/subsystems/p2p-direct.md` §1）。
+  //
+  // **信令走这条既有 E2EE 通道，不给中转加任何路由**：候选地址与 `punchKey` 只在
+  // 密文里过线，中转看不到（它仍只转发与记账）。手机在中转 `serving` 之后发起。
+  //
+  // 应答是"我方候选"，不是"打通了"：打洞在后台继续，成功后电脑侧自己起一条连接
+  // （见 `transport/p2p/negotiator.ts`）。按 `caps.p2p` 挂
+  // （`config.ts` 的 `p2pAvailable`：模式 auto 且没被 `enableP2p` 关掉）。
+  'p2p.negotiate',
   'sync.hello',
   'repo.info',
 ] as const

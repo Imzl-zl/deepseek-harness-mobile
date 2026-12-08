@@ -22,6 +22,7 @@ import {
   FRAGMENT_PAYLOAD,
   FLAGS,
   RECV_WINDOW,
+  decodeHeader,
   openPacket,
   sealPacket,
   type P2pInner,
@@ -223,6 +224,12 @@ export class UdpArq {
 
   private handle(bytes: Buffer): void {
     if (this.closedReason !== null) return
+    // **打洞包不是给这一层的**：连上之后这张 socket 上仍会有 PUNCH（对端晚一步打通，
+    // 或 NAT 映射刚刷新），由 `p2p-manager` 的应答器处理。这里先认出 flags 再解 AEAD ——
+    // 否则每个 PUNCH 都会因"认证不过"被当成坏包记一条日志，把真问题淹掉。
+    const header = decodeHeader(bytes)
+    if (header === null) return
+    if (header.flags === FLAGS.PUNCH || header.flags === FLAGS.PUNCH_ACK) return
     let opened
     try {
       opened = openPacket(this.recvKey, bytes, this.connId)
@@ -231,11 +238,10 @@ export class UdpArq {
       this.log?.warn(`ARQ 丢弃一个包：${error instanceof Error ? error.message : String(error)}`)
       return
     }
-    const { header, inner, payload } = opened
-    this.processAck(inner)
-    switch (header.flags) {
+    this.processAck(opened.inner)
+    switch (opened.header.flags) {
       case FLAGS.DATA:
-        this.receiveFrame(inner, payload)
+        this.receiveFrame(opened.inner, opened.payload)
         // 每个数据包都立刻回一个 ACK：延迟 ACK 会让"8 MiB 大帧"在跨网链路上多花几个 RTT。
         this.sendControl(FLAGS.ACK)
         return

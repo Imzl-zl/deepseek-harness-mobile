@@ -21,7 +21,7 @@
 import { networkInterfaces } from 'node:os'
 
 import type { DialSocket } from '../connection.js'
-import { deriveP2pKeys, type P2pKeys } from './codec.js'
+import { FLAGS, encodePunch, deriveP2pKeys, verifyPunch, type P2pKeys } from './codec.js'
 import { punch, type P2pCandidate, type PunchResult } from './puncher.js'
 import { queryStun, type MappedAddress } from './stun-client.js'
 import { UdpArq, type ArqClock } from './udp-arq.js'
@@ -121,6 +121,13 @@ export interface EstablishP2pOptions {
   socket?: UdpSocketPort
   /** 打洞时长预算与间隔（默认 3000 / 200，见规范 §4.2）。 */
   punchBudgetMs?: number
+  /**
+   * 候选收集完成、**打洞开始之前**回调一次。
+   *
+   * `p2p.negotiate` 需要"先把候选回给对端、再在后台打洞"（对端也得知道往哪打），
+   * 所以这个回调就是那条时序缝：调用方拿到候选立刻回包，`establishP2p` 继续打洞。
+   */
+  onLocalCandidates?: (candidates: P2pCandidate[]) => void
 }
 
 export interface P2pSession {
@@ -154,6 +161,7 @@ export async function establishP2p(options: EstablishP2pOptions): Promise<P2pSes
       ...(options.log === undefined ? {} : { log: options.log }),
     })
     const keys: P2pKeys = deriveP2pKeys(options.punchKey, options.connId)
+    options.onLocalCandidates?.(localCandidates)
     const result: PunchResult = await punch({
       socket,
       connId: options.connId,
@@ -171,12 +179,14 @@ export async function establishP2p(options: EstablishP2pOptions): Promise<P2pSes
       ...(options.clock === undefined ? {} : { clock: options.clock }),
       ...(options.log === undefined ? {} : { log: options.log }),
     })
+    const keepPunch = answerPunches({ socket, connId: options.connId, kPunch: keys.kPunch })
     return {
       dialSocket: asDialSocket(arq),
       peer: result.peer,
       localCandidates,
       punchRttMs: result.rttMs,
       close: async () => {
+        keepPunch()
         await arq.close()
         if (ownsSocket) await socket.close()
       },
@@ -188,8 +198,7 @@ export async function establishP2p(options: EstablishP2pOptions): Promise<P2pSes
 }
 
 /**
- * ARQ → `DialSocket`。
- *
+ * ARQ → `DialSocket`。 *
  * 连接层只认 `send(text)` / `onmessage` / `onclose`（见 `connection.ts:114`），
  * 而它期望的 `onmessage.data` 是**含分隔符的一整行**（它自己的 `createLineSplitter`
  * 按 `\n` 切）。所以这里：
@@ -222,4 +231,40 @@ export function asDialSocket(arq: UdpArq): DialSocket {
   // 打洞已经完成 ⇒ 这一层"连上"是既成事实。连接层靠这个回调起握手。
   queueMicrotask(() => socket.onopen?.({}))
   return socket
+}
+
+/**
+ * **连上之后继续应答 PUNCH**（打洞器退休了，但这条 socket 上还会来打洞包）。
+ *
+ * 为什么不能收摊：两端是**同时**打的，先成功的一端如果立刻不再回 ACK，晚一步的那一端
+ * 永远等不到自己的 PUNCH_ACK —— 结局是"一边 UDP 通了、一边还在中转"，而两边界面都显示
+ * "已连接"，最难查的那种。手机侧 `udp_transport.dart` 的 `_answerPunch` 是同一条行为。
+ *
+ * `pktSeq` 在这里是**独立的小计数器**：打洞包不封箱（没有 nonce），与 ARQ 的密文序号
+ * 不共享空间，所以不会撞 nonce。
+ */
+export function answerPunches(input: {
+  socket: UdpSocketPort
+  connId: string
+  kPunch: Buffer
+}): () => void {
+  let punchSeq = 0
+  return input.socket.subscribe((bytes, from) => {
+    const verified = verifyPunch(bytes, input.kPunch)
+    if (verified === null || verified.connId !== input.connId) return
+    if (verified.flags !== FLAGS.PUNCH) return
+    input.socket.send(
+      encodePunch(
+        {
+          flags: FLAGS.PUNCH_ACK,
+          connId: input.connId,
+          pktSeq: punchSeq++,
+          challenge: verified.challenge,
+          tsMs: Date.now(),
+        },
+        input.kPunch,
+      ),
+      from,
+    )
+  })
 }

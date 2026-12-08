@@ -11,6 +11,7 @@ import { test } from 'node:test'
 
 import { FLAGS, decodeHeader, deriveP2pKeys, encodePunch, randomChallenge, verifyPunch } from '../src/transport/p2p/codec.js'
 import { P2pPunchError, punch, type P2pCandidate } from '../src/transport/p2p/puncher.js'
+import { answerPunches } from '../src/transport/p2p/p2p-manager.js'
 import { drainMicrotasks, memoryUdpPair } from './support/memory-udp.js'
 
 const connId = 'c0ffee01'
@@ -96,6 +97,32 @@ test('打洞：候选全不可达 ⇒ 抛 timeout（留在中转，不无限重�
     }),
     (error: unknown) => error instanceof P2pPunchError && error.reason === 'timeout',
   )
+  await pair.closeBoth()
+})
+
+test('打洞：**连上之后仍应答合法 PUNCH**（先通的一端不能收摊，否则另一端永远等不到 ACK）', async () => {
+  const pair = memoryUdpPair()
+  const stop = answerPunches({ socket: pair.a, connId, kPunch: keys.kPunch })
+  const replies: ReturnType<typeof verifyPunch>[] = []
+  pair.b.subscribe((bytes) => replies.push(verifyPunch(bytes, keys.kPunch)))
+  const challenge = randomChallenge()
+  pair.b.send(
+    encodePunch({ flags: FLAGS.PUNCH, connId, pktSeq: 7, challenge, tsMs: Date.now() }, keys.kPunch),
+    { address: '127.0.0.1', port: pair.a.localPort },
+  )
+  await drainMicrotasks(8)
+  assert.equal(replies.length, 1, '合法的 PUNCH 必须被应答')
+  assert.equal(replies[0]?.flags, FLAGS.PUNCH_ACK)
+  assert.equal(replies[0]?.challenge.toString('hex'), challenge.toString('hex'), 'challenge 必须回显')
+
+  // 退订之后不再应答（会话已关，别替别人做反射）。
+  stop()
+  pair.b.send(
+    encodePunch({ flags: FLAGS.PUNCH, connId, pktSeq: 8, challenge, tsMs: Date.now() }, keys.kPunch),
+    { address: '127.0.0.1', port: pair.a.localPort },
+  )
+  await drainMicrotasks(8)
+  assert.equal(replies.length, 1, '退订后不再应答')
   await pair.closeBoth()
 })
 
