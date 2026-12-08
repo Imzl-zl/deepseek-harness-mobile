@@ -37,13 +37,22 @@
   本周期没试过）调一次协调器；打通就 `EndpointTransport.adopt` + 一次正常重连
   （关旧、握手、水位续接全走既有语义）。
   **面板的 `enableP2p` 勾选也已接**（连接设置页那一格，关掉就是跨网一律经中转）。
-  电脑侧的 `transportKind` 已接（管理面设备行显示「已连接 · P2P · 前台」），
-  但那些**真值都要等真机打通一次**才有人见过。
+- **真机验收已过前半**（2026-12-08，真机 + adb）：同一 WiFi 命中局域网
+  （设备行 `transportKind:"lan"`、配对页摘要「✓ 通过 局域网直连 配对」）；
+  强制走中转后 `p2p.negotiate` → 打洞 → 换腿，设备行变 `transportKind:"p2p"`、
+  手机连接卡显示「当前连接：P2P 直连」，数据面离开中转。
+- **真机照出并修掉三处缺陷**（每处都能让 P2P 永远不通，单测全绿也照不出来）：
+  ① 双栈 `udp6` socket 发纯 IPv4 字面量 `EINVAL`（必须 `::ffff:` 形式，收方向正常，
+  所以症状长成"对方没回"）；② STUN 名单是域名、而 socket 层只收 IP 字面量；
+  ③ 触发点比 `caps.p2p` 到货更早，一次性判定后再无重试。另补了整条 `[p2p]` 日志。
+  笔记：`implemented/2026-12-08-p2p-real-device-findings.md`。
+- **仍未验**：跨 NAT（这台机器的 SIM 无服务、只有一个 WiFi）。这一轮证明的是整条链在
+  真机上跑通，不是"CGNAT 后面也能直连"；跨网按设计会静默留在中转。
 
 ## 本轮验证（都是实跑数字）
 
-- connector：`tsc` 0 错、`build` ok、`pnpm test` **988/988**。
-- app：`dart analyze --fatal-infos` 0、`dart format` 0 changed、`flutter test` **2076/2076**。
+- connector：`tsc` 0 错、`build` ok、`pnpm test` **989/989**。
+- app：`dart analyze --fatal-infos` 0、`dart format` 0 changed、`flutter test` **2080/2080**。
 - 协议：fixtures **454** / loopback **26** / 向量 **49** / P2P 向量 **42**。
 - 边界 `verify-platform-boundary` **1047**、尺寸棘轮 PASS、
   `verify-rpc-single-caller` PASS、图标 PASS、工具路径 PASS。

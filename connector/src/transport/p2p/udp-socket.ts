@@ -67,6 +67,11 @@ export async function openUdpSocket(options: OpenUdpSocketOptions = {}): Promise
       throw error
     }
   }
+  // **双栈 socket 发 IPv4 目标必须用 IPv4-mapped 形式**（`::ffff:a.b.c.d`）。
+  // 用纯 `a.b.c.d` 会得到 `EINVAL`：libuv 的 AF_INET6 handle 不收 AF_INET 地址。
+  // 症状极具误导性 —— 收包一切正常（内核把对端呈现成 mapped 形式），只有发包静默失败，
+  // 看起来就像"对端没回"（2026-12-08 真机联调在打洞上就撞了这个）。
+  const sendsMapped = socket.address().family === 'IPv6'
   socket.on('message', (message, info) => {
     const from: P2pPeer = { address: normalizePeerAddress(info.address), port: info.port }
     for (const handler of handlers) handler(message, from)
@@ -79,7 +84,7 @@ export async function openUdpSocket(options: OpenUdpSocketOptions = {}): Promise
   return {
     localPort: socket.address().port,
     send(bytes, to) {
-      socket.send(bytes, to.port, to.address, (error) => {
+      socket.send(bytes, to.port, sendHostFor(sendsMapped, to.address), (error) => {
         if (error !== null) options.log?.warn(`UDP 发包失败（${to.address}:${to.port}）：${error.message}`)
       })
     },
@@ -128,6 +133,20 @@ async function bindSocket(host: string, port: number): Promise<Socket> {
 export function normalizePeerAddress(address: string): string {
   const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/i.exec(address)
   return mapped === null ? address : mapped[1]!
+}
+
+/**
+ * 发包时该写哪个地址形式。**双栈 socket 上的 IPv4 目标要写成 IPv4-mapped**。
+ *
+ * 依据：`dgram` 在 `udp6` socket 上把 `192.168.110.30` 直接交给 libuv 会回
+ * `EINVAL send EINVAL`（本地最小复现：同一 socket 发 `::ffff:192.168.110.30` 就成功）。
+ * 收方向不受影响 —— 内核本来就把 IPv4 对端呈现成 mapped 形式，所以
+ * [normalizePeerAddress] 做的是反方向的还原。
+ * 因果与本轮其余两处真机缺陷见 `.agents/notes/implemented/2026-12-08-p2p-real-device-findings.md`。
+ */
+export function sendHostFor(dualStack: boolean, address: string): string {
+  if (!dualStack) return address
+  return address.includes(':') ? address : `::ffff:${address}`
 }
 
 function errorText(error: unknown): string {

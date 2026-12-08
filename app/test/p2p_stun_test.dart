@@ -111,6 +111,71 @@ void main() {
     expect(request.sublist(8, 20), txid);
   });
 
+  test('queryStun：域名服务器要走注入的解析器（socket 层只收 IP 字面量）', () async {
+    final clock = FakeP2pClock();
+    final network = MemoryUdpNetwork();
+    final client = network.bind(host: '192.168.1.5', port: 49003);
+    final server = network.bind(host: '198.51.100.9', port: 3478);
+    server.onMessage((bytes, host, port) {
+      if (bytes.length < 20) return;
+      server.sendP2p(
+        _stunResponse(
+          transactionId: Uint8List.sublistView(bytes, 8, 20),
+          ip: '203.0.113.44',
+          port: 6100,
+        ),
+        host,
+        port,
+      );
+    });
+
+    // 名单里写的是**名字**，不解析直接发会命中 `P2P 目标必须是 IP 字面量`
+    // （2026-12-08 真机第一发就打在这里，整条 P2P 链在第一步死掉）。
+    final asked = <String>[];
+    MappedAddress? mapped;
+    var done = false;
+    unawaited(
+      queryStun(
+        socket: client,
+        servers: const <String>['stun.example.com:3478'],
+        timeout: const Duration(milliseconds: 300),
+        clock: clock,
+        resolve: (host) async {
+          asked.add(host);
+          return '198.51.100.9';
+        },
+      ).then((value) {
+        mapped = value;
+        done = true;
+      }),
+    );
+    await runUntil(() => done, clock);
+    expect(asked, ['stun.example.com'], reason: '名字交给解析器，别直接塞给 socket');
+    expect(mapped, (ip: '203.0.113.44', port: 6100));
+  });
+
+  test('queryStun：解析不出就跳过那个服务器（不抛）', () async {
+    final clock = FakeP2pClock();
+    final network = MemoryUdpNetwork();
+    final client = network.bind(host: '192.168.1.5', port: 49004);
+    MappedAddress? mapped = (ip: 'unset', port: 1);
+    var done = false;
+    unawaited(
+      queryStun(
+        socket: client,
+        servers: const <String>['nope.invalid:3478'],
+        timeout: const Duration(milliseconds: 50),
+        clock: clock,
+        resolve: (host) async => null,
+      ).then((value) {
+        mapped = value;
+        done = true;
+      }),
+    );
+    await runUntil(() => done, clock);
+    expect(mapped, isNull);
+  });
+
   test('queryStun：第一个服务器无应答，第二个应答', () async {
     final clock = FakeP2pClock();
     final network = MemoryUdpNetwork();

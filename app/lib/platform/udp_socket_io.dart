@@ -127,6 +127,24 @@ String normalizePeerAddress(String address) {
 /// 为什么"枚举"在平台层而"挑"在 core：`NetworkInterface` 是 `dart:io`，
 /// 而"哪些地址能写进协商"是**协议判据**（规范 §4.1），必须能在纯单测里用一串
 /// 字符串验 —— 判据跑到平台层就等于只能在真机上试。
+/// 把域名解析成 IP 字面量（`core/p2p/stun_client.dart` 的 [P2pHostResolver]）。
+///
+/// 为什么解析只在这一层：`InternetAddress.lookup` 是 `dart:io`，而"STUN 服务器叫什么名字"
+/// 是配置里的事 —— 协议层不该知道 DNS。解析失败回 `null`，调用方跳过那条服务器。
+Future<String?> resolveUdpHost(String host) async {
+  try {
+    final addresses = await InternetAddress.lookup(host);
+    for (final address in addresses) {
+      if (address.type == InternetAddressType.IPv4) return address.address;
+    }
+    // 没有 IPv4 时退回第一条（IPv6）：STUN 客户端只认 IPv4 的映射，
+    // 但"解析成 IPv6 再试"比"直接放弃这个服务器"更接近用户想要的结果。
+    return addresses.isEmpty ? null : addresses.first.address;
+  } on Object {
+    return null;
+  }
+}
+
 Future<List<String>> localUdpAddresses() async {
   final interfaces = await NetworkInterface.list(
     includeLoopback: false,

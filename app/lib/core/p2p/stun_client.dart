@@ -87,6 +87,18 @@ MappedAddress? parseXorMappedV4(Uint8List response) {
   return null;
 }
 
+/// 把域名解析成 IP 字面量。**由 `platform/` 注入**（`InternetAddress.lookup` 是 `dart:io`）。
+///
+/// 为什么必须有这一层：[UdpSocketPort.sendP2p] 只收 **IP 字面量**（那层不做 DNS，
+/// 见 `udp_socket_io.dart` 的理由）。而 STUN 列表里写的是人记的名字
+/// （`stun.miwifi.com:3478`）—— 少了这一步，第一次问 STUN 就抛
+/// `P2P 目标必须是 IP 字面量`，整条 P2P 链**在第一步就死**，而日志只会显示
+/// "升级失败"（2026-12-08 真机实测的原始症状）。
+///
+/// 回 `null` = 解析不出来（那条服务器跳过，继续试下一个）。
+/// 取舍与真机症状见 `.agents/notes/implemented/2026-12-08-p2p-real-device-findings.md`。
+typedef P2pHostResolver = Future<String?> Function(String host);
+
 /// 依次问每个 `host:port`，回第一个解出来的映射；全失败回 `null`（**不抛**）。
 ///
 /// 为什么按顺序而不是并发：并发会让"内置中转明明可用却先用了公共 STUN"变成常态
@@ -100,20 +112,33 @@ Future<MappedAddress?> queryStun({
   required List<String> servers,
   Duration timeout = defaultStunTimeout,
   P2pClock clock = const SystemP2pClock(),
+  P2pHostResolver? resolve,
 }) async {
   for (final server in servers) {
     final peer = parseStunServer(server);
     if (peer == null) continue;
+    final host = isIpLiteral(peer.host)
+        ? peer.host
+        : await resolve?.call(peer.host);
+    if (host == null || !isIpLiteral(host)) continue;
     final mapped = await _queryOne(
       socket: socket,
       clock: clock,
-      host: peer.host,
+      host: host,
       port: peer.port,
       timeout: timeout,
     );
     if (mapped != null) return mapped;
   }
   return null;
+}
+
+/// 是不是 IPv4/IPv6 字面量（`UdpSocketPort.sendP2p` 的准入条件）。
+bool isIpLiteral(String host) {
+  final v4 = RegExp(r'^\d{1,3}(\.\d{1,3}){3}$');
+  if (v4.hasMatch(host)) return true;
+  // IPv6 至少要有一个 `:`；是否合法由平台层兜底（这里只挡"明显是域名"）。
+  return host.contains(':');
 }
 
 /// `host:port` → 两半。IPv6 字面量带方括号时去掉方括号（不带时按最后一个 `:` 切）。

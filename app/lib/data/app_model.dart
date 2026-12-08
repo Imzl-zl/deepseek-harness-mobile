@@ -23,7 +23,12 @@ library;
 import 'dart:async';
 
 import 'package:flutter/foundation.dart'
-    show ChangeNotifier, ValueListenable, ValueNotifier, visibleForTesting;
+    show
+        ChangeNotifier,
+        ValueListenable,
+        ValueNotifier,
+        debugPrint,
+        visibleForTesting;
 
 import '../core/app_update.dart';
 import '../core/connection.dart';
@@ -2204,6 +2209,12 @@ class AppModel extends ChangeNotifier implements HostStateTarget {
       // **读到了**才置位：界面靠它区分"这台电脑没有这个面"与"还没读到"
       // （离线时 `caps.files` 只是默认 false，不是电脑的答复）。
       _repoInfoKnown = true;
+      // **`repo.info` 可能比"进服务态"晚到**：触发点只在 `serving` 那次判的话，
+      // 那时 `_p2pAvailable` 还是 false，而此后没有新的状态迁移来重试 ——
+      // 结果是 P2P 永远不触发（2026-12-08 真机实测就撞在这里：设备行一直 relay、
+      // 两端一条日志都没有）。所以能力位到货时再判一次。
+      // 见 `.agents/notes/implemented/2026-12-08-p2p-real-device-findings.md`。
+      if (_connection == ConnectionStateView.serving) _maybeUpgradeToP2p();
       client.commitSnapshot(reply.key);
       if (!_disposed) notifyListeners();
     } catch (error) {
@@ -2904,6 +2915,7 @@ class AppModel extends ChangeNotifier implements HostStateTarget {
     );
     if (!should) return;
     _p2pAttempted = true;
+    debugPrint('[p2p] 触发一次升级尝试（当前走中转）');
     unawaited(upgrade());
   }
 

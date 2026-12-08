@@ -1938,6 +1938,9 @@ Future<AppModel> _assemble(
         ),
     openSocket: UdpSocketIo.bind,
     localAddresses: localUdpAddresses,
+    // STUN 列表里写的是人记的名字（`stun.miwifi.com`），而 socket 层只收 IP 字面量 ——
+    // 域名 → IP 的解析只在平台层（`InternetAddress.lookup` 是 `dart:io`）。
+    resolve: resolveUdpHost,
     stunServers: [
       if (relayStunHost != null &&
           relayStunHost.isNotEmpty &&
@@ -1997,7 +2000,14 @@ Future<AppModel> _assemble(
     // 打不通就什么都不做：连接照旧在中转上，用户无感。
     onP2pUpgrade: () async {
       final result = await p2pCoordinator.upgrade();
-      if (result is! P2pUpgraded) return;
+      if (result is! P2pUpgraded) {
+        // **静默留在中转**，但要在日志里留下原因：这条链在后台，没有界面可看。
+        if (result is P2pUpgradeRefused) {
+          debugPrint('[p2p] 留在了中转：${result.reason}');
+        }
+        return;
+      }
+      debugPrint('[p2p] 换腿 → ${result.peerLabel}');
       transport.adopt(result.transport);
       await client.reconnect();
     },

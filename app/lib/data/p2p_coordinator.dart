@@ -22,6 +22,8 @@ library;
 import 'dart:math';
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show debugPrint;
+
 import '../core/crypto.dart' show base64UrlNoPad;
 import '../core/frame.dart' show randomBytes;
 import '../core/p2p/p2p_clock.dart';
@@ -29,7 +31,7 @@ import '../core/p2p/p2p_crypto.dart';
 import '../core/p2p/p2p_local_candidates.dart';
 import '../core/p2p/p2p_packet.dart' show connIdToBytes;
 import '../core/p2p/puncher.dart';
-import '../core/p2p/stun_client.dart' show queryStun;
+import '../core/p2p/stun_client.dart' show P2pHostResolver, queryStun;
 import '../core/p2p/udp_socket_port.dart';
 import '../core/p2p/udp_transport.dart';
 import '../wire/rpc/p2p.dart' show P2pNegotiation;
@@ -76,6 +78,7 @@ class P2pCoordinator {
     required this.negotiate,
     required this.openSocket,
     required this.localAddresses,
+    this.resolve,
     this.clock = const SystemP2pClock(),
     this.stunServers = const ['stun.miwifi.com:3478', 'stun.qq.com:3478'],
     this.punchBudget = const Duration(milliseconds: 3000),
@@ -98,6 +101,9 @@ class P2pCoordinator {
   /// 枚举本机地址（平台层注入；判据在 `core/p2p/p2p_local_candidates.dart`）。
   final Future<List<String>> Function() localAddresses;
 
+  /// 域名 → IP（平台层注入）。**缺了就只能用 IP 字面量的 STUN 服务器**。
+  final P2pHostResolver? resolve;
+
   final P2pClock clock;
 
   /// STUN 服务器：**按顺序试**，内置中转的 `:3478` 由调用方放在最前面。
@@ -107,11 +113,16 @@ class P2pCoordinator {
   final Random _random;
 
   /// 试一次。**不抛**：任何失败都变成 [P2pUpgradeRefused]（"没打通"不是错误）。
+  ///
+  /// 每一步都留一行 `[p2p]` 日志：这条链跑在后台，**没有界面可看**。没有日志时
+  /// "没打通"与"根本没跑"在真机上完全分不开（2026-12-08 实测就撞上了这一点：
+  /// 设备行一直显示 relay，而两端一条记录都没有）。
   Future<P2pUpgradeResult> upgrade() async {
     final UdpSocketPort socket;
     try {
       socket = await openSocket();
     } catch (error) {
+      debugPrint('[p2p] 开 UDP socket 失败：$error');
       return P2pUpgradeRefused('socket-failed：$error');
     }
     try {
@@ -123,8 +134,13 @@ class P2pCoordinator {
         socket: socket,
         servers: stunServers,
         clock: clock,
+        resolve: resolve,
       );
       final candidates = [...stunCandidates, ...hostCandidates];
+      debugPrint(
+        '[p2p] 候选：host=${hostCandidates.length} srflx=${stunCandidates.length}'
+        '（${stunCandidates.map((c) => c.label).join(',')}）',
+      );
       if (candidates.isEmpty) {
         return const P2pUpgradeRefused('no-candidate');
       }
@@ -139,6 +155,10 @@ class P2pCoordinator {
             .join(),
         punchKey: base64UrlNoPad(punchKey),
         candidates: candidates,
+      );
+      debugPrint(
+        '[p2p] negotiate ${negotiation.ok ? 'ok' : 'refused(${negotiation.refusal})'}'
+        ' peer=${negotiation.candidates.length}',
       );
       if (!negotiation.ok) {
         return P2pUpgradeRefused(negotiation.refusal ?? 'refused');
@@ -156,6 +176,7 @@ class P2pCoordinator {
         clock: clock,
         budget: punchBudget,
       );
+      debugPrint('[p2p] 打洞成功 → ${punched.host}:${punched.port}');
       final transport = UdpTransport(
         socket: socket,
         connId: connId,
@@ -171,11 +192,13 @@ class P2pCoordinator {
       );
     } on P2pPunchException catch (error) {
       await _closeQuietly(socket);
+      debugPrint('[p2p] 打洞失败：${error.reason.wire}（${error.message}）');
       return P2pUpgradeRefused(error.reason.wire);
     } catch (error) {
       // 形状/密码学/宿主拒绝：**如实带上原文**（它会进日志），但对用户只是一句
       // "这次没打通"。
       await _closeQuietly(socket);
+      debugPrint('[p2p] 升级失败：$error');
       return P2pUpgradeRefused('failed：$error');
     }
   }
@@ -197,15 +220,19 @@ class P2pCoordinator {
 /// 单独抽出来是为了让"先内置、后公共"的回退能被逐条断言 —— 这条回退是硬要求：
 /// 自建中转的 `:3478` 要看服务器安全组放没放行（`docs/cookbook/relay-on-a-server.md` §6.9），
 /// 未放行时**必须**自动改用公共 STUN，而不是报错。
+///
+/// [resolve] 由装配层注入（域名 → IP）：`UdpSocketPort` 只收 IP 字面量。
 Future<List<P2pCandidate>> collectSrflxCandidates({
   required UdpSocketPort socket,
   required List<String> servers,
   required P2pClock clock,
+  P2pHostResolver? resolve,
 }) async {
   final mapped = await queryStun(
     socket: socket,
     servers: servers,
     clock: clock,
+    resolve: resolve,
   );
   if (mapped == null) return const [];
   return [

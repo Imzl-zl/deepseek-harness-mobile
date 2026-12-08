@@ -12,7 +12,17 @@ import { test } from 'node:test'
 import { FLAGS, decodeHeader, deriveP2pKeys, encodePunch, randomChallenge, verifyPunch } from '../src/transport/p2p/codec.js'
 import { P2pPunchError, punch, type P2pCandidate } from '../src/transport/p2p/puncher.js'
 import { answerPunches } from '../src/transport/p2p/p2p-manager.js'
+import { sendHostFor } from '../src/transport/p2p/udp-socket.js'
 import { drainMicrotasks, memoryUdpPair } from './support/memory-udp.js'
+
+test('sendHostFor：双栈 socket 上的 IPv4 目标要换成 IPv4-mapped', () => {
+  // libuv 的 AF_INET6 handle 不收 AF_INET 地址：直接发 `192.168.110.30` 回 `EINVAL`，
+  // 而收方向一切正常 —— 症状是"打洞包像石沉大海"（2026-12-08 真机定位）。
+  assert.equal(sendHostFor(true, '192.168.110.30'), '::ffff:192.168.110.30')
+  assert.equal(sendHostFor(true, '::1'), '::1', '本来就是 IPv6 的原样发')
+  assert.equal(sendHostFor(true, 'fe80::1'), 'fe80::1')
+  assert.equal(sendHostFor(false, '192.168.110.30'), '192.168.110.30', '纯 IPv4 socket 不能加前缀')
+})
 
 const connId = 'c0ffee01'
 const punchKey = Buffer.from('b'.repeat(64), 'hex')
