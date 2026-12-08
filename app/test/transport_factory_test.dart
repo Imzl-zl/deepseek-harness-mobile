@@ -5,10 +5,16 @@
 /// 所以直连（同局域网）超时压到 3s，中转（可能在公网）保留 10s。
 library;
 
+import 'dart:typed_data';
+
 import 'package:dsh_mobile/core/endpoint.dart';
+import 'package:dsh_mobile/core/p2p/p2p_crypto.dart';
+import 'package:dsh_mobile/core/p2p/puncher.dart';
+import 'package:dsh_mobile/core/p2p/udp_transport.dart';
 import 'package:dsh_mobile/core/transport.dart';
 import 'package:dsh_mobile/platform/ticketed_transport.dart';
 import 'package:dsh_mobile/platform/transport_factory.dart';
+import 'package:dsh_mobile/platform/udp_socket_memory.dart';
 import 'package:dsh_mobile/platform/websocket_transport.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -50,5 +56,22 @@ void main() {
         ),
       ),
     );
+  });
+
+  test('P2P 档：带 P2pDial 时造 UdpTransport（P2P 不占 EndpointKind）', () {
+    final network = MemoryUdpNetwork();
+    final socket = network.bind(host: '10.0.0.1', port: 50001);
+    final dial = P2pDial(
+      socket: socket,
+      connId: 0x01020304,
+      punchKey: Uint8List(32),
+      role: P2pRole.initiator,
+      candidates: const <P2pCandidate>[
+        P2pCandidate(host: '10.0.0.2', port: 50002),
+      ],
+    );
+    // P2P 会话没有可持久化的地址，所以它由显式 dial 走进同一个分派点；
+    // 端点本身（direct）不参与这一档。
+    expect(transportFor(direct, p2p: dial), isA<UdpTransport>());
   });
 }
