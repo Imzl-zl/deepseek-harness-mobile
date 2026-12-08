@@ -206,6 +206,14 @@ export interface Caps {
    * 所以类型上留可选，测试桩不必为了编译而补一个假能力位。
    */
   skills?: boolean
+  /**
+   * 跨网 P2P 打洞（`p2p.negotiate`）：`connectionMode === 'auto'` 且没被 `enableP2p` 关掉。
+   *
+   * **判据不是"服务在不在"**，而是这台电脑的配置（`config.ts` 的 `p2pAvailable`）——
+   * P2P 是我们自己的一条传输，不是宿主能力。手机据此决定要不要发起 `p2p.negotiate`：
+   * 老连接器没有这个键（缺省 = 没有），于是照旧全部经中转。
+   */
+  p2p?: boolean
 }
 
 const present = (ctx: Context, name: string): boolean => ctx.get(name) !== undefined
@@ -282,7 +290,10 @@ export function skillsAvailable(ctx: Context): boolean {
   return present(ctx, 'sessionSkillCatalog')
 }
 
-export function readCaps(ctx: Context, options: { direct: boolean } = { direct: false }): Caps {
+export function readCaps(
+  ctx: Context,
+  options: { direct: boolean; p2p?: boolean } = { direct: false },
+): Caps {
   return {
     sessions: present(ctx, 'sessionController'),
     storage: present(ctx, 'storageDomain'),
@@ -299,6 +310,7 @@ export function readCaps(ctx: Context, options: { direct: boolean } = { direct: 
     settings: present(ctx, 'settings'),
     credentials: present(ctx, 'credentials'),
     direct: options.direct,
+    p2p: options.p2p ?? false,
   }
 }
 

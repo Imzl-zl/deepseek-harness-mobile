@@ -28,6 +28,15 @@ export interface ConnectorConfig {
    * 取舍见 `.agents/notes/proposed/2026-12-08-p2p-direct-and-connection-redesign.md`。
    */
   connectionMode: Volatile<ConnectionMode>
+  /**
+   * 跨网时要不要在后台试 P2P 打洞（**只在 `connectionMode: 'auto'` 下生效**）。
+   *
+   * 它的消费者是 `caps.p2p` 与 `p2p.negotiate`：关掉就是"读方真的少了这一档"，
+   * 而不是一个只进设置表单的假旋钮（判据见
+   * `.agents/notes/implemented/2026-10-29-drop-inert-device-limit.md`）。
+   * 局域网直连与中转都不受它影响 —— 那两条是"有没有通"，它只管"要不要多走一条更直的路"。
+   */
+  enableP2p: Volatile<boolean>
   /** 中转地址(wss)。有默认值（内置中转），面板里可换成自部署的。 */
   relayUrl: Volatile<string>
   /** 仅允许非公网地址的明文联调，默认关闭。 */
@@ -127,6 +136,19 @@ export const listensDirect = (mode: ConnectionMode, listenPort: number): boolean
 export const dialsRelay = (mode: ConnectionMode): boolean => mode !== 'lan'
 
 /**
+ * P2P 打洞这条路在**这台电脑**上存不存在。
+ *
+ * 判据是**两个条件的与**（模式是 `auto` 且没被关掉），写在唯一一处：
+ * `caps.p2p` 与 `p2p.negotiate` 的挂载判据读的是同一个函数 —— 各写一遍必然漂成
+ * "repo.info 说有 P2P、方法却不在表里"（那正是手机侧一个点了没反应的按钮）。
+ *
+ * 为什么 `lan` / `relay` 下都没有：那两档是用户明确说"只要这一条"，
+ * 偷偷再开一条第三条路正是要消除的那种混乱（同 `RoutePolicy` 的理由）。
+ */
+export const p2pAvailable = (mode: ConnectionMode, enableP2p: boolean | undefined): boolean =>
+  mode === 'auto' && (enableP2p ?? true)
+
+/**
  * 直连监听面的默认端口：**装完就开着**（2026-11-03 用户要求「局域网的也能启动」）。
  *
  * 为什么默认开：局域网直连是"中转不通时的唯一活路"（同一 WiFi 下不经过任何服务器）。
@@ -160,6 +182,14 @@ export const Config = z.object({
     .description(
       '中转地址，要带 /ws/connector 路径。默认是内置中转；自部署填自己的域名或公网 IP：' +
         'wss://relay.example.com/ws/connector，或（无证书时）ws://1.2.3.4:8787/ws/connector。',
+    ),
+  enableP2p: z
+    .boolean()
+    .default(true)
+    .volatile()
+    .description(
+      '跨网时在后台试 P2P 打洞直连（只在连接模式 auto 下生效）。' +
+        '关掉就照旧全部经中转；局域网直连与中转的数据都不受影响。',
     ),
   allowInsecureLocal: z
     .boolean()

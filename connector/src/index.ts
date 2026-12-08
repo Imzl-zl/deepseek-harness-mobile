@@ -60,6 +60,7 @@ import {
   Config,
   connectionModeOf,
   dialsRelay,
+  p2pAvailable,
   listenHostOrDefault,
   listenPortOrDefault,
   listensDirect,
@@ -261,6 +262,8 @@ export interface ConnectorService {
 interface LiveConfig {
   /** 连接模式（唯一真值）：`auto` / `lan` / `relay`。读出来可能是空 ⇒ 走 `connectionModeOf`。 */
   connectionMode(): 'auto' | 'lan' | 'relay' | undefined
+  /** 跨网要不要试 P2P 打洞（只在 `auto` 下生效，见 `p2pAvailable`）。 */
+  enableP2p(): boolean | undefined
   relayUrl(): string | undefined
   allowInsecureLocal(): boolean
   /** 公网明文（用户自部署中转）：与 `allowInsecureLocal` 同一条两档判据的公网那一档。 */
@@ -391,6 +394,12 @@ function buildSteps(assembly: Assembly): LifecycleStep[] {
    */
   const connectionModeInUse = (): ConnectionMode =>
     connectionModeOf(config.connectionMode(), config.listenPort())
+
+  /**
+   * P2P 这条路**这台电脑上到底有没有**：`caps.p2p` 与 `p2p.negotiate` 的挂载判据
+   * 都读这一个函数（判据只写在 `config.ts` 的 `p2pAvailable`）。
+   */
+  const p2pInUse = (): boolean => p2pAvailable(connectionModeInUse(), config.enableP2p())
 
   /** 生效的监听地址：没配 = 0.0.0.0（手机才连得进来）。 */
   const listenHostInUse = (): string => listenHostOrDefault(config.listenHost())
@@ -605,7 +614,7 @@ function buildSteps(assembly: Assembly): LifecycleStep[] {
           // `direct` 能力位看**监听面起没起来**，不是看配置里写没写：
           // 端口被占时 `startListener` 会抛，那时这一项必须是 false，
           // 否则手机上会多一个必然拨不通的"同一网络"。
-          caps: () => readCaps(ctx, { direct: listener !== null }),
+          caps: () => readCaps(ctx, { direct: listener !== null, p2p: p2pInUse() }),
           metrics: () => metrics.snapshot(),
           // 启停开关：`start-transport` 步跑完前注册表还是 null（那时也没有
           // 管理面能调这两个方法 —— 管理面就在那一步里挂），如实回空列表。
@@ -971,7 +980,7 @@ function buildSteps(assembly: Assembly): LifecycleStep[] {
          * `createHandlers` 的 deps 类型上已经不收它们（见 `ConnectionScopeDeps.handlers`）。
          */
         const handlerDeps: ConnectionScopeDeps['handlers'] = {
-          caps: () => readCaps(ctx, { direct: listener !== null }),
+          caps: () => readCaps(ctx, { direct: listener !== null, p2p: p2pInUse() }),
           aliasVersion: () => aliases?.version ?? 0,
           // 宿主运行时的 DSH 版本（不是构建期常量）：取不到就**不报这个字段**，
           // 手机那边显示"未读到"—— 见 `dsh/host-version.ts` 的三条取法。
@@ -1798,7 +1807,7 @@ function buildSteps(assembly: Assembly): LifecycleStep[] {
             // 查更新：**电脑侧代查 npm**（浏览器直连 registry 会被 CORS / 内网代理分叉）。
             // 版本号读自己这份 package.json —— 不写死，发版只改那一处。
             update: createUpdateChecker({ current: connectorVersion() }),
-            caps: () => readCaps(ctx, { direct: listener !== null }),
+            caps: () => readCaps(ctx, { direct: listener !== null, p2p: p2pInUse() }),
             metrics: () => metrics.snapshot(),
             relayUrl: () => relayUrlInUse(),
             connection: connectionCard,
@@ -1881,6 +1890,7 @@ export function apply(ctx: Context, config: ConnectorConfig): void {
    */
   const live: LiveConfig = {
     connectionMode: () => config.connectionMode.get(),
+    enableP2p: () => config.enableP2p.get(),
     relayUrl: () => config.relayUrl.get(),
     allowInsecureLocal: () => config.allowInsecureLocal.get(),
     allowInsecurePublic: () => config.allowInsecurePublic.get(),

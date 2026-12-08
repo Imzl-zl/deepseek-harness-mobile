@@ -1,0 +1,199 @@
+# P2P 直连（纯代码 UDP 双栈打洞）
+
+手机与电脑跨网时，业务帧默认经中转（`wss://`）。这一篇定的是**第二条腿**的线级契约：
+两端各自绑一张 UDP socket，用中转里已有的 E2EE 通道交换候选与密钥（`p2p.negotiate`），
+同时向对方的候选发打洞包；打通后把业务帧直接搬过去，中转只留控制面。
+
+零原生依赖是其存在的理由：电脑侧只用 `node:dgram` / `node:crypto`，手机侧只用
+`RawDatagramSocket` 与 `package:cryptography`；不引 C++、不引 `flutter_webrtc`
+（被否方案见 `.agents/notes/proposed/2026-12-08-p2p-direct-and-connection-redesign.md`）。
+
+> 本篇只写**现在怎么运转**。当初为什么这么定、否掉了什么、付出了什么代价，
+> 见 `.agents/notes/implemented/2026-12-08-p2p-udp-kernel.md`。
+
+## 1. 三段流程
+
+```text
+① 取映射        两端各自向 STUN 发 Binding Request，拿到自己的公网 IP:port（srflx）
+                同时枚举本地候选：局域网 IPv4（host）与 IPv6 GUA（host）
+② 交换 + 打洞   手机在中转的 E2EE 通道内发 p2p.negotiate{connId, punchKey, candidates}
+                电脑回自己的候选；两端**同时**向对方每个候选发 PUNCH（0x01）
+                收到 PUNCH 的那一端记住**实际来源地址**并回 PUNCH_ACK（0x02）
+                两端各收到一次 PUNCH_ACK ⇒ 双向连通，锁定该地址对
+③ 搬帧          启 AEAD 可靠 UDP（本文 §3），把业务行搬过去；
+                水位续接见 `remote-channel.md` §5（`sync.hello` 带已持久化的 seq）
+```
+
+**打洞的总预算是一个数**：`PUNCH_BUDGET_MS = 3000`。超过就判失败，
+静默留在中转并记原因（`symmetric_both` / `udp_blocked` / `stun_failed` / `timeout`）。
+打洞失败**不是连接失败** —— 用户看到的是继续用中转，不是"连不上"。
+
+## 2. STUN 客户端
+
+只实现"发一个 Binding Request、解 `XOR-MAPPED-ADDRESS`"这一条：
+
+- 请求：20 字节（类型 `0x0001`、长度 0、魔数 `0x2112A442`、12 字节事务 id）。
+- 应答：扫描属性区找 `0x0020`，**不假设固定偏移** —— 公共 STUN 会在前面塞
+  `SOFTWARE` / `MAPPED-ADDRESS` / `RESPONSE-ORIGIN`（实测 `stun.miwifi.com` 回 68 字节）。
+- 只认 IPv4 的 `XOR-MAPPED-ADDRESS`（`family = 0x01`）：我们的 srflx 候选统一走 IPv4，
+  IPv6 那边直接用本地 GUA（见 §4.3），不需要 IPv6 的映射。
+- 服务器列表：**内置 STUN 优先**（`<relay 主机>:3478`），打不通再依次试公共
+  `stun.miwifi.com:3478`、`stun.qq.com:3478`。全部失败 ⇒ `stun_failed`，不抛给用户。
+  这一点是硬要求：自建中转的 3478 需要服务器所有人去控制台放行（见
+  `docs/cookbook/relay-on-a-server.md` §6.9），未放行时**必须**自动回退，不能报错。
+
+## 3. UDP 包格式
+
+所有数据报单包 ≤ **1200 字节**（低于 IPv4/IPv6 最小路径 MTU 1280）。
+
+```text
++--------- 12B 明文头（整个头作 AEAD 的 AAD）---------+
+| magic(2) | flags(1) | ver(1) | connId(4) | pktSeq(4) |  ← 大端
++----------------------------------------------------+
+| 密文（内层帧头 + 载荷，见 §3.2）      | tag(16B)     |
++----------------------------------------------------+
+```
+
+| 字段 | 值 | 说明 |
+|---|---|---|
+| `magic` | `0x4450`（ASCII `DP`） | 第一道过滤，不认识就丢 |
+| `flags` | 见 §3.1 | 打洞包与数据包共用一个头 |
+| `ver` | `1` | 端点升级协议时变；不认识的版本**静默丢弃**（UDP 上没有"拒绝"） |
+| `connId` | 4B | 一次打洞会话的随机标识（`p2p.negotiate` 里同一个值） |
+| `pktSeq` | 4B | 本方向发包计数器，从 0 起单调递增，**同时是 AEAD nonce 的中间 4 字节** |
+
+**nonce = `connId(4B) || pktSeq(4B) || 0x00000000(4B)`**。唯一性由"每个方向一把密钥 +
+`connId` 每次会话新随机 + `pktSeq` 不重用"三者共同保证（与 `remote-channel.md` §4.2 的
+`fc` 同一条纪律：**不用随机 nonce**）。
+
+### 3.1 flags
+
+| 值 | 名 | 载荷（明文，不加密） |
+|---|---|---|
+| `0x01` | PUNCH | `challenge(8B) ‖ ts(8B) ‖ hmac(32B)` = 48B |
+| `0x02` | PUNCH_ACK | `challenge(8B 回显) ‖ ts(8B) ‖ hmac(32B)` = 48B |
+| `0x10` | DATA | AEAD 密文 |
+| `0x11` | ACK | AEAD 密文（内层无业务字节） |
+| `0x12` | PING | AEAD 密文（内层无业务字节） |
+| `0x13` | PONG | AEAD 密文 |
+| `0x14` | FIN | AEAD 密文 |
+
+打洞包**不加密**但**有认证**：`hmac = HMAC-SHA256(kPunch, 头12B ‖ challenge ‖ ts)`。
+理由：打洞阶段还没确认对端就是那个人（来源地址可能来自对称 NAT 的新端口），
+用 AEAD 会在"对端地址还没验证"时先要求 nonce 纪律；HMAC 足够挡住伪造注入，
+且打洞包只有固定 60 字节（12+48），解析没有歧义。
+
+### 3.2 内层帧头（加密保护，17B）
+
+```text
+streamSeq(4) | ackSeq(4) | sackMask(4) | recvWin(2) | fragFlag(1) | payloadLen(2)
+```
+
+| 字段 | 说明 |
+|---|---|
+| `streamSeq` | 本方向**流序号**：每条业务行被切成 N 片，各占一个序号，从 0 起连续 |
+| `ackSeq` | 我已连续收到的下一个序号（累计确认） |
+| `sackMask` | 选择确认位图：**最低位是 `ackSeq + 1`**，第 i 位 = `ackSeq + 1 + i` 是否已收到（32 位） |
+| `recvWin` | 接收窗口剩余（片），发送方据此背压 |
+| `fragFlag` | `0` 单片 / `1` 首片 / `2` 中间片 / `3` 尾片 |
+| `payloadLen` | 本片业务字节数（`0` 表示这一包只有控制信息，如 ACK / PING） |
+
+**单片载荷上限 `FRAGMENT_PAYLOAD = 1140`**：`12 + 17 + 1140 + 16 = 1185 ≤ 1200`。
+大于它的业务行按 1140 切片，接收端按 `fragFlag` 重组，重组完成后**整行**交给
+`LineSplitter`（分帧规则仍然只有 `frame.dart` 一个 owner）。
+
+### 3.3 密钥派生
+
+全部从 32 字节 `punchKey`（`p2p.negotiate` 里的明文 base64url，**只在 E2EE 通道内过线**）
+经 HKDF-SHA256 派生，`salt = connId` 的 4 字节：
+
+| 密钥 | `info` | 用途 |
+|---|---|---|
+| `kPunch` | `dsh-mobile/p2p/v1/punch` | 打洞包的 HMAC |
+| `kA2B` | `dsh-mobile/p2p/v1/a2b` | 发起方（手机）→ 应答方（电脑） |
+| `kB2A` | `dsh-mobile/p2p/v1/b2a` | 应答方（电脑）→ 发起方（手机） |
+
+角色由**谁发 `p2p.negotiate`** 决定（手机 = A），不按"客户端/服务端"分：两端都既发又收。
+三个密钥与业务层的 E2EE 密钥**完全隔离**（不是同一把、不共享 salt），
+跨端向量在 `protocol/p2p-vectors.json`。
+
+## 4. 打洞（NAT 穿透）
+
+### 4.1 候选
+
+| `kind` | 来源 | 何时用 |
+|---|---|---|
+| `host` | 本机枚举：局域网 IPv4 + IPv6 GUA | 同网 / IPv6 直达 |
+| `srflx` | STUN 拿到的公网 IPv4 映射 | 跨网 IPv4 |
+
+候选带上 `family`（`4` / `6`）。**不收集** `prflx`（对端反射地址在收到 PUNCH 时
+直接学，不需要协商，见 §4.2）。
+
+### 4.2 同时发包
+
+两端拿到对方候选后**立刻同时**向所有候选发 PUNCH，间隔 200ms、最多 15 轮
+（15 × 200ms = 3s = `PUNCH_BUDGET_MS`）。
+
+- **IPv6 有状态防火墙需要这一条**：两边都先发，才有一边的出站包在两边防火墙上开出孔。
+- 收到任意合法 PUNCH（即使来源端口与候选不同 —— 对称 NAT 会换端口），
+  **立刻学习该真实来源**并回 PUNCH_ACK，同时把它作为发送目标（锁定地址对）。
+- 收到 PUNCH_ACK 且其 `challenge` 是自己发过的那个 ⇒ 双向连通，打洞结束。
+- **HMAC 不对的包静默丢弃**：公网 UDP 会被随机扫描打到，不做回声。
+
+### 4.3 双栈取舍
+
+IPv6 候选直接用本地 GUA（家宽普遍有），不需要 STUN：
+IPv6 只有防火墙没有 NAT，"两端同时发"就能穿。IPv4 走 srflx。
+
+## 5. 可靠 UDP（ARQ）
+
+**它的存在理由是"UDP 会丢、会乱序、会重复"**，而业务层要的是"行"。
+
+| 机制 | 规则 |
+|---|---|
+| 累计确认 | 收到 `n` 且 `n == nextExpected` ⇒ `nextExpected` 前进，直到遇到空洞 |
+| 选择确认 | `sackMask` 报"空洞之后已经收到的那些"，让发送方不必等超时 |
+| 重传 | RTO 初始 **200ms**，按 `srtt` 平滑，指数退避上限 **3s** |
+| 快速重传 | 同一片连续收到 **3 次** 重复的 `ackSeq`（且它没被 SACK 覆盖）⇒ 立刻重发 |
+| 背压 | `send()` 返回 `false` 只在**这一行没被接手**时（待发队列超过 9 MiB 硬上限，或通道已关）。窗口满时那一行仍被接手、排在内部队列，确认到达后自动前移 —— 所以 `true` 的意思必须是"一定会发完"，否则调用方会重发同一行。9 MiB 这个数**必须大于单帧上限 8 MiB**，否则最大的合法帧永远进不了队列 |
+| 接收窗口 | `RECV_WINDOW = 256` 片（约 285 KB 在途） |
+| 保活 | 每 **20s** 一个 PING，对端回 PONG；连续 **3 次**无 PONG（60s）判断开 |
+| 关闭 | `FIN` ⇒ 对端回 `FIN` 并关；任一方向收到 `FIN` 即不再发业务帧 |
+
+**重排/去重**：`streamSeq < nextExpected` 且不在窗口内的包直接丢（已交付过的）。
+窗口内乱序的先缓存，等空洞填上再按序交付。
+
+## 6. 两端的落点
+
+| 端 | 文件 | 依赖边界 |
+|---|---|---|
+| 规范 | `docs/subsystems/p2p-direct.md`（本篇） | — |
+| 向量 | `protocol/p2p-vectors.json` / `protocol/verify-p2p-vectors.mjs` | 机生成（`protocol/tools/gen-p2p-vectors.mjs` + 参考实现 `protocol/tools/p2p-core.mjs`），两端各自复现 |
+| 电脑 | `connector/src/transport/p2p/{codec,stun-client,puncher,udp-arq,udp-socket,p2p-manager}.ts` | `codec` = 字节层（纯函数）；`stun-client` / `puncher` / `udp-arq` 只依赖 `UdpSocketPort`；`node:dgram` 只在 `udp-socket.ts`；`p2p-manager` 是唯一装配点 |
+| 手机 | `app/lib/core/p2p/{p2p_packet,p2p_crypto,stun_client,puncher,udp_arq,udp_transport,udp_socket_port}.dart` | **零 `dart:io`**（`verify-platform-boundary.mjs` 拦） |
+| 手机 socket | `app/lib/platform/udp_socket_io.dart` / `udp_socket_memory.dart` | `RawDatagramSocket` 只在这里；内存实现给单测 |
+| 分派点 | `app/lib/platform/transport_factory.dart` | 按 `EndpointKind` 加第三档，**只有这一处** |
+
+两端都实现同一个 `UdpSocketPort` 形状（`bind` / `send(bytes, host, port)` /
+`onMessage` / `close`），所以 ARQ 与打洞的全部逻辑都能用**内存 socket** 在单测里精确构造
+丢包、乱序、重复、半开。
+
+## 7. 与既有通道的关系
+
+- **信令走既有 E2EE 通道**（`p2p.negotiate`），不给 `relay/` 加任何新路由：
+  中转仍然只转发与记账，看不到候选地址与 `punchKey`。
+- 打通之后 `ChannelTransport` 的语义不变（`connect()` 一个流、`send(line)`、`close()`），
+  所以 `sync_client` 的状态机一行不用改 —— 水位续接靠它本来就在做的 `sync.hello`。
+- **回落优先级不变**：局域网直连 > P2P > 中转。P2P 失败静默留在中转，零中断；
+  同一次网络环境内不再反复重试（换网、或用户点「重试 P2P」才重置）。
+- 老版本兼容：老 `relay` 没有 STUN（回落公共 STUN）、老 `connector` 没有 `caps.p2p`
+  （手机不发 negotiate）、老 `app` 不发 negotiate —— 三种情况都照常走局域网 + 中转。
+
+## 8. 边界（不做的事）
+
+- **不做 TURN 分配**：打不通就留在中转，中转本来就是兜底，不需要第三档。
+- **不做拥塞控制**：只有接收窗口背压，没有 AIMD。业务帧是 JSON 行，不是大文件流；
+  真到了满窗，表现是"发送方排队"，而不是"越丢越发"。
+- **不做多路复用**：一次打洞一条 socket、一个 `connId`。两条腿（局域网 / 中转）本来就各有各的。
+- **不做移动端后台保活**：UDP 的 20s 保活只在前台维持；退后台按既有策略断开
+  （见 `.agents/notes/proposed/2026-12-08-p2p-direct-and-connection-redesign.md` 的代价一节）。

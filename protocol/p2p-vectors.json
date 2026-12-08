@@ -1,0 +1,198 @@
+{
+  "_generated": "node protocol/tools/gen-p2p-vectors.mjs",
+  "spec": "p2p-direct.md §2–§3",
+  "note": "两侧实现必须复现每一个 hex；断言数须与 verify-p2p-vectors.mjs 的计数一致",
+  "derivation": {
+    "input": {
+      "punchKeyHex": "404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f",
+      "connId": "1a2b3c4d"
+    },
+    "expected": {
+      "kPunch": "1f2518a86e927770348c82347abe7c6e87a32659a604e05755aa87d0a6f1151c",
+      "kA2B": "7900022e9b8473ec932529bce4f9a4cf0af457e67ea2108d32aea723a27632e5",
+      "kB2A": "01b7a1bd7fd5c880ef15ca50c3beb0a0b483f8d3a011dbc5cb6cb8a77ff38ee9"
+    }
+  },
+  "header": {
+    "fields": {
+      "flags": 16,
+      "connId": "1a2b3c4d",
+      "pktSeq": 9
+    },
+    "bytes": "445010011a2b3c4d00000009"
+  },
+  "inner": {
+    "fields": {
+      "streamSeq": 7,
+      "ackSeq": 3,
+      "sackMask": 5,
+      "recvWin": 250,
+      "fragFlag": 3,
+      "payloadLen": 12
+    },
+    "bytes": "00000007000000030000000500fa03000c"
+  },
+  "packets": [
+    {
+      "id": "data.single",
+      "note": "最小的一个业务片（单片、带载荷）",
+      "flags": 16,
+      "pktSeq": 0,
+      "inner": {
+        "streamSeq": 0,
+        "ackSeq": 0,
+        "sackMask": 0,
+        "recvWin": 256,
+        "fragFlag": 0,
+        "payloadLen": 23
+      },
+      "payloadHex": "7b2274223a22706f6e67222c226964223a226631227d0a",
+      "bytes": "445010011a2b3c4d00000000f1e74e5a0bcfda5eb0c98204c8e037dfe68e374903cd2de2c9032efb91cdcded344395be28e533588cd25d9e73f3daba6982158128b77086"
+    },
+    {
+      "id": "data.first-fragment",
+      "note": "大行切片的**首片**：载荷正好 1140 字节（单片上限）",
+      "flags": 16,
+      "pktSeq": 1,
+      "inner": {
+        "streamSeq": 1,
+        "ackSeq": 0,
+        "sackMask": 0,
+        "recvWin": 256,
+        "fragFlag": 1,
+        "payloadLen": 1140
+      },
+      "payloadHex": "7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a",
+      "bytes": "445010011a2b3c4d000000015835560f82e1f23c6bd8e2a52f0c8c1dbf9bc09d2a4ccf817da9e5f722943a0daf0c7eea1e6a6757cf1779118bb7cff9dfb91e2b7c088315fb2297f8f63326da3b89a55510d0a4257b1cdcf0af8c9dc0a04e4efd0992a35efdbdf80a65ec7991ee6688ede960af0f24ae845ccc094ee697b9575a5f4eebcd0f82c539ddda5b0855f59f3d0183008c94a80487ba82caac806446a12eb55d2b5eabd7f9247771a95421e077fdfb73f5ea493dd45677fc85fc0ff1af1a5427284b4220056bd36164013e02ea6737ff721feca637f49f20cbf2901d0fd60fe07df6dc62168a4581a55db0a44fab09e9ace24bb72d115d154503c3b6216fcff0e0e8a8f0ffeeffb0da0364df92f611d6106b7d418b00bcf84b544c9e0b195c84d7c1d09cadef931a52455ee2d4c65700a4dab0da94f23c6bf5be1d7a6aa343a9587ba8960b726e40d2516875abae972ca2ff5dd8ef0b995ea82ab554da7c9f4c1d013b1142477a5abc10d3a33cc355345bfc1e2824fd083f41110a94a922e296609434a605affac54ee990fd19faa2532a0b2fd0ee0e8d189a9f5212a84be15b2292039aacafd72402daaf207450288243ce7aeb7720ac778051e8449d469060d751dd41d777695c2786796657182c66e205c234640de64d585a4f9ac2b3a58c749209e6bfd2ee6578bbd811ce789194d2d29e981b8d3d6037bf32fb764731355186b4f2a31bcfb906f91f99e016f6d5604995db8f69394da7b6e34a11e4d37928567b831235c82ee9f8abb5dfa1da07b999dcf37091ae9333ac66a5bb3fd77e536d9af1faa6dbd653cb4d2f196de3138801e3b6c7daae2f5a4957bc04613a80d8613bf4aee1a32c7c2503e1053f3d962bc390cb1622372a98160ce4938f42e94200440db42b22e9e3c56a177097e299816a483e809bc9ebc5abf926d7a57aba1d9201b0a03d8bc1897a6d87932879aa9652c631f4e3aded6486788e68119306625fd3e379b3219bcf15e470027a973f68a750fb9d3ce6deb63d19379e311076836b50d754d2ae2e3bf218980d28acf64e4a228e75189e91ccc7b54c074eb6d84ec2dee53859d88e2296d43790d48e0ae168391ca3e2a5eea2e0168671f01607a909eaff49fd90460708307e94676068ed1e867b0e8aba7f51c2efedf03a0b1d82e539e12d2ccd84487b62f4fc7e6aa64520a6f07e9fd0cbbc30823d9420ecbb4629a6292b73f3c27c0fa56252cac3692eddf822957131cd762f744d57fda1b32477e23824e605738b16fd0b12edbed0970777b06cf46ab23c8b7b86c8ac2041f606b3b9da93a7a606065bcb7a669cddf1180cc0c97ff0ada7a96906aa6b8701d8b8b8243241ea746a25092ffa564983b2d63a3835e6aeb08328942380dbcf75d41cc38c43ea8da32bb93fa980fabd48da4e89ef0e64fa8c2774b75ab1c78dbab77479d1058781ad1628fe0e3002ddc303363b8416d5c31f5f20e679392903235f79d8d0095984616eeea8371293fb34c01b8aed8454cdd16bd10e4a2857541f70415b06713e09ea6934e40c14a7475b19aa54eab46672068ec1010f314b889b72cf44f6acac6ffcc37b3a31ad3ffc53232a16191c7aab52c1c6356198bd96bfebc3c642cd56aa882b80abec7387d289ed2490b19b2d214762cb02602d9b"
+    },
+    {
+      "id": "ack",
+      "note": "只带控制信息（无载荷）：累计确认 + SACK 位图",
+      "flags": 17,
+      "pktSeq": 2,
+      "inner": {
+        "streamSeq": 7,
+        "ackSeq": 3,
+        "sackMask": 5,
+        "recvWin": 250,
+        "fragFlag": 3,
+        "payloadLen": 0
+      },
+      "payloadHex": "",
+      "bytes": "445011011a2b3c4d00000002ec7485f3fc7b7c41ab8b5eb9dd251e0feb8a79ef8401bc0a1402f397b414ab33bb"
+    },
+    {
+      "id": "ping",
+      "note": "保活包（20s 一次）",
+      "flags": 18,
+      "pktSeq": 3,
+      "inner": {
+        "streamSeq": 2,
+        "ackSeq": 5,
+        "sackMask": 1,
+        "recvWin": 255,
+        "fragFlag": 0,
+        "payloadLen": 0
+      },
+      "payloadHex": "",
+      "bytes": "445012011a2b3c4d00000003c6d52cff7cc981957387a2bcbdb576a49089419cc5df59170d1acabd160c7a4139"
+    },
+    {
+      "id": "fin",
+      "note": "关闭包",
+      "flags": 20,
+      "pktSeq": 4,
+      "inner": {
+        "streamSeq": 2,
+        "ackSeq": 5,
+        "sackMask": 1,
+        "recvWin": 255,
+        "fragFlag": 0,
+        "payloadLen": 0
+      },
+      "payloadHex": "",
+      "bytes": "445014011a2b3c4d000000044cc4c89199fc84f4a5eea9d5f60d1431460293ec3b28982476212d6c5277f081a4"
+    }
+  ],
+  "punch": {
+    "request": {
+      "flags": 1,
+      "connId": "1a2b3c4d",
+      "pktSeq": 0,
+      "challengeHex": "a1b2c3d4e5f60718",
+      "tsMs": 1765123456789,
+      "bytes": "445001011a2b3c4d00000000a1b2c3d4e5f607180000019af98e7f15776657eb16d4419a6c63ce75a742f7b035785e8fd86ec334356ac2ba783e87d1"
+    },
+    "ack": {
+      "flags": 2,
+      "connId": "1a2b3c4d",
+      "pktSeq": 1,
+      "challengeHex": "a1b2c3d4e5f60718",
+      "tsMs": 1765123456801,
+      "bytes": "445002011a2b3c4d00000001a1b2c3d4e5f607180000019af98e7f21d79ebe8c0f05a5c4188425b3a814b501e634dc780a03f5cc162aefc55c0c918e"
+    },
+    "bodyBytes": 16
+  },
+  "stun": {
+    "request": {
+      "transactionId": "b7e7a701bc34d686fa87dfae",
+      "bytes": "000100002112a442b7e7a701bc34d686fa87dfae"
+    },
+    "responses": [
+      {
+        "id": "parse.xor-after-software",
+        "note": "RFC 5769 §2.2：`SOFTWARE` 在前，`XOR-MAPPED-ADDRESS` 在后 —— 不许假设固定偏移",
+        "bytes": "0101003c2112a442b7e7a701bc34d686fa87dfae8022000b7465737420766563746f7220002000080001a147e112a643000800142b91f599fd9e90c38c7489f92af9ba53f06be7d780280004c07d4c96",
+        "expect": {
+          "ip": "192.0.2.1",
+          "port": 32853
+        }
+      },
+      {
+        "id": "parse.xor-first",
+        "note": "只有一个 XOR-MAPPED-ADDRESS（最简应答）",
+        "bytes": "0101000c2112a442b7e7a701bc34d686fa87dfae002000080001a147e112a643",
+        "expect": {
+          "ip": "192.0.2.1",
+          "port": 32853
+        }
+      },
+      {
+        "id": "parse.only-mapped",
+        "note": "只有 `MAPPED-ADDRESS (0x0001)`：我们不认这个属性，结果是\"没拿到映射\"",
+        "bytes": "0101000c2112a442b7e7a701bc34d686fa87dfae0001000800018055c0000201",
+        "expect": null
+      },
+      {
+        "id": "parse.truncated",
+        "note": "声明长度超过实到字节：截断包一律当作没应答",
+        "bytes": "0101003c2112a442b7e7a701bc34d686fa87dfae002000080001a147",
+        "expect": null
+      }
+    ]
+  },
+  "tamper": [
+    {
+      "id": "tamper.wrong-key",
+      "note": "换一把密钥必须解不开（AEAD 认证）",
+      "packetId": "data.single",
+      "key": "kB2A",
+      "connId": "1a2b3c4d"
+    },
+    {
+      "id": "tamper.wrong-connid",
+      "note": "connId 不对必须解不开（AAD 绑定会话）",
+      "packetId": "data.single",
+      "key": "kA2B",
+      "connId": "ffffffff"
+    },
+    {
+      "id": "tamper.truncated",
+      "note": "截断到 tag 之前必须解不开",
+      "packetId": "data.single",
+      "key": "kA2B",
+      "connId": "1a2b3c4d",
+      "trimBytes": 8
+    }
+  ]
+}
