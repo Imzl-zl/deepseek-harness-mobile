@@ -120,3 +120,21 @@ String normalizePeerAddress(String address) {
   ).firstMatch(address);
   return mapped == null ? address : mapped.group(1)!;
 }
+
+/// 枚举本机**非回环、非链路本地**的地址，交给 `core/p2p/p2p_local_candidates.dart`
+/// 挑成候选。
+///
+/// 为什么"枚举"在平台层而"挑"在 core：`NetworkInterface` 是 `dart:io`，
+/// 而"哪些地址能写进协商"是**协议判据**（规范 §4.1），必须能在纯单测里用一串
+/// 字符串验 —— 判据跑到平台层就等于只能在真机上试。
+Future<List<String>> localUdpAddresses() async {
+  final interfaces = await NetworkInterface.list(
+    includeLoopback: false,
+    includeLinkLocal: false,
+    type: InternetAddressType.any,
+  );
+  return [
+    for (final interface in interfaces)
+      for (final address in interface.addresses) address.address,
+  ];
+}

@@ -173,8 +173,9 @@ IPv6 只有防火墙没有 NAT，"两端同时发"就能穿。IPv4 走 srflx。
 | 规范 | `docs/subsystems/p2p-direct.md`（本篇） | — |
 | 向量 | `protocol/p2p-vectors.json` / `protocol/verify-p2p-vectors.mjs` | 机生成（`protocol/tools/gen-p2p-vectors.mjs` + 参考实现 `protocol/tools/p2p-core.mjs`），两端各自复现 |
 | 电脑 | `connector/src/transport/p2p/{codec,stun-client,puncher,udp-arq,udp-socket,p2p-manager}.ts` | `codec` = 字节层（纯函数）；`stun-client` / `puncher` / `udp-arq` 只依赖 `UdpSocketPort`；`node:dgram` 只在 `udp-socket.ts`；`p2p-manager` 是唯一装配点 |
-| 手机 | `app/lib/core/p2p/{p2p_packet,p2p_crypto,stun_client,puncher,udp_arq,udp_transport,udp_socket_port,p2p_clock}.dart` | **零 `dart:io`**（`verify-platform-boundary.mjs` 拦）。`p2p_clock` 是时钟缝：ARQ / 打洞 / STUN 三处都要它，塞进任一单元都会让别的单元反向依赖 |
-| 手机 socket | `app/lib/platform/udp_socket_io.dart` / `udp_socket_memory.dart` | `RawDatagramSocket` 只在这里；内存实现给单测 |
+| 手机 | `app/lib/core/p2p/{p2p_packet,p2p_crypto,stun_client,puncher,udp_arq,udp_transport,udp_socket_port,p2p_clock,p2p_local_candidates}.dart` | **零 `dart:io`**（`verify-platform-boundary.mjs` 拦）。`p2p_clock` 是时钟缝：ARQ / 打洞 / STUN 三处都要它，塞进任一单元都会让别的单元反向依赖；`p2p_local_candidates` 是"哪些本机地址能写进协商"的判据（与电脑侧 `isPrivateV4` / `isGlobalV6` 同一套） |
+| 手机装配 | `app/lib/data/p2p_coordinator.dart` | **升级尝试**：开 socket → 收候选 → `p2p.negotiate` → **先打洞** → 把打通的 `UdpTransport` 交出去。它不换腿、不重连、不重试（那是 `EndpointTransport.adopt` 与 `AppModel` 的事） |
+| 手机 socket | `app/lib/platform/udp_socket_io.dart` / `udp_socket_memory.dart` | `RawDatagramSocket` 与 `NetworkInterface` 只在这里；内存实现给单测 |
 | 分派点 | `app/lib/platform/transport_factory.dart` | **只有这一处**：多一个 `P2pDial?` 入参，带着它就造 `UdpTransport`。**不给 `EndpointKind` 加 `p2p` 值**：`kind` 是**落盘**字段（`core/endpoint.dart` 的 `kind.name` + 白名单解析），而 P2P 会话没有可持久化的地址（候选与 `connId` 随会话生灭），加一个值只会制造"没有 URL 的端点" |
 
 两端都实现同一个 `UdpSocketPort` 形状（`bind` / `send(bytes, host, port)` /
@@ -189,6 +190,9 @@ IPv6 只有防火墙没有 NAT，"两端同时发"就能穿。IPv4 走 srflx。
   所以 `sync_client` 的状态机一行不用改 —— 水位续接靠它本来就在做的 `sync.hello`。
 - **回落优先级不变**：局域网直连 > P2P > 中转。P2P 失败静默留在中转，零中断；
   同一次网络环境内不再反复重试（换网、或用户点「重试 P2P」才重置）。
+- **换腿的接口形状**：`EndpointTransport.adopt(ChannelTransport)` —— 打通的通道被当成
+  "下一轮拨号的结果"，于是复用连接层已有的"关旧 → `connect()` → 重新握手 → `sync.hello`
+  带水位续接"语义，**连接状态机不开第二个入口**。打洞在交出之前完成（失败时旧腿还在）。
 - 老版本兼容：老 `relay` 没有 STUN（回落公共 STUN）、老 `connector` 没有 `caps.p2p`
   （手机不发 negotiate）、老 `app` 不发 negotiate —— 三种情况都照常走局域网 + 中转。
 

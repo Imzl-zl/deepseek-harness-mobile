@@ -25,18 +25,23 @@
   逐字节复现。电脑侧 `connector/src/transport/p2p/*`（6 个模块，`node:dgram` 只在
   `udp-socket.ts`）；手机侧 `app/lib/core/p2p/*`（8 个文件，零 `dart:io`）+ 两种 socket 实现。
   取舍见 `implemented/2026-12-08-p2p-udp-kernel.md`。
-- **阶段 4 只落了电脑侧那一半**：`enableP2p` 配置 + `caps.p2p` + `p2p.negotiate`
-  （方法面 57）+ 协商器（**先回候选、再后台打洞**，只保留最后一次尝试）+ `answerPunches`
-  （连上之后仍应答打洞包，否则先通的一端收摊、另一端永远等不到 ACK）。
-  **手机侧还没有调用方**：`wire/rpc/p2p.dart`、协调层、`EndpointTransport` 的升级与
-  水位续接、关旧中转数据通道都未做 —— 所以 `p2p.negotiate` 目前**没有人发**。
+- **阶段 4 已落了电脑侧 + 手机侧的"准备段"**：`enableP2p` 配置 + `caps.p2p` + `p2p.negotiate`
+  （方法面 57，金样已收）+ 协商器（**先回候选、再后台打洞**，只保留最后一次尝试）
+  + `answerPunches`（连上之后仍应答打洞包，否则先通的一端收摊、另一端永远等不到 ACK）；
+  手机侧 `wire/rpc/p2p.dart`（`ip`↔`host` 只在 wire 换）+ `RepoInfo.p2pAvailable`
+  + `EndpointTransport.adopt()`（换腿缝：P2P 打通后当"下一轮拨号的结果"，复用
+  "关旧 → connect → 重新握手 → `sync.hello` 水位续接"）+ `data/p2p_coordinator.dart`
+  （开 socket → 收候选 → 协商 → **先打洞** → 交出已打通的 `UdpTransport`）。
+  **还差最后一截**：`AppModel` 的触发点（serving + 走中转 + `caps.p2p` + 策略 auto → 调协调器）、
+  `main.dart` 的装配、连接卡显示「P2P 直连」、面板上的 `enableP2p` 勾选、电脑侧
+  `transportKind` 的只读可观测性 —— 在这一截补完之前，协调器**没有任何人调**。
 
 ## 本轮验证（都是实跑数字）
 
 - connector：`tsc` 0 错、`build` ok、`pnpm test` **984/984**。
-- app：`dart analyze --fatal-infos` 0、`dart format` 0 changed、`flutter test` **2055/2055**。
+- app：`dart analyze --fatal-infos` 0、`dart format` 0 changed、`flutter test` **2070/2070**。
 - 协议：fixtures **454** / loopback **26** / 向量 **49** / P2P 向量 **42**。
-- 边界 `verify-platform-boundary` **1030**（994 + 10 个新文件各计一项）、尺寸棘轮 PASS、
+- 边界 `verify-platform-boundary` **1042**、尺寸棘轮 PASS、
   `verify-rpc-single-caller` PASS、图标 PASS、工具路径 PASS。
 
 ## 未做与已知缺口

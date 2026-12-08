@@ -47,6 +47,13 @@ class UdpTransport implements ChannelTransport {
     Duration punchBudget = const Duration(milliseconds: punchBudgetMs),
     Duration punchInterval = const Duration(milliseconds: punchIntervalMs),
     Duration pingInterval = const Duration(seconds: 20),
+
+    /// **已经打通的结果**（协调层先打洞、成功后才换腿时用）。
+    ///
+    /// 为什么不总是让 `connect()` 去打：换腿要保证"打不通就零中断"。先打洞、
+    /// 再把它交给连接层，失败时旧的腿还在；反过来（先换腿再打洞）就有最长 3 秒
+    /// 的空窗，而用户什么都没做错。
+    P2pPunchResult? alreadyPunched,
   }) : _socket = socket,
        _connId = connId,
        _punchKey = punchKey,
@@ -55,7 +62,8 @@ class UdpTransport implements ChannelTransport {
        _clock = clock,
        _punchBudget = punchBudget,
        _punchInterval = punchInterval,
-       _pingInterval = pingInterval;
+       _pingInterval = pingInterval,
+       _alreadyPunched = alreadyPunched;
 
   final UdpSocketPort _socket;
   final int _connId;
@@ -66,6 +74,7 @@ class UdpTransport implements ChannelTransport {
   final Duration _punchBudget;
   final Duration _punchInterval;
   final Duration _pingInterval;
+  final P2pPunchResult? _alreadyPunched;
 
   UdpArq? _arq;
   StreamController<TransportEvent>? _controller;
@@ -83,28 +92,33 @@ class UdpTransport implements ChannelTransport {
     );
 
     final P2pPunchResult punched;
-    try {
-      punched = await punchP2p(
-        socket: _socket,
-        connId: _connId,
-        kPunch: keys.kPunch,
-        candidates: _candidates,
-        clock: _clock,
-        budget: _punchBudget,
-        interval: _punchInterval,
-      );
-    } on P2pPunchException catch (error) {
-      // 打洞失败**不是连接失败**：这里只是把"这条路不通"如实报给连接层，
-      // 由它静默留在中转（规范 §1）。socket 本侧关掉，别漏一个句柄。
-      await _socket.close();
-      throw TransportException(
-        'P2P 打洞失败（${error.reason.wire}）：${error.message}',
-      );
-    } on Object {
-      // 任何意外（密钥形状不对等）都要把 socket 收掉再抛：手机上漏一张 UDP
-      // socket 就是漏一个端口，下一轮重新打洞会绑不上。
-      await _socket.close();
-      rethrow;
+    final prePunched = _alreadyPunched;
+    if (prePunched != null) {
+      punched = prePunched;
+    } else {
+      try {
+        punched = await punchP2p(
+          socket: _socket,
+          connId: _connId,
+          kPunch: keys.kPunch,
+          candidates: _candidates,
+          clock: _clock,
+          budget: _punchBudget,
+          interval: _punchInterval,
+        );
+      } on P2pPunchException catch (error) {
+        // 打洞失败**不是连接失败**：这里只是把"这条路不通"如实报给连接层，
+        // 由它静默留在中转（规范 §1）。socket 本侧关掉，别漏一个句柄。
+        await _socket.close();
+        throw TransportException(
+          'P2P 打洞失败（${error.reason.wire}）：${error.message}',
+        );
+      } on Object {
+        // 任何意外（密钥形状不对等）都要把 socket 收掉再抛：手机上漏一张 UDP
+        // socket 就是漏一个端口，下一轮重新打洞会绑不上。
+        await _socket.close();
+        rethrow;
+      }
     }
 
     final controller = StreamController<TransportEvent>();
