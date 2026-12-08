@@ -212,10 +212,10 @@ class EndpointTransport implements ChannelTransport {
     // 这里只把它接上 —— 旧那条（中转）已在上面 `_disposeActive()` 里关掉。
     // 换腿复用同一套语义："关旧的 → `connect()` → 重新握手 → `sync.hello` 水位续接"。
     final adopted = _adopted;
-    debugPrint(
-      '[dial] connect()：adopted=${adopted != null} 端点表=${endpoints.length}',
-    );
     if (adopted != null) {
+      // 只在走这条时记一行：每轮重连都打"端点表 N 条"是噪音，而"这一轮用了
+      // 已打通的那条"恰恰是真机上最该看清的一件事（换腿到底生效没有）。
+      debugPrint('[dial] 走已打通的 P2P 那条');
       _adopted = null;
       try {
         final stream = await adopted.connect();
