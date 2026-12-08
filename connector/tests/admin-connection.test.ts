@@ -34,6 +34,7 @@ import type { CredentialKey, CredentialRecord } from '@deepseek-ai/dsh-credentia
 function state(over: Partial<ConnectionState> = {}): ConnectionState {
   return {
     revision: 0,
+    connectionMode: 'auto',
     relayUrl: 'wss://relay.example.com/ws/connector',
     allowInsecurePublic: false,
     allowInsecureLocal: false,
@@ -121,11 +122,18 @@ function harness(options: {
   return { ports, calls, card: createConnectionCard(ports), get: () => current }
 }
 
-test('GET：只回白名单四字段；公网/内网按主机判，未配置中转时不报"内网"', async () => {
+test('GET：只回白名单五字段；公网/内网按主机判，未配置中转时不报"内网"', async () => {
   const { card } = harness()
   const view = await card.read()
-  assert.deepEqual(Object.keys(view.value).sort(), ['allowInsecurePublic', 'listenPort', 'relayTokenRef', 'relayUrl'])
+  assert.deepEqual(Object.keys(view.value).sort(), [
+    'allowInsecurePublic',
+    'connectionMode',
+    'listenPort',
+    'relayTokenRef',
+    'relayUrl',
+  ])
   assert.equal(view.capable, true)
+  assert.equal(view.value.connectionMode, 'auto', '没写模式时是 auto（与 connectionModeOf 同一判据）')
   assert.equal(view.relay.public, true, '域名按公网算（宁可严一格，与 relayUrlOf 同一判据）')
 
   const loopback = harness({ over: { relayUrl: 'ws://127.0.0.1:8787/ws/connector', allowInsecureLocal: true } })
@@ -135,11 +143,17 @@ test('GET：只回白名单四字段；公网/内网按主机判，未配置中�
   assert.equal((await none.card.read()).relay.public, false, '没配中转时不给"内网"这个假答案')
 })
 
-test('GET：设置服务缺席（revision 拿不到）时 capable=false，且值面仍是四格', async () => {
+test('GET：设置服务缺席（revision 拿不到）时 capable=false，且值面仍是五格', async () => {
   const { card } = harness({ over: { revision: undefined } })
   const view = await card.read()
   assert.equal(view.capable, false)
-  assert.deepEqual(Object.keys(view.value).sort(), ['allowInsecurePublic', 'listenPort', 'relayTokenRef', 'relayUrl'])
+  assert.deepEqual(Object.keys(view.value).sort(), [
+    'allowInsecurePublic',
+    'connectionMode',
+    'listenPort',
+    'relayTokenRef',
+    'relayUrl',
+  ])
 })
 
 test('保存：只发真的变了的键，一次写入，回执带新 revision', async () => {
@@ -204,13 +218,41 @@ test('端口：越界 / 非整数 / 非数字 ⇒ 400，且不落盘', async () 
   }
 })
 
-test('端口 0：等于「停用直连」，是一次正常的显式变更', async () => {
+test('端口 0：只有「仅中转」能写；自动/仅局域网下 0 会被拦住（它是旧配置的写法）', async () => {
+  // 0 在加模式之前表示"不监听"。那个意图现在由模式表达，所以留着 0 再配 auto，
+  // 会得到一份"看起来开了直连、其实没监听"的配置 —— 拦住它。
+  const blocked = harness()
+  const rejected = await blocked.card.save({ revision: 0, listenPort: 0 })
+  assert.equal(rejected.status, 400)
+  if (rejected.status !== 400) return
+  assert.equal(rejected.body.field, 'listenPort')
+  assert.match(rejected.body.error, /端口/)
+  assert.deepEqual(blocked.calls.writeFields, [], '拦住就不许落盘')
+
+  // 选了「仅中转」之后 0 是合法值（与模式一致，不是矛盾状态）。
+  const allowed = harness({ over: { connectionMode: 'relay', listenPort: 0 } })
+  const kept = await allowed.card.save({ revision: 0, connectionMode: 'relay' })
+  assert.equal(kept.status, 200, '仅中转 + 端口 0 是自洽的，不该报错')
+})
+
+test('连接模式：认不出/写错的值 ⇒ 400，且不落盘', async () => {
+  for (const bad of ['LAN', 'both', '', 1, null, true]) {
+    const { card, calls } = harness()
+    const result = await card.save({ revision: 0, connectionMode: bad })
+    assert.equal(result.status, 400, `「${String(bad)}」不是模式值`)
+    if (result.status !== 400) continue
+    assert.equal(result.body.field, 'connectionMode')
+    assert.deepEqual(calls.writeFields, [])
+  }
+})
+
+test('连接模式：改它只发这一格（端口/地址不变就不进 patch）', async () => {
   const { card, calls } = harness()
-  const result = await card.save({ revision: 0, listenPort: 0 })
+  const result = await card.save({ revision: 0, connectionMode: 'lan' })
   assert.equal(result.status, 200)
-  assert.deepEqual(calls.writeFields[0]?.patch, { listenPort: 0 })
+  assert.deepEqual(calls.writeFields[0]?.patch, { connectionMode: 'lan' })
   if (result.status !== 200) return
-  assert.deepEqual(result.body.applied, ['listenPort'])
+  assert.deepEqual(result.body.applied, ['connectionMode'])
 })
 
 test('revision 过期：409 + 冲突标记 + 最新真值（面板据此回填，而不是猜）', async () => {
@@ -286,6 +328,9 @@ test('冲突的实测形状：SETTINGS_CONFLICT 走 code 认，不按 message �
   assert.equal(result.status, 409)
 })
 
-test('字段白名单与 schema 对齐：三格且只有三格', () => {
-  assert.deepEqual([...CONNECTION_FIELDS], ['relayUrl', 'allowInsecurePublic', 'listenPort'])
+test('字段白名单与 schema 对齐：四格且只有四格（顺序即界面顺序）', () => {
+  assert.deepEqual(
+    [...CONNECTION_FIELDS],
+    ['connectionMode', 'relayUrl', 'allowInsecurePublic', 'listenPort'],
+  )
 })

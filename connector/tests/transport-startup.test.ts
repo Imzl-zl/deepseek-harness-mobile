@@ -23,6 +23,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
 import { RelayTokenError } from '../src/dsh/relay-token.js'
+import type { ConnectionMode } from '../src/config.js'
 import {
   createTransportStarter,
   toleratesRelayStartFailure,
@@ -32,6 +33,7 @@ import {
 /** 可编程的起停替身：记调用，按配置抛。 */
 function ports(spec: {
   listenPort: number
+  mode?: ConnectionMode
   relayError?: unknown
   directError?: unknown
 }): StartupPorts & { calls: string[]; tolerated: string[]; directTolerated: string[] } {
@@ -42,6 +44,7 @@ function ports(spec: {
     calls,
     tolerated,
     directTolerated,
+    mode: () => spec.mode ?? 'auto',
     startRelay: async () => {
       calls.push('relay')
       if (spec.relayError !== undefined) throw spec.relayError
@@ -110,6 +113,7 @@ test('每次调用都重读 listenPort（面板热改后，下一次起就该跟
   let port = 0
   const calls: string[] = []
   const start = createTransportStarter({
+    mode: () => 'auto',
     startRelay: async () => { calls.push('relay') },
     startDirect: async () => { calls.push('direct') },
     listenPort: () => port,
@@ -123,4 +127,40 @@ test('每次调用都重读 listenPort（面板热改后，下一次起就该跟
   port = 8790
   await start()
   assert.deepEqual(calls, ['relay', 'relay', 'direct'], '第二次读到了新端口')
+})
+
+// ---- 连接模式（2026-12-08）：它决定"这条腿起不起"，不是一种失败 ----
+
+test('模式 lan：根本不拨中转（连"缺令牌"的容忍分支都不该走到）', async () => {
+  const p = ports({ listenPort: 8790, mode: 'lan', relayError: new RelayTokenError('记录缺失') })
+  await createTransportStarter(p)()
+
+  assert.deepEqual(p.calls, ['direct'], '仅局域网时只起直连')
+  assert.deepEqual(p.tolerated, [], '没有"中转起不来"这回事 —— 它压根不该被调用')
+})
+
+test('模式 relay：根本不监听直连（端口配着也不开）', async () => {
+  const p = ports({ listenPort: 8790, mode: 'relay' })
+  await createTransportStarter(p)()
+
+  assert.deepEqual(p.calls, ['relay'], '仅中转时只拨中转，端口配着也不监听')
+})
+
+test('模式每次调用现读：先 lan 后 auto，第二条腿跟着回来', async () => {
+  const calls: string[] = []
+  let mode: ConnectionMode = 'lan'
+  const start = createTransportStarter({
+    mode: () => mode,
+    startRelay: async () => { calls.push('relay') },
+    startDirect: async () => { calls.push('direct') },
+    listenPort: () => 8790,
+    onTolerated: () => {},
+    onDirectTolerated: () => {},
+  })
+
+  await start()
+  assert.deepEqual(calls, ['direct'])
+  mode = 'auto'
+  await start()
+  assert.deepEqual(calls, ['direct', 'relay', 'direct'], '面板改回自动后中转重新拨上')
 })

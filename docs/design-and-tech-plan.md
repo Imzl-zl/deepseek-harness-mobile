@@ -421,7 +421,7 @@ DSH 客户端对**非 loopback** 的浏览器把持久化降级为 `memory`,该�
 
 **第一版设置页只做 5 组**:通用(含权限与 Session Log,视模式决定是否下发)、模型、内置插件、Agent 预设、关于/连接。逐组形态见下方"已落地形态"。
 
-**落地端实际落了四组**(2026-10-17):通用(工作步骤展示 / 性能与用量 / 繁忙时发送,三项全部**落手机本地**,是有意偏离)、模型(只读 + 拉取失败的 provider)、连接方式、关于与连接(App 版本 + 连接状态)。**账号 / 内置插件 / Agent 预设不进本版** —— 三者都要先扩连接器方法面(账号状态、插件清单、预设目录今天都没有查询方法),摆一行点下去只弹"还没做"的假入口比没有这一行更糟。判据 = **这一行点了真的有作用**。取舍见 `.agents/notes/implemented/2026-10-17-settings-page-v1-four-groups.md`。
+**落地端实际落了三组 + 一块页顶连接块**(2026-12-08 收口):通用(工作步骤展示 / 性能与用量 / 繁忙时发送,三项全部**落手机本地**,是有意偏离)、模型(只读 + 拉取失败的 provider)、关于与连接(App 版本 + 电脑侧版本 + 设备短码);**页顶「当前连接」块点进「连接方式」页**(策略三档 + 地址列表 + 手动添加)—— 设置页**不再有**第二份「连接方式」行、端点管理卡与「连接状态」行(三处指向同一件事,且点行语义相反)。**账号 / 内置插件 / Agent 预设不进本版** —— 三者都要先扩连接器方法面(账号状态、插件清单、预设目录今天都没有查询方法),摆一行点下去只弹"还没做"的假入口比没有这一行更糟。判据 = **这一行点了真的有作用**。取舍见 `.agents/notes/implemented/2026-10-17-settings-page-v1-four-groups.md` 与 `implemented/2026-12-08-connection-mode-is-the-only-switch.md`。
 
 **导航顺序按 DSH `settings.section` 排序**:账号与余额(仅已登录时,order -10) → 通用设置(0) → 模型(10) → 内置插件(15) → Agent 预设(20)。手机额外的「关于与连接」在末尾;插件管理与自动化任务属于独立主面板,不混入设置组。依据:`packages/client/ui-settings-account/src/client/index.ts:289-296`、`ui-settings-general/src/client/index.ts:231-238`、`ui-settings-models/src/client/index.ts:138-148`、`ui-settings-plugins/src/client/index.ts:76-83`、`ui-agent-preset/src/client/index.ts:223-226`、`ui-schedule/src/client/index.ts:64-65`。
 

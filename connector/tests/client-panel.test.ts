@@ -314,6 +314,39 @@ const translate = (dict: Record<string, string>) => (key: string, params?: Recor
   return template.replace(/\{(\w+)\}/g, (match, name: string) => String(params?.[name] ?? match))
 }
 
+/**
+ * 切到「连接设置」标签页后重渲染。
+ *
+ * 2026-12-08 起一级面板分成「概览 / 连接设置」两页：
+ * **连接配置的字段只在后一页**（以前它们和扫码、设备表堆在同一列里）。
+ * 按**可见文字**点那枚 tab —— 标签页被删掉或改名，这里立刻红。
+ */
+async function mountSettings(
+  extra: Record<string, unknown> = {},
+  fetchImpl?: (url: string, init?: unknown) => unknown,
+) {
+  const mounted = await mountPanel(extra, fetchImpl)
+  const tab = buttonWith(mounted.tree, '连接设置')
+  assert.ok(tab !== undefined, '一级面板必须有「连接设置」标签页')
+  ;(tab.props.onClick as () => void)()
+  const tree = mounted.react.render(mounted.panel, mounted.props)
+  return { ...mounted, tree }
+}
+
+/**
+ * 展开「高级网络设置」（通道真值与上报地址都在里面，默认折叠）。
+ *
+ * 报错要能指出是"没展开"还是"内容错了"：前者是测试写法问题，后者才是回归。
+ */
+function openAdvanced(mounted: { react: ReturnType<typeof makeReact>; panel: (p: Record<string, unknown>) => unknown; props: Record<string, unknown>; tree: unknown }): unknown {
+  const toggle = flatten(mounted.tree).find(
+    (element) => element.type === 'button' && /^高级网络设置/.test(textOf(element.props.children)),
+  )
+  assert.ok(toggle !== undefined, '「连接设置」页必须有「高级网络设置」折叠入口')
+  ;(toggle.props.onClick as () => void)()
+  return mounted.react.render(mounted.panel, mounted.props)
+}
+
 test('locale：zh 与 en 的键集合相同（少一个键界面上就是一段 undefined）', () => {
   const { dict } = loadClient()
   const zh = Object.keys(dict.zh).sort()
@@ -518,78 +551,67 @@ test('弹框：role=dialog + 关闭键走 selectPanel(null)（标准"回会话�
   assert.ok(allText(react.render(panel, props)).length > 0)
 })
 
-// ---- 传输方式：每个通道一个开关（2026-10-17 用户："两个方式两个开关"）----
+// ---- 传输面：**只读**（2026-12-08 起起停由「连接模式」一处决定）----
 
-test('传输方式：每个通道一行开关，行来自 GET /transport（不写死通道 id）', async () => {
-  const { tree } = await mountPanel()
+test('传输方式：每个通道一行状态，行来自 GET /transport（不写死通道 id），且没有启停键', async () => {
+  const mounted = await mountSettings()
+  const tree = openAdvanced(mounted) as Element
   const text = allText(tree)
-  // 两条通道各一行：标签 + 状态 + 详情 + 自己的启停键。
+  // 两条通道各一行：标签 + 状态 + 详情。**没有按钮** ——
+  // 起停由连接模式决定，这里只回答"它到底跑没跑、为什么没跑"。
   assert.match(text, /中转拨号/)
   assert.match(text, /直连监听/)
-  assert.equal(buttonWith(tree, '启动') , undefined, '运行中的通道给的是「停止」')
-  const stops = flatten(tree).filter((element) => element.type === 'button' && textOf(element.props.children) === '停止')
-  assert.equal(stops.length, 2, '两条在跑的通道各一个「停止」')
-  // 批量入口（同时开 / 同时关是常态）。
-  assert.equal(buttonWith(tree, '全部启动') !== undefined, true)
-  assert.equal(buttonWith(tree, '全部停止') !== undefined, true)
+  for (const label of ['启动', '停止', '全部启动', '全部停止']) {
+    assert.equal(buttonWith(tree, label), undefined, `「${label}」不该再出现：运行时启停已收进连接模式`)
+  }
 })
 
-test('传输方式：电脑侧说停了，那一行的键换成「启动」', async () => {
+test('传输方式：电脑侧说停了，那一行说清"是谁关的"（没有「启动」键）', async () => {
   const stopped = [
-    { id: 'relay', label: '中转拨号', running: false, detail: 'ws://127.0.0.1:8787/ws/connector' },
+    { id: 'relay', label: '中转拨号', running: false, detail: '按连接模式「仅局域网」不拨中转' },
     { id: 'direct', label: '直连监听', running: false, detail: '直连已停用（listenPort: 0）' },
   ]
-  const { tree } = await mountPanel({}, defaultFetch(stopped))
-  const starts = flatten(tree).filter((element) => element.type === 'button' && textOf(element.props.children) === '启动')
-  assert.equal(starts.length, 2, '两条停着的通道各一个「启动」')
-  assert.match(allText(tree), /直连监听[\s\S]*直连已停用/, '停用的通道说清"是谁关的"，不是"没配"')
+  const mounted = await mountSettings({}, defaultFetch(stopped))
+  const tree = openAdvanced(mounted) as Element
+  const text = allText(tree)
+  assert.match(text, /按连接模式「仅局域网」不拨中转/, '被模式关掉的通道要说模式，不是"未运行"')
+  assert.match(text, /直连监听[\s\S]*直连已停用/, '停用的通道说清"是谁关的"，不是"没配"')
+  assert.equal(buttonWith(tree, '启动'), undefined, '界面不再提供运行时启停')
 })
 
-test('传输方式：点一行的「停止」打的是 /transport/{id}/stop，跑完重拉状态', async () => {
+test('传输方式：高级区不再发任何 /transport 起停请求（只拉读面）', async () => {
+  // 反向断言：以前点一下会 POST /transport/{id}/stop。现在既没有那个按钮，
+  // 也不该有任何代码路径能发出它 —— 否则界面又有了第二条改运行态的路。
   const seen: string[] = []
-  const { tree } = await mountPanel({}, async (url: string) => {
-    seen.push(String(url))
+  const mounted = await mountSettings({}, async (url: string, init?: unknown) => {
+    const method = (init as { method?: string } | undefined)?.method ?? 'GET'
+    seen.push(`${method} ${String(url)}`)
     return defaultFetch()(url)
   })
-  // 第一行是中转拨号（在跑 ⇒ 「停止」）。
-  const stop = flatten(tree).find((element) =>
-    element.type === 'button' && textOf(element.props.children) === '停止') as Element
-  assert.ok(stop !== undefined, '在跑的通道给「停止」')
-  await (stop.props.onClick as () => Promise<void>)()
-  assert.ok(seen.includes('/api/dsh-mobile/transport/relay/stop'), `应打 relay/stop，实际 ${seen.join(',')}`)
-  // 跑完重拉了 /transport（按钮状态要从电脑侧真值来，不乐观翻转）。
-  assert.ok(seen.filter((url) => url.includes('/transport')).length >= 2, '跑完要重拉通道列表')
+  openAdvanced(mounted)
+  const writes = seen.filter((entry) => entry.startsWith('POST') && entry.includes('/transport'))
+  assert.deepEqual(writes, [], '面板不该再起停通道')
+  assert.ok(seen.some((entry) => entry.includes('GET') && entry.includes('/transport')), '读面照旧')
 })
 
-test('传输方式：加第三种方式不改 UI 形状（三个通道渲染三行）', async () => {
+test('传输方式：加第三种方式不改 UI 形状（三个通道渲染三行，仍无按钮）', async () => {
   const three = [...CHANNELS, { id: 'tailscale', label: 'Tailscale', running: false, detail: '未配置' }]
-  const { tree } = await mountPanel({}, defaultFetch(three))
-  const text = allText(tree)
-  assert.match(text, /Tailscale/)
-  const stops = flatten(tree).filter((element) => element.type === 'button' && textOf(element.props.children) === '停止')
-  const starts = flatten(tree).filter((element) => element.type === 'button' && textOf(element.props.children) === '启动')
-  assert.equal(stops.length, 2, '两条在跑的给「停止」')
-  assert.equal(starts.length, 1, '停着的那条给「启动」')
+  const mounted = await mountSettings({}, defaultFetch(three))
+  const tree = openAdvanced(mounted) as Element
+  assert.match(allText(tree), /Tailscale/)
+  assert.equal(buttonWith(tree, '启动'), undefined)
+  assert.equal(buttonWith(tree, '停止'), undefined)
 })
 
 test('传输方式：启动失败带原因显示在面板顶部（端口被占）', async () => {
-  // 直连是停着状态，点「启动」而电脑侧回 400 + 原话（端口被占）。
-  const failing = async (url: string) =>
-    String(url).endsWith('/api/dsh-mobile/transport/direct/start')
-      ? { ok: false, status: 400, json: async () => ({ ok: false, error: 'listen EADDRINUSE: address already in use 8790' }) }
-      : defaultFetch([
-        { id: 'relay', label: '中转拨号', running: true, detail: 'ws://127.0.0.1:8787/ws/connector' },
-        { id: 'direct', label: '直连监听', running: false, detail: '0.0.0.0:8790' },
-      ])(url)
-  const { react, panel, props, tree } = await mountPanel({}, failing)
-
-  const start = flatten(tree).filter((element) =>
-    element.type === 'button' && textOf(element.props.children) === '启动')[0] as Element
-  assert.ok(start !== undefined, '停着的直连给「启动」')
-  await (start.props.onClick as () => Promise<void>)()
-
-  const text = allText(react.render(panel, props))
-  assert.match(text, /启动失败：listen EADDRINUSE/, '失败要带原因，且要能被看见')
+  // 起停不再由面板发起，但"通道为什么没跑"仍然要能看见 —— 那句话来自
+  // 电脑侧的 `detail`（端口被占就写在里面），不是面板自己的文案。
+  const mounted = await mountSettings({}, defaultFetch([
+    { id: 'relay', label: '中转拨号', running: true, detail: 'ws://127.0.0.1:8787/ws/connector' },
+    { id: 'direct', label: '直连监听', running: false, detail: 'listen EADDRINUSE: address already in use 8790' },
+  ]))
+  const text = allText(openAdvanced(mounted) as Element)
+  assert.match(text, /listen EADDRINUSE/, '端口被占要能被看见，且带原话')
 })
 
 test('设备表有「配对于」列：同一台手机扫几次码就有几条，按配对时间认出一条', async () => {
@@ -711,8 +733,8 @@ test('失败必须带原因显示在面板顶部（照 DSH `停用失败：{reas
 // 冲突后回到电脑侧的事实。字段校验与写入语义在 `admin-connection.test.ts`。
 // ---------------------------------------------------------------------------
 
-test('连接卡：地址 / 令牌 / 直连端口都在，令牌只显示"已设置"', async () => {
-  const { tree } = await mountPanel()
+test('连接卡：模式 / 地址 / 令牌 / 直连端口都在，令牌只显示"已设置"', async () => {
+  const { tree } = await mountSettings()
   const text = allText(tree)
   assert.match(text, /连接/)
   assert.match(text, /中转/)
@@ -723,7 +745,12 @@ test('连接卡：地址 / 令牌 / 直连端口都在，令牌只显示"已设�
   assert.match(text, /已设置/)
   assert.doesNotMatch(text, /凭据引用/)
   assert.match(text, /直连端口/)
-  assert.match(text, /停用直连/)
+  // **连接模式是唯一的"走哪条路"开关**：三档都在，且没有「停用直连」那种第二套开关。
+  assert.match(text, /连接模式/)
+  for (const label of ['自动（推荐）', '仅局域网', '仅中转']) {
+    assert.ok(text.includes(label), `三档模式都要在：缺「${label}」`)
+  }
+  assert.doesNotMatch(text, /停用直连/, '「停用直连」已删除：那个意图现在由模式表达')
   // 新装本机标识是随机值；中转「添加我的电脑」要填它，面板必须显示出来。
   assert.match(text, /本机标识/)
   assert.match(text, /pc-test-connector/)
@@ -734,6 +761,10 @@ test('连接卡：地址 / 令牌 / 直连端口都在，令牌只显示"已设�
   assert.ok(token !== undefined, '令牌输入框必须存在')
   assert.equal(token.props.value, '', '令牌值永不下发，输入框只能是空的')
   assert.equal(inputOfType(tree, 'number')?.props.value, '8790')
+  // 默认档是「自动」，那一档的 radio 要处于选中态。
+  const radios = flatten(tree).filter((element) => element.type === 'input' && element.props.type === 'radio')
+  assert.equal(radios.length, 3, '三档模式三枚 radio')
+  assert.equal(radios.filter((radio) => radio.props.checked === true).length, 1, '恰好一档被选中')
 })
 
 test('连接卡：改地址后保存，body 里只有地址那一格（不发默认值、不发令牌）', async () => {
@@ -759,7 +790,7 @@ test('连接卡：改地址后保存，body 里只有地址那一格（不发默
     }
     return defaultFetch()(url)
   }
-  const { react, panel, props, tree } = await mountPanel({}, fetchImpl)
+  const { react, panel, props, tree } = await mountSettings({}, fetchImpl)
   const address = addressInput(tree)
   assert.ok(address !== undefined)
   ;(address.props.onChange as (event: unknown) => void)({ target: { value: 'wss://relay2.example.com/ws/connector' } })
@@ -775,6 +806,7 @@ test('连接卡：改地址后保存，body 里只有地址那一格（不发默
   assert.equal(body['relayUrl'], 'wss://relay2.example.com/ws/connector')
   assert.equal(body['allowInsecurePublic'], undefined, '没改的开关不进 body')
   assert.equal(body['listenPort'], undefined, '没改的端口不进 body')
+  assert.equal(body['connectionMode'], undefined, '没改的模式不进 body')
   assert.equal(body['token'], undefined, '令牌留空 = 不改')
   assert.equal(body['revision'], CONNECTION_VIEW.revision, '乐观锁要带上次读到的 revision')
 })
@@ -804,7 +836,7 @@ test('连接卡：409 冲突时把服务端的最新值填回来，并在卡顶�
     }
     return defaultFetch()(url)
   }
-  const { react, panel, props, tree } = await mountPanel({}, fetchImpl)
+  const { react, panel, props, tree } = await mountSettings({}, fetchImpl)
   const address = addressInput(tree)
   assert.ok(address !== undefined)
   ;(address.props.onChange as (event: unknown) => void)({ target: { value: 'wss://relay2.example.com/ws/connector' } })
@@ -820,31 +852,39 @@ test('连接卡：409 冲突时把服务端的最新值填回来，并在卡顶�
     '冲突后界面回到电脑侧的事实，而不是停在用户那一版')
 })
 
-test('连接卡：端口框在「停用直连」勾上时禁用；取消勾选后端口清空、保存被本层拦住', async () => {
+test('端口 0（旧配置）：显示成空框；选「自动」时保存被本层拦住并说清原因', async () => {
+  // 0 是加模式之前"不监听"的写法。那一格现在只表示端口，所以摆一个 0 在框里
+  // 会让人以为填好了 —— 显示成空，并在保存时拦住。
   const view = { ...CONNECTION_VIEW, value: { ...CONNECTION_VIEW.value, listenPort: 0 } }
   const fetchImpl = async (url: string) => String(url).includes('/connection')
     ? { ok: true, status: 200, json: async () => view }
     : defaultFetch()(url)
-  const { react, panel, props, tree } = await mountPanel({}, fetchImpl)
-  assert.equal(inputOfType(tree, 'number')?.props.disabled, true, 'listenPort=0 时端口框禁用')
+  const { react, panel, props, tree } = await mountSettings({}, fetchImpl)
+  assert.equal(inputOfType(tree, 'number')?.props.value, '', '0 不显示成 0，而是空框')
 
-  // 取消勾选 ⇒ 端口框清空（**不猜一个默认端口**），此时保存被本层拦住。
-  // 按**标签文字**取那个勾选框：卡上还有一个"允许公网明文"的勾选框，也是勾上的。
-  const listenOffLabel = flatten(tree).find(
-    (element) => element.type === 'label' && textOf(element.props.children).trim() === '停用直连',
-  )
-  assert.ok(listenOffLabel !== undefined, '「停用直连」标签必须存在')
-  const disable = flatten(listenOffLabel).find((element) => element.type === 'input')
-  assert.ok(disable !== undefined, '「停用直连」应处于勾上状态')
-  ;(disable.props.onChange as (event: unknown) => void)({ target: { checked: false } })
-  const unchecked = react.render(panel, props)
-  assert.equal(inputOfType(unchecked, 'number')?.props.value, '', '取消停用后端口框为空')
-
-  const save = buttonWith(unchecked, '保存')
+  const save = buttonWith(tree, '保存')
   assert.ok(save !== undefined)
   ;(save.props.onClick as () => void)()
   await settle()
-  assert.match(allText(react.render(panel, props)), /取消「停用直连」后要填端口/)
+  assert.match(allText(react.render(panel, props)), /要填一个直连端口/)
+})
+
+test('端口框：模式是「仅中转」时禁用（那一格不生效），换回自动后可用', async () => {
+  const view = { ...CONNECTION_VIEW, value: { ...CONNECTION_VIEW.value, connectionMode: 'relay' } }
+  const fetchImpl = async (url: string) => String(url).includes('/connection')
+    ? { ok: true, status: 200, json: async () => view }
+    : defaultFetch()(url)
+  const { react, panel, props, tree } = await mountSettings({}, fetchImpl)
+  assert.equal(inputOfType(tree, 'number')?.props.disabled, true, '仅中转时端口不生效，因此禁用')
+
+  // 点「自动」那一档 ⇒ 端口框重新可编辑。
+  const autoRadio = flatten(tree).find(
+    (element) => element.type === 'input' && element.props.type === 'radio' && element.props.value === 'auto',
+  )
+  assert.ok(autoRadio !== undefined, '「自动」那一档必须在')
+  ;(autoRadio.props.onChange as () => void)()
+  const after = react.render(panel, props)
+  assert.equal(inputOfType(after, 'number')?.props.disabled, false, '自动模式下端口可编辑')
 })
 
 test('连接卡：清除令牌走页面内确认，后果句写明"要在服务器重签"，确认后发 op=clear', async () => {
@@ -869,7 +909,7 @@ test('连接卡：清除令牌走页面内确认，后果句写明"要在服务�
     }
     return defaultFetch()(url)
   }
-  const { react, panel, props, tree } = await mountPanel({}, fetchImpl)
+  const { react, panel, props, tree } = await mountSettings({}, fetchImpl)
   const clear = buttonWith(tree, '清除令牌')
   assert.ok(clear !== undefined, '已设置时才有「清除令牌」')
   ;(clear.props.onClick as () => void)()
@@ -897,7 +937,7 @@ test('中转没配置过 ⇒ 预选「内置中转」，地址直接显示（不
     String(url).includes('/connection')
       ? { ok: true, status: 200, json: async () => empty }
       : defaultFetch()(url)
-  const { tree } = await mountPanel({}, fetchImpl)
+  const { tree } = await mountSettings({}, fetchImpl)
 
   const text = allText(tree)
   assert.match(
@@ -978,11 +1018,13 @@ test('上报地址：默认只显示主地址；其余在「更多地址」里�
       }),
     }
   }
-  const { react, panel, props, tree } = await mountPanel({}, fetchImpl)
+  const mounted = await mountSettings({}, fetchImpl)
+  const advanced = openAdvanced(mounted) as Element
+  const { react, panel, props } = mounted
 
   // 默认只画主地址；VMnet1 在折叠区里，不占一上来就看到的列表。
-  assert.doesNotMatch(allText(tree), /VMnet1/, '默认不上报的地址不该一打开就列出来')
-  const more = buttonWith(tree, '更多地址（1）')
+  assert.doesNotMatch(allText(advanced), /VMnet1/, '默认不上报的地址不该一打开就列出来')
+  const more = buttonWith(advanced, '更多地址（1）')
   assert.ok(more !== undefined, '有折叠入口，并写明还有几条')
   ;(more.props.onClick as () => void)()
   const opened = react.render(panel, props)
@@ -1026,7 +1068,9 @@ test('上报地址：主地址能「删除」（= 不再上报），删掉的进
       }),
     }
   }
-  const { react, panel, props, tree } = await mountPanel({}, fetchImpl)
+  const mounted = await mountSettings({}, fetchImpl)
+  const { react, panel, props } = mounted
+  const tree = openAdvanced(mounted) as Element
 
   const row = flatten(tree).find((element) => {
     if (element.type !== 'div') return false
@@ -1050,7 +1094,7 @@ test('连接卡：这个部署没有设置服务时只显示一句说明，不�
   const fetchImpl = async (url: string) => String(url).includes('/connection')
     ? { ok: true, status: 200, json: async () => view }
     : defaultFetch()(url)
-  const { tree } = await mountPanel({}, fetchImpl)
+  const { tree } = await mountSettings({}, fetchImpl)
   const text = allText(tree)
   assert.match(text, /这个部署没有设置服务/)
   assert.equal(addressInput(tree), undefined, 'capable=false 不给地址输入框')
@@ -1123,7 +1167,7 @@ test('连接卡只改直连端口：保存不等待无关中转，也不追加 5
       if (ms === 500) { waits.push(ms); return originalTimeout(callback, 0, ...args) }
       return originalTimeout(callback, ms, ...args)
     }) as typeof setTimeout
-    const mounted = await mountPanel({}, async (url, init) => {
+    const mounted = await mountSettings({}, async (url, init) => {
       const request = init as { method?: string; body?: string } | undefined
       if (url.endsWith('/connection')) {
         if (request?.method === 'POST') {
@@ -1152,6 +1196,7 @@ test('设备删除已确认：无关 connection 读面挂起不扣住设备列�
   let release!: (value: unknown) => void
   const held = new Promise<unknown>((resolve) => { release = resolve })
   const remaining = DEVICES.filter((device) => device.id !== 'dev-gone')
+  // 设备表在「概览」页（连接配置在另一页），所以这一组留在默认页。
   const mounted = await mountPanel({}, async (url, init) => {
     const request = init as { method?: string } | undefined
     if (url.endsWith('/devices/remove') && request?.method === 'POST') {
@@ -1176,7 +1221,13 @@ test('设备删除已确认：无关 connection 读面挂起不扣住设备列�
     tree = mounted.react.render(mounted.panel, mounted.props)
     assert.equal(removed, true, '真实删除 POST 已成功')
     assert.ok(!allText(tree).includes('旧手机'), '列表必须采用已确认的 status，不等无关 connection')
-    assert.equal(buttonWith(tree, '保存')!.props.disabled, false, '本地动作完成后解除全局操作锁')
+    // 「操作锁」的判据用**设备行自己的按钮**：保存键现在在「连接设置」页（另一屏），
+    // 而这里要验的是"本地动作做完后全局 busy 归零"，行级按钮的 disabled 就是那个事实。
+    const deleteButtons = bodyRows(tree)
+      .map((row) => buttonWith(row, '删除'))
+      .filter((button): button is Element => button !== undefined)
+    assert.ok(deleteButtons.length > 0, '删完之后列表里仍有可操作的行')
+    assert.equal(deleteButtons[0]?.props.disabled, false, '本地动作完成后解除全局操作锁')
   } finally {
     release({ ok: true, status: 200, json: async () => CONNECTION_VIEW })
     await flush()
@@ -1196,15 +1247,17 @@ test('同步状态对操作者可见，失败原文来自发布器且可手动�
     : url.endsWith('/transport')
       ? { ok: true, status: 200, json: async () => ({ channels: CHANNELS }) }
       : { ok: true, status: 200, json: async () => ({ devices: DEVICES, rosterSync: publisher.state() }) }
+  // 名册状态在**设备卡**里（「概览」页），所以这一组留在默认页。
   const mounted = await mountPanel({}, fetchWithState)
   let tree = mounted.tree
   const caption = flatten(tree).find((element) => element.props['data-roster-state'] === publisher.state().status)
   assert.ok(caption !== undefined, '发布器状态不能只留在API/日志里，必须有用户可见状态区')
   assert.ok(textOf(caption.props.children).includes('中转名册'))
-  assert.equal(buttonWith(tree, '保存')!.props.disabled, false)
+  // 「不再锁删除」的判据用设备行自己的按钮（保存键在另一屏，见上一条）。
+  assert.equal(buttonWith(bodyRows(tree)[0] as Element, '删除')!.props.disabled, false)
   await assert.rejects(publisher([]))
   await (buttonWith(tree, '刷新同步状态')!.props.onClick as () => Promise<void>)()
   tree = mounted.react.render(mounted.panel, mounted.props)
   assert.ok(allText(tree).includes(publisher.state().error!), '错误详情从真实发布器状态来，不捏造成功')
-  assert.equal(buttonWith(tree, '保存')!.props.disabled, false)
+  assert.equal(buttonWith(bodyRows(tree)[0] as Element, '删除')!.props.disabled, false, '同步失败也不锁设备操作')
 })

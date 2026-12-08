@@ -207,9 +207,21 @@ window.__ModuleLoader__.load({
       // 走标准列表槽、带 order —— 不硬编码位置，别的插件同样注册进来各自排序。
       entry: '手机',
       // ---- 「连接」卡（2026-10-29）----
-      // 这一版把"这台电脑怎么连中转"摆上界面：地址、公网明文那一档、直连端口、令牌。
-      // 每一格的写入都不需要重启 DSH（loader 的 `loader/volatile-update` 会通知插件重建通道）。
+      // 2026-12-08 起重排：一级面板收成「概览 / 连接设置」两个标签页，
+      // 连接模式是唯一的"要不要走这条腿"的开关（通道启停不再出现在界面上）。
       connectTitle: '连接',
+      tabOverview: '概览',
+      tabSettings: '连接设置',
+      modeTitle: '连接模式',
+      modeAuto: '自动（推荐）',
+      modeAutoNote: '同一 WiFi 直连；出门走中转',
+      modeLan: '仅局域网',
+      modeLanNote: '只监听局域网，不拨中转',
+      modeRelay: '仅中转',
+      modeRelayNote: '只走中转，不监听直连端口',
+      advancedShow: '高级网络设置（端口 / 通道 / 上报地址）',
+      advancedHide: '收起高级网络设置',
+      portRequired: '选「自动」或「仅局域网」时要填一个直连端口',
       versionTitle: '版本',
       versionCheck: '检查更新',
       versionChecking: '查询中…',
@@ -279,8 +291,6 @@ window.__ModuleLoader__.load({
       tokenClearTitle: '清除连接器令牌？',
       tokenClearDescription: '这台电脑会立刻断开中转；恢复要重新签发令牌并填回。',
       listenLabel: '直连端口',
-      listenOff: '停用直连',
-      listenPortRequired: '取消「停用直连」后要填端口',
       save: '保存',
       saving: '保存中…',
       reconnecting: '正在重连…',
@@ -288,16 +298,10 @@ window.__ModuleLoader__.load({
       failedConnection: '保存失败：{reason}',
       failedToken: '令牌没写进去：{reason}（配置已生效）',
       failedClearToken: '清除令牌失败：{reason}',
-      // 传输面**按方式分开关**（2026-10-17 用户：「不是有两中方式为啥就开关？
-      // 后面我要是再加新的方式也就一个开关吗？」）。每个通道一个开关，
-      // 加新方式时这个列表自动变长（数据来自 GET /transport），不为它改形状。
-      allStart: '全部启动',
-      allStop: '全部停止',
+      // 传输面**只读**：起停由「连接模式」决定，界面不再提供运行时开关
+      // （两套开关语义不同却长得一样，是 2026-12-08 之前最难解释的一处）。
       channelRunning: '运行中',
       channelStopped: '未运行',
-      channelStart: '启动',
-      channelStop: '停止',
-      failedChannel: '{action}失败：{reason}',
       // ---- 上报哪些地址（2026-10-18）----
       // 监听面**按设计枚举全部非内部网卡**，默认上报的是**此刻的全部局域网 IPv4**
       // （判据只看地址段，不猜网卡名/MAC）。所以装了 VMware 的机器会把那些
@@ -389,6 +393,18 @@ window.__ModuleLoader__.load({
       entry: 'Phone',
       // ---- Connection card (2026-10-29) ----
       connectTitle: 'Connection',
+      tabOverview: 'Overview',
+      tabSettings: 'Connection',
+      modeTitle: 'Connection mode',
+      modeAuto: 'Automatic (recommended)',
+      modeAutoNote: 'Direct on the same Wi-Fi; relay when away',
+      modeLan: 'LAN only',
+      modeLanNote: 'Listen on the LAN only; never dial the relay',
+      modeRelay: 'Relay only',
+      modeRelayNote: 'Relay only; no direct port is opened',
+      advancedShow: 'Advanced network (port / channels / reported addresses)',
+      advancedHide: 'Hide advanced network',
+      portRequired: 'Enter a direct port for Automatic or LAN only',
       versionTitle: 'Version',
       versionCheck: 'Check for updates',
       versionChecking: 'Checking…',
@@ -445,8 +461,6 @@ window.__ModuleLoader__.load({
       tokenClearTitle: 'Clear the connector token?',
       tokenClearDescription: 'This computer will disconnect from the relay; reissue a token and paste it back to recover.',
       listenLabel: 'Direct port',
-      listenOff: 'Disable direct connections',
-      listenPortRequired: 'Enter a port after disabling direct connections',
       save: 'Save',
       saving: 'Saving…',
       reconnecting: 'Reconnecting…',
@@ -454,16 +468,10 @@ window.__ModuleLoader__.load({
       failedConnection: 'Could not save: {reason}',
       failedToken: 'The token was not stored: {reason} (the rest was saved)',
       failedClearToken: 'Could not clear the token: {reason}',
-      // Per-method transport switches (2026-10-17). One switch per channel;
-      // a new method grows this list (data from GET /transport) — the shape
-      // never changes.
-      allStart: 'Start all',
-      allStop: 'Stop all',
+      // Transport is read-only now: start/stop is decided by the connection mode;
+      // the panel no longer offers runtime switches.
       channelRunning: 'running',
       channelStopped: 'stopped',
-      channelStart: 'Start',
-      channelStop: 'Stop',
-      failedChannel: 'Could not {action}: {reason}',
       advertiseTitle: 'Addresses reported to the phone',
       advertiseHide: 'Delete',
       advertiseShow: 'Restore',
@@ -652,6 +660,12 @@ window.__ModuleLoader__.load({
         background: active ? 'var(--dsw-alias-interactive-bg-active)' : 'transparent',
         color: active ? 'var(--dsw-alias-label-primary)' : 'var(--dsw-alias-label-secondary)',
       }),
+      /** 标签页条：复用 `segment` 的容器造型，里面两个 `segBtn`。 */
+      tabBar: {
+        display: 'inline-flex', flex: 'none', alignSelf: 'flex-start',
+        border: '1px solid var(--dsw-alias-border-inverted)',
+        borderRadius: 8, overflow: 'hidden',
+      },
       /** 多选浮现栏：不占行高，只在有勾选时出现。 */
       bar: {
         display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap',
@@ -760,24 +774,6 @@ window.__ModuleLoader__.load({
     }
 
     /**
-     * 起停**一条**传输通道。**停 ≠ 卸载**：只收这一条，配对记录与凭据
-     * 原样留着，再启动时配对过的手机一条都不用重扫。
-     *
-     * 跑完必须重拉状态：按钮的"运行中/未运行"要从电脑侧的真值来，
-     * 不按本地点击记录乐观翻转 —— 起点失败时按钮会说谎。
-     */
-    const setChannel = async (id, running, refresh) => {
-      try {
-        const response = await fetch(`${TRANSPORT}/${encodeURIComponent(id)}/${running ? 'start' : 'stop'}`, { method: 'POST' })
-        const body = await jsonOf(response)
-        if (!response.ok) throw new Error(body.error || `HTTP ${response.status}`)
-        await refresh()
-      } catch (caught) {
-        throw new Error(messageOf(caught))
-      }
-    }
-
-    /**
      * 设定一条"上报地址"的表态（`hide` / `extra` / `clear`）。
      *
      * 与服务端同一条纪律：**跑完重拉真值**，不按本地点击乐观翻转 ——
@@ -803,19 +799,57 @@ window.__ModuleLoader__.load({
     /**
      * 服务端真值 → 表单草稿。
      *
-     * `listenDisabled` 由 `listenPort === 0` 推出（`0 = 不监听`，与配置同一语义，
-     * `src/config.ts:26-29`）—— 界面**不发明**"上次用的那个端口"。
+     * **模式是唯一的"要不要走这条腿"的开关**：`connectionMode` 直接回填，
+     * 认不出的值落 `auto`（与服务端 `connectionModeOf` 同一条兜底）。
+     *
+     * **`listenPort === 0` 显示成空框**：0 是加模式之前"不监听"的写法，那个意图
+     * 现在由模式表达。摆一个 0 在框里会让人以为端口已经填好了。
      */
-    const draftOf = (view) => ({
-      // **没配置过 ⇒ 预选内置那条**（"开箱即用"不是一句口号）：
-      // 空串会让「中转」落在「自定义」+ 空输入框上，用户看到的是"地址没显示"，
-      // 还得自己去点一下「内置中转」。配置里已经有别的值（自部署）时原样回填。
-      relayUrl: view && view.value ? view.value.relayUrl || BUILTIN_RELAY_URL : BUILTIN_RELAY_URL,
-      allowInsecurePublic: Boolean(view && view.value && view.value.allowInsecurePublic),
-      listenPort: view && view.value ? String(view.value.listenPort) : '',
-      listenDisabled: !view || !view.value || view.value.listenPort === 0,
-      tokenInput: '',
-    })
+    const draftOf = (view) => {
+      const value = view && view.value ? view.value : {}
+      const mode = value.connectionMode === 'lan' || value.connectionMode === 'relay'
+        ? value.connectionMode
+        : 'auto'
+      const port = typeof value.listenPort === 'number' ? value.listenPort : 0
+      return {
+        connectionMode: mode,
+        // **没配置过 ⇒ 预选内置那条**（"开箱即用"不是一句口号）：
+        // 空串会让「中转」落在「自定义」+ 空输入框上，用户看到的是"地址没显示"，
+        // 还得自己去点一下「内置中转」。配置里已经有别的值（自部署）时原样回填。
+        relayUrl: value.relayUrl || BUILTIN_RELAY_URL,
+        allowInsecurePublic: Boolean(value.allowInsecurePublic),
+        listenPort: port === 0 ? '' : String(port),
+        tokenInput: '',
+      }
+    }
+
+    /**
+     * 三档连接模式（顺序即界面顺序，与 `src/config.ts` 的 `ConnectionMode` 一一对应）。
+     *
+     * **文案与判据必须同源**：`auto` / `lan` / `relay` 的语义只由电脑侧
+     * `connectionModeOf` 与 `dialRelay/listenDirect` 决定，界面这里只负责把
+     * 那三条说成一句人话（每条都写"另一条腿会怎样"）。
+     */
+    const MODE_CHOICES = ['auto', 'lan', 'relay']
+
+    /**
+     * 一档模式的名字 + 一句说明。
+     *
+     * **每个键都在这里以字面量出现**（`t('modeLan')` 这种），不是拼出来的 ——
+     * `tests/client-i18n.test.ts` 按 `t('…')` 字面量找调用点，拼字符串的键会被判成
+     * "零调用点的废弃键"，而那条门禁拦的正是"文案还在、入口没了"。
+     */
+    const modeText = (t, mode) => {
+      if (mode === 'lan') return { label: t('modeLan'), note: t('modeLanNote') }
+      if (mode === 'relay') return { label: t('modeRelay'), note: t('modeRelayNote') }
+      return { label: t('modeAuto'), note: t('modeAutoNote') }
+    }
+
+    /** 总览条上的模式名。**读电脑侧真值**（`/connection` 的 `value.connectionMode`）。 */
+    const modeLabelOf = (t, view) => {
+      const mode = view && view.value ? view.value.connectionMode : undefined
+      return modeText(t, mode === 'lan' || mode === 'relay' ? mode : 'auto').label
+    }
 
     /**
      * 「连接」卡：这台电脑怎么连中转。
@@ -892,6 +926,40 @@ window.__ModuleLoader__.load({
               h('span', { style: S.label }, t('connectorIdLabel')),
               h('span', { style: { ...S.value, wordBreak: 'break-all' } }, props.connectorId))
           : null,
+
+        // ⓪ **连接模式**（唯一的"走哪几条腿"开关，2026-12-08）。
+        // 为什么把它放在最上面：它是这张卡上唯一会改变"另一条腿在不在跑"的旋钮，
+        // 而下面那些（地址 / 令牌 / 端口）都只是它的参数。
+        h('div', { key: 'mode', style: { margin: '0 0 10px' } },
+          h('div', { style: S.row },
+            h('span', { style: S.fieldK }, t('modeTitle')),
+          ),
+          h('div', { role: 'radiogroup', 'aria-label': t('modeTitle'), style: { display: 'flex', flexDirection: 'column', gap: 6, marginTop: 6 } },
+            ...MODE_CHOICES.map((choice) => {
+              const text = modeText(t, choice)
+              return h('label', {
+                key: choice,
+                style: { ...S.row, cursor: editable ? 'default' : 'pointer', alignItems: 'flex-start' },
+              },
+                h('input', {
+                  type: 'radio',
+                  name: 'dsh-mobile-connection-mode',
+                  value: choice,
+                  checked: draft.connectionMode === choice,
+                  disabled: editable,
+                  onChange: () => props.onDraft({ connectionMode: choice }),
+                }),
+                h('span', { style: { display: 'flex', flexDirection: 'column', gap: 1 } },
+                  h('span', { style: S.value }, text.label),
+                  h('span', { style: { ...S.label, fontSize: 11 } }, text.note),
+                ),
+              )
+            }),
+          ),
+          errorOf('connectionMode') === null
+            ? null
+            : h('p', { role: 'alert', style: { ...S.label, ...S.err, margin: '4px 0 0' } }, errorOf('connectionMode')),
+        ),
 
         // ① 中转状态 —— 最高频的一问
         h('div', { style: S.row },
@@ -1012,33 +1080,22 @@ window.__ModuleLoader__.load({
           ? null
           : h('p', { role: 'alert', style: { ...S.label, ...S.err, margin: '4px 0 0' } }, errorOf('token')),
 
-        // ⑤ 直连端口（0 = 停用直连）
+        // ⑤ 直连端口。**没有「停用直连」勾选框了**：那个意图现在由上面那组模式表达，
+        // 两处并存正是"改了配置看不见效果"的来源。模式是「仅中转」时这一格不生效，
+        // 因而禁用（而不是留个能填却没人读的框）。
         h('div', { style: { ...S.row, marginTop: 10 } },
           h('span', { style: S.fieldK }, t('listenLabel')),
           h('input', {
             type: 'number',
-            min: 0,
+            min: 1,
             max: 65535,
             value: draft.listenPort,
-            disabled: editable || draft.listenDisabled,
+            disabled: editable || draft.connectionMode === 'relay',
             onChange: (event) => props.onDraft({ listenPort: event.target.value }),
             onFocus: () => props.onFocusField('port'),
             onBlur: () => props.onBlurField(),
             style: { ...S.input, maxWidth: 120, flex: 'none', ...ring('port') },
           }),
-          h('label', { style: { ...S.row, cursor: editable ? 'default' : 'pointer' } },
-            h('input', {
-              type: 'checkbox',
-              checked: draft.listenDisabled,
-              disabled: editable,
-              onChange: (event) => props.onDraft({
-                listenDisabled: event.target.checked,
-                // 取消停用但当前是 0：清空端口框，等用户自己填（**不猜默认端口**）。
-                ...(event.target.checked || draft.listenPort !== '0' ? {} : { listenPort: '' }),
-              }),
-            }),
-            h('span', { style: S.label }, t('listenOff')),
-          ),
         ),
         errorOf('port') === null
           ? null
@@ -1054,6 +1111,17 @@ window.__ModuleLoader__.load({
       const t = props.t
       const [status, setStatus] = useState(null)
       const [channels, setChannels] = useState([])
+      /**
+       * 一级面板的两个标签页：`overview`（默认，看状态 + 扫码 + 设备）与
+       * `settings`（改连接配置）。
+       *
+       * 为什么要分页：以前五张卡竖着堆，操作者一打开先看到的是一堆
+       * "改配置"的字段，而他要的多半只是"连一下手机"或"看一眼几台在线"。
+       * 分页让两个目的各自一屏，且**不需要滚动就能看到主按钮**。
+       */
+      const [tab, setTab] = useState('overview')
+      /** 高级网络项（端口以外的通道细节 / 上报地址）默认折叠。 */
+      const [showAdvanced, setShowAdvanced] = useState(false)
       const [advertise, setAdvertiseView] = useState(null)
       const [advertiseInput, setAdvertiseInput] = useState('')
       // 被"删除"（= 不上报）的地址默认收起：网卡还在，但它们不该占着列表。
@@ -1320,55 +1388,6 @@ window.__ModuleLoader__.load({
       }
 
       /**
-       * 起停**一条**通道。失败带原因显示在面板顶部（照 DSH `停用失败：{reason}`）——
-       * 静默的失败会让人以为按钮坏了，比报错更难排查。
-       */
-      const runChannel = async (channel) => {
-        setBusy(`channel:${channel.id}`)
-        try {
-          await setChannel(channel.id, !channel.running, refresh)
-        } catch (caught) {
-          setError(t('failedChannel', {
-            action: channel.running ? t('channelStop') : t('channelStart'),
-            reason: messageOf(caught),
-          }))
-        } finally {
-          setBusy('')
-        }
-      }
-
-      /**
-       * 批量启停（用户的常态是同时开 / 同时关）。**尽力而为**：已经在目标
-       * 状态的通道跳过（不重启在跑的），失败的记下原因但继续剩下的 ——
-       * 直连没配 `listenPort` 时它起不来，而中转照样该起起来。
-       * 批量不设服务端端点：两条各自的成败要能分别看见，一个批量端点只会
-       * 把其中一个的失败藏掉（`routes.ts` 文件头）。
-       */
-      const runAll = async (running) => {
-        setBusy(`all:${running ? 'start' : 'stop'}`)
-        try {
-          let failure = null
-          for (const channel of channels) {
-            if (channel.running === running) continue
-            try {
-              await setChannel(channel.id, running, refresh)
-            } catch (caught) {
-              failure ??= caught
-            }
-          }
-          await refresh()
-          if (failure !== null) {
-            setError(t('failedChannel', {
-              action: running ? t('channelStart') : t('channelStop'),
-              reason: messageOf(failure),
-            }))
-          }
-        } finally {
-          setBusy('')
-        }
-      }
-
-      /**
        * 查一次更新。**失败也要把原话显示出来** —— 查不到不等于"已是最新"。
        *
        * 结论留在卡片上（不弹框）：这是"看一眼"的事，弹框会挡住下面正在做的事。
@@ -1438,15 +1457,16 @@ window.__ModuleLoader__.load({
               : 'body'
             const slot = field === 'relayUrl' ? 'address'
               : field === 'listenPort' ? 'port'
-                : field === 'token' ? 'token'
-                  : 'card'
+                : field === 'connectionMode' ? 'mode'
+                  : field === 'token' ? 'token'
+                    : 'card'
             const reason = body !== null && typeof body === 'object' && typeof body.error === 'string'
               ? body.error
               : `HTTP ${response.status}`
             // 令牌那一格的失败**不许**说成"保存失败"：配置那一半确实已经生效了
             // （电脑侧回执里带 `configApplied`），两件事分开报。
             const message = slot !== 'token'
-              ? (slot === 'address' || slot === 'port' ? reason : t('failedConnection', { reason }))
+              ? (slot === 'address' || slot === 'port' || slot === 'mode' ? reason : t('failedConnection', { reason }))
               : t(body.configApplied === true ? 'failedToken' : 'failedClearToken', { reason })
             setConnectionError({ slot, message })
             return false
@@ -1464,24 +1484,32 @@ window.__ModuleLoader__.load({
       /**
        * 保存「连接」卡。
        *
-       * **只发真的变了的键**（地址/开关/端口/令牌各一格）。端口为「停用直连」时发 0。
-       * 取消勾选后端口框还是空的话在本层就拦住 —— 发个 0 上去会把"我想开直连"
-       * 静默变成"继续不监听"。
+       * **只发真的变了的键**（模式 / 地址 / 开关 / 端口 / 令牌各一格）。
+       *
+       * 端口那一格：**模式不是「仅中转」时必须有值**，空着在本层就拦住 ——
+       * 发个 0 上去会把"我想开直连"静默变成"继续不监听"（0 是旧配置的写法，
+       * 服务端也会拒，但那要等一次往返才看见）。
        */
       const saveConnection = async () => {
         if (connection === null || draft === null) return
         const payload = { revision: connection.revision }
         const before = connection.value || {}
+        const modeBefore = before.connectionMode === 'lan' || before.connectionMode === 'relay'
+          ? before.connectionMode
+          : 'auto'
+        if (draft.connectionMode !== modeBefore) payload.connectionMode = draft.connectionMode
         if (draft.relayUrl !== (before.relayUrl || '')) payload.relayUrl = draft.relayUrl
         if (draft.allowInsecurePublic !== Boolean(before.allowInsecurePublic)) {
           payload.allowInsecurePublic = draft.allowInsecurePublic
         }
-        if (!draft.listenDisabled && !/^\d+$/.test(String(draft.listenPort).trim())) {
-          setConnectionError({ slot: 'port', message: t('listenPortRequired') })
+        const rawPort = String(draft.listenPort).trim()
+        if (draft.connectionMode !== 'relay' && !/^\d+$/.test(rawPort)) {
+          setConnectionError({ slot: 'port', message: t('portRequired') })
           return
         }
-        const port = draft.listenDisabled ? 0 : Number(draft.listenPort)
-        if (port !== before.listenPort) payload.listenPort = port
+        // 空串只在「仅中转」下出现（那时端口不生效），此时不发这一格。
+        const port = rawPort === '' ? undefined : Number(rawPort)
+        if (port !== undefined && port !== before.listenPort) payload.listenPort = port
         if (draft.tokenInput.trim() !== '') payload.token = { op: 'set', value: draft.tokenInput }
 
         // 后端回执已包含本次重建后的真值；保存不另等中转握手。
@@ -1649,9 +1677,61 @@ window.__ModuleLoader__.load({
         : relayView.connected
           ? t('relayConnected')
           : relayView.running ? t('relayConnecting') : t('relayStopped')
-      const directPort = connection === null || connection.value === undefined
-        ? '—'
-        : connection.value.listenPort
+      /**
+       * 「配对新手机」卡。**抽成变量是为了它能排在「概览」第一位** ——
+       * 打开面板最常见的目的是"把手机连上"，而它以前压在最底下（要先滚过
+       * 设备表与版本卡）。内容一个字没改，只换了位置。
+       */
+      const pairCard = h(
+        'div',
+        { key: 'pair', style: S.card },
+        // 卡头就是操作行：出码是这张卡唯一的主按钮，放标题右边。
+        h('div', { key: 'h', style: S.cardHead },
+          h('span', { style: { fontSize: 13, fontWeight: 600 } }, t('pairTitle')),
+          h('span', { style: { flex: 1 } }),
+          h('button', {
+            key: 'b', type: 'button',
+            style: busy !== '' || (capacityKnown && !anyRoute) ? { ...S.btn, ...S.btnDisabled } : S.btn,
+            disabled: busy !== '' || (capacityKnown && !anyRoute),
+            onClick: () => pair(),
+          }, busy === 'pair' ? t('pairing') : t('pair')),
+        ),
+        h('p', { key: 'd', style: { ...S.label, margin: 0 } }, t('pairHint')),
+        // **只报告，不选择**（2026-11-17）：码里写哪几条路由能力决定，
+        // 选哪条是手机上的事（扫完先测两条再选）。这一行是"这次会出什么"，
+        // 不是一道要人答的题。
+        h('p', {
+          key: 'rl',
+          style: { ...S.label, margin: '8px 0 0', ...(anyRoute ? {} : S.warn) },
+        }, routeLine),
+        lanLine === ''
+          ? null
+          : h('p', { key: 'lu', style: { ...S.label, margin: '4px 0 0' } }, lanLine),
+        // 「还没装 App？」——放在出码按钮下面：走到这一步的人正好缺这个。
+        h('div', { key: 'dl', style: { display: 'flex', alignItems: 'center', gap: 8, marginTop: 8 } },
+          h('span', { style: { ...S.label, margin: 0 } }, t('noAppHint')),
+          h('button', {
+            key: 'b', type: 'button',
+            style: S.btn,
+            onClick: () => window.open(APP_RELEASES, '_blank', 'noopener'),
+          }, t('downloadApp')),
+        ),
+        qr === null
+          ? null
+          : countdown === null
+            ? h('p', { key: 'x', style: { ...S.label, ...S.warn, marginTop: 10 } }, t('expired'))
+            : h('div', { key: 'q', style: { marginTop: 10 } },
+                h('img', { alt: '配对二维码', src: qr.src, width: 260, height: 260, style: { display: 'block', background: '#fff', borderRadius: 6 } }),
+                qr.lanOnly === true
+                  ? h('p', { key: 'lo', style: { ...S.label, ...S.warn, margin: '8px 0 0' } }, t('pairLanOnly'))
+                  : connection !== null && connection.relay !== undefined && connection.relay.connected === false
+                    // 登记会随连接器断开失效：出码后中转断了，不能再显示"已登记"。
+                    ? h('p', { key: 'ld', style: { ...S.label, ...S.warn, margin: '8px 0 0' } }, t('pairRelayDropped'))
+                    : h('p', { key: 'lr', style: { ...S.label, margin: '8px 0 0' } },
+                        qr.lanAvailable === true ? t('pairRelayReady') : t('pairRelayOnly')),
+                h('p', { key: 'c', style: { ...S.label, margin: '6px 0 0' } }, `${t('scanHint')} · ${t('expiresIn', { t: countdown })}`),
+              ),
+      )
 
       return h(
         'div',
@@ -1666,79 +1746,94 @@ window.__ModuleLoader__.load({
             }, error)
           : null,
 
-        // **总览条**：中转有没有连、几台在线、直连开在哪个端口 —— 一行读完。
+        // **总览条**：模式 + 中转有没有连 + 几台在线 —— 一行读完。
         // 以前这些散在两张卡里，要逐块读才知道这台电脑现在健不健康。
+        // 端口不在这里显示：它是「连接设置」里的参数，不是"此刻状态"。
         h('div', { key: 'hero', style: S.hero },
           h('span', { style: S.dot(relayHeroColor) }),
+          h('span', { style: S.value }, modeLabelOf(t, connection)),
+          h('span', { style: S.sep }),
           h('span', { style: S.value }, relayHeroText),
           h('span', { style: S.sep }),
           h('span', { style: S.value }, `${onlineCount} / ${pairedCount} 台在线`),
-          h('span', { style: S.sep }),
-          h('span', { style: S.value }, `${t('listenLabel')} ${directPort}`),
         ),
 
-        // ⓪ 「连接」—— 这台电脑怎么连中转（地址 / 公网明文 / 令牌 / 直连端口）。
-        // 放在最上：出问题时第一件事是"地址对不对、令牌在不在"。
-        h(ConnectionCard, {
-          key: 'conn-card',
-          t,
-          view: connection,
-          draft: draft || draftOf(connection),
-          busy,
-          error: connectionError,
-          connectorId: status !== null && typeof status.connectorId === 'string' ? status.connectorId : '',
-          relayChannel: channels.find((row) => row.id === 'relay') || null,
-          onDraft: setDraftField,
-          onSave: saveConnection,
-          onClearToken: askClearToken,
-          focused: focusedField,
-          onFocusField: setFocusedField,
-          onBlurField: () => setFocusedField(''),
-        }),
+        // 标签页。两个目的各自一屏：**连手机 / 看状态** 与 **改配置**。
+        // 用原生 button + aria-pressed 画分段（DSH 的 token 能吃，
+        // 且不引入第二套视觉组件）。
+        h('div', { key: 'tabs', style: S.tabBar, role: 'tablist' },
+          h('button', {
+            key: 'ov', type: 'button', role: 'tab',
+            'aria-selected': tab === 'overview',
+            style: S.segBtn(tab === 'overview'),
+            onClick: () => setTab('overview'),
+          }, t('tabOverview')),
+          h('button', {
+            key: 'st', type: 'button', role: 'tab',
+            'aria-selected': tab === 'settings',
+            style: S.segBtn(tab === 'settings'),
+            onClick: () => setTab('settings'),
+          }, t('tabSettings')),
+        ),
 
-        // ① **通道与地址**：传输方式 + 上报地址合成一张卡。
-        // 「拨向哪条路」**不在这里重复**：上面的「连接」卡就是这条事实的唯一位置
-        // （两处显示同一件事，迟早一先一后地漂）。
-        // 传输方式每个通道一个开关（2026-10-17 用户：「不是有两中方式为啥就一个开关？
-        // 后面我要是再加新的方式也就一个开关吗？」），列表来自 `GET /transport`。
-        // 批量入口在卡头：同时开 / 同时关是常态，单条是例外。
-        // 取舍：.agents/notes/implemented/2026-10-17-transport-channels-registry.md
-        h(
-          'div',
-          { key: 'status', style: S.card },
-          h('div', { style: S.cardHead },
-            h('span', { style: { fontSize: 13, fontWeight: 600 } }, t('channelsTitle')),
-            h('span', { style: { flex: 1 } }),
-            h('button', {
-              type: 'button',
-              style: busy !== '' ? { ...S.btn, ...S.btnDisabled } : S.btn,
-              disabled: busy !== '',
-              onClick: () => runAll(true),
-            }, t('allStart')),
-            h('button', {
-              type: 'button',
-              style: busy !== '' ? { ...S.btn, ...S.btnDisabled } : S.btn,
-              disabled: busy !== '',
-              onClick: () => runAll(false),
-            }, t('allStop')),
-          ),
-          h(
-            'div',
-            { key: 'transport' },
-            channels.map((channel) => h(
-              'div',
-              { key: channel.id, style: { ...S.row, marginTop: 6 } },
-              h('span', { style: S.dot(channel.running ? 'var(--dsw-alias-state-success-primary)' : 'var(--dsw-alias-state-idle-primary)') }),
-              h('span', { style: S.value }, channel.label),
-              h('span', { style: { ...S.label, flex: 1 } },
-                `${channel.running ? t('channelRunning') : t('channelStopped')} · ${channel.detail}`),
+        // ① 「连接设置」：连接模式 + 中转地址/令牌/端口（白名单四格）。
+        tab === 'settings'
+          ? h(ConnectionCard, {
+              key: 'conn-card',
+              t,
+              view: connection,
+              draft: draft || draftOf(connection),
+              busy,
+              error: connectionError,
+              connectorId: status !== null && typeof status.connectorId === 'string' ? status.connectorId : '',
+              relayChannel: channels.find((row) => row.id === 'relay') || null,
+              onDraft: setDraftField,
+              onSave: saveConnection,
+              onClearToken: askClearToken,
+              focused: focusedField,
+              onFocusField: setFocusedField,
+              onBlurField: () => setFocusedField(''),
+            })
+          : null,
+
+        // ② **高级网络设置**（默认折叠）：通道真值 + 上报地址。
+        // 通道**只读**：起停由连接模式决定，这里只回答"它到底跑没跑、为什么没跑"。
+        tab === 'settings'
+          ? h('div', { key: 'adv-toggle', style: { marginTop: 10 } },
               h('button', {
                 type: 'button',
-                style: busy === `channel:${channel.id}` ? { ...S.btn, ...S.btnDisabled } : S.btn,
-                disabled: busy !== '',
-                onClick: () => runChannel(channel),
-              }, channel.running ? t('channelStop') : t('channelStart')),
-            )),
+                style: S.btn,
+                'aria-expanded': showAdvanced,
+                onClick: () => setShowAdvanced(!showAdvanced),
+              }, showAdvanced ? t('advancedHide') : t('advancedShow')),
+            )
+          : null,
+
+        // ③ **通道与地址**（只在高级里）：通道真值 + 上报地址合成一张卡。
+        //
+        // 通道**只读**（2026-12-08）：起停由「连接模式」一处决定。以前这里还有
+        // 每条通道一个【启动/停止】加「全部启动/全部停止」，与上面的
+        // 「直连端口 + 停用直连」构成两套语义不同却长得一样的开关 ——
+        // 改了配置看不见效果、或停掉运行态后重启又自己回来，都出自这里。
+        // 现在这块只回答"它到底跑没跑、为什么没跑"（`detail` 就带原因）。
+        tab === 'settings' && showAdvanced
+          ? h(
+              'div',
+              { key: 'status', style: S.card },
+              h('div', { style: S.cardHead },
+                h('span', { style: { fontSize: 13, fontWeight: 600 } }, t('channelsTitle')),
+              ),
+              h(
+                'div',
+                { key: 'transport' },
+                channels.map((channel) => h(
+                  'div',
+                  { key: channel.id, style: { ...S.row, marginTop: 6 } },
+                  h('span', { style: S.dot(channel.running ? 'var(--dsw-alias-state-success-primary)' : 'var(--dsw-alias-state-idle-primary)') }),
+                  h('span', { style: S.value }, channel.label),
+                  h('span', { style: { ...S.label, flex: 1 } },
+                    `${channel.running ? t('channelRunning') : t('channelStopped')} · ${channel.detail}`),
+                )),
 
             // **上报给手机哪些地址**：监听面按设计枚举全部非内部网卡
             // （`transport/listener.ts:134-138` 明确不按网卡名过滤），
@@ -1855,10 +1950,12 @@ window.__ModuleLoader__.load({
               ),
             ),
           ),
-        ),
+        )
+          : null,
 
         // ② 设备 —— 在线的排最前（服务端已排序）；活跃行可停用(软，立刻断开)/删除，已停用的行可启用(解禁)/删除(清理)
-        h(
+        tab === 'overview'
+          ? h(
           'div',
           { key: 'devices', style: S.card },
           // 卡头：标题 + 台数 + **清空全部记录**。批量清理属于"这张卡的事"，
@@ -2017,10 +2114,12 @@ window.__ModuleLoader__.load({
                 }, t('cleanRevoked', { n: revoked.length })),
               )
             : null,
-        ),
+        )
+          : null,
 
         // ③ 版本与更新 —— 只读查询，用户点一下才查（电脑代查 npm，见 admin/update.ts）
-        h(
+        tab === 'overview'
+          ? h(
           'div',
           { key: 'version', style: S.card },
           h('div', { key: 'h', style: S.cardHead },
@@ -2043,59 +2142,13 @@ window.__ModuleLoader__.load({
                 onClick: () => window.open(updateInfo.url, '_blank', 'noopener'),
               }, t('versionOpen'))
             : null,
-        ),
+        )
+          : null,
 
-        // ④ 配对新手机 —— 最低频，所以放最下面
-        h(
-          'div',
-          { key: 'pair', style: S.card },
-          // 卡头就是操作行：出码是这张卡唯一的主按钮，放标题右边。
-          h('div', { key: 'h', style: S.cardHead },
-            h('span', { style: { fontSize: 13, fontWeight: 600 } }, t('pairTitle')),
-            h('span', { style: { flex: 1 } }),
-            h('button', {
-              key: 'b', type: 'button',
-              style: busy !== '' || (capacityKnown && !anyRoute) ? { ...S.btn, ...S.btnDisabled } : S.btn,
-              disabled: busy !== '' || (capacityKnown && !anyRoute),
-              onClick: () => pair(),
-            }, busy === 'pair' ? t('pairing') : t('pair')),
-          ),
-          h('p', { key: 'd', style: { ...S.label, margin: 0 } }, t('pairHint')),
-          // **只报告，不选择**（2026-11-17）：码里写哪几条路由能力决定，
-          // 选哪条是手机上的事（扫完先测两条再选）。这一行是"这次会出什么"，
-          // 不是一道要人答的题。
-          h('p', {
-            key: 'rl',
-            style: { ...S.label, margin: '8px 0 0', ...(anyRoute ? {} : S.warn) },
-          }, routeLine),
-          lanLine === ''
-            ? null
-            : h('p', { key: 'lu', style: { ...S.label, margin: '4px 0 0' } }, lanLine),
-          // 「还没装 App？」——放在出码按钮下面：走到这一步的人正好缺这个。
-          h('div', { key: 'dl', style: { display: 'flex', alignItems: 'center', gap: 8, marginTop: 8 } },
-            h('span', { style: { ...S.label, margin: 0 } }, t('noAppHint')),
-            h('button', {
-              key: 'b', type: 'button',
-              style: S.btn,
-              onClick: () => window.open(APP_RELEASES, '_blank', 'noopener'),
-            }, t('downloadApp')),
-          ),
-          qr === null
-            ? null
-            : countdown === null
-              ? h('p', { key: 'x', style: { ...S.label, ...S.warn, marginTop: 10 } }, t('expired'))
-              : h('div', { key: 'q', style: { marginTop: 10 } },
-                  h('img', { alt: '配对二维码', src: qr.src, width: 260, height: 260, style: { display: 'block', background: '#fff', borderRadius: 6 } }),
-                  qr.lanOnly === true
-                    ? h('p', { key: 'lo', style: { ...S.label, ...S.warn, margin: '8px 0 0' } }, t('pairLanOnly'))
-                    : connection !== null && connection.relay !== undefined && connection.relay.connected === false
-                      // 登记会随连接器断开失效：出码后中转断了，不能再显示"已登记"。
-                      ? h('p', { key: 'ld', style: { ...S.label, ...S.warn, margin: '8px 0 0' } }, t('pairRelayDropped'))
-                      : h('p', { key: 'lr', style: { ...S.label, margin: '8px 0 0' } },
-                          qr.lanAvailable === true ? t('pairRelayReady') : t('pairRelayOnly')),
-                  h('p', { key: 'c', style: { ...S.label, margin: '6px 0 0' } }, `${t('scanHint')} · ${t('expiresIn', { t: countdown })}`),
-                ),
-        ),
+        // ④ 配对新手机 —— 内容见上面的 `pairCard`（它排在「概览」第一位，
+        // 因为"把手机连上"是打开这个面板最常见的目的）。
+        // 这里只保留它进「概览」标签页的判据。
+        tab === 'overview' ? pairCard : null,
 
         // ④ 确认对话框 —— **页面内 DOM**，不用 `window.confirm`（2026-10-15 事故）。
         // 形状照 DSH `confirmUninstall`（`PluginManagerPage.tsx:1367-1390`）：

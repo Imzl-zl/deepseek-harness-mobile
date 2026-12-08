@@ -74,7 +74,7 @@ const FILE_BUDGET = [
   ['app/lib/ui/dsh_composer.dart', 1900], // `build` 一个方法 357 行
   ['app/lib/ui/usage_page.dart', 1634], // 图表与列表可分开；2026-11-15 +34 行是"有会话读不出来"那一行（`daysFailed`——电脑侧不再让整页报错，这半份账必须自己说），见 `implemented/2026-11-15-usage-scan-budget-and-diffstat.md`
   ['app/lib/ui/session_drawer.dart', 1650], // 抽屉 + 会话行 + 分组；2026-11-26 工作区行动作 +243 行（`_groupActionsOf` / `_showWorkspaceMenu` / 改名与删除两道 sheet + 三条新回调的注释），其中 `DshGroupAction` 已抽去 `ui/dsh_group_action.dart`（−31 行），1400 → 1650
-  ['app/lib/ui/settings_page.dart', 1350], // 42 项设置，可按分组分文件；2026-11-14 行内开关换成本项目基线那一枚（`ListTile` + `DshSwitch`，+3 行，见 `implemented/2026-11-14-agent-team-integration.md`）；2026-11-15 版本行连"查 / 确认 / 下载"三段搬去 `ui/app_update_row.dart`（−76 行）
+  ['app/lib/ui/settings_page.dart', 900], // 42 项设置，可按分组分文件；2026-11-14 行内开关换成本项目基线那一枚（`ListTile` + `DshSwitch`，+3 行，见 `implemented/2026-11-14-agent-team-integration.md`）；2026-11-15 版本行连"查 / 确认 / 下载"三段搬去 `ui/app_update_row.dart`（−76 行）；2026-12-08 连接入口收口把「连接方式」行、端点管理卡（拖拽 / 设首选 / 已删除回收站）与「连接状态」行整段搬走（1350 → 871，见 `implemented/2026-12-08-connection-mode-is-the-only-switch.md`）
   ['app/lib/model/chat_item.dart', 1250], // 条目族定义，可按族拆
   ['app/lib/ui/takeover.dart', 1250], // 接管队列 + 三种卡
   ['app/lib/data/projection.dart', 1150], // 事件投影，可按事件族拆

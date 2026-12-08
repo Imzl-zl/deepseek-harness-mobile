@@ -1,27 +1,30 @@
-/// 设置页 —— 第一版四组：**通用 / 模型 / 连接方式 / 关于与连接**。
+/// 设置页 —— **通用 / 模型 / 关于与连接** 三组 + 顶部一块「当前连接」。
 ///
-/// ## 为什么是这四组
+/// ## 为什么是这三组
 ///
 /// `docs/settings-porting-notes.md` 的第一版分组有 5 组（账号 / 通用 / 模型 /
 /// 内置插件 / Agent 预设 / 关于连接），其余组还没搬。**不摆占位行** ——
 /// 一行点下去只弹"还没做"的假入口，比没有这一行更糟（用户会以为功能坏了）。
 /// 本版落地的判据是**这一行点了真的有作用**：
 ///
-/// - **通用**：四项手机本地偏好（DSH 的"纯 UI 偏好"，§7.1 已论证**有意
-///   偏离**存手机本地）。其中"工作步骤展示 / 性能与用量"直接影响对话流与
-///   统计条的呈现，"繁忙时发送"就是输入区那个二选一（同一状态两个入口，
-///   与 DSH 桌面把它放设置页一致）。
+/// - **通用**：手机本地偏好（DSH 的"纯 UI 偏好"，§7.1 已论证**有意偏离**存手机本地）。
+///   其中"工作步骤展示 / 性能与用量"直接影响对话流与统计条的呈现，
+///   "繁忙时发送"就是输入区那个二选一（与 DSH 桌面把它放设置页一致）。
 /// - **模型**：只读。当前模型与 provider 目录来自电脑侧真值
 ///   （`session/modelCatalog` + `modelSelection` 投影），拉取失败的 provider
 ///   **列出来**（静默丢掉 = "key 没配"在手机上毫无痕迹）。
-/// - **连接方式**：端点选择器（`AppModel.endpoints`，序即偏好）。
-/// - **关于与连接**：检查更新 + App 版本（点按复制）+ 连接状态。
+/// - **关于与连接**：检查更新 + App 版本（点按复制）+ 电脑侧版本 + 设备短码。
 ///
-/// 快捷键（无物理键盘）、内置插件 / Agent 预设 / 账号（都要先扩连接器方法面）
-/// **不进本版** —— 依据见 `docs/settings-porting-notes.md` §10。
+/// ## 连接相关的一切只有一个入口（2026-12-08）
 ///
-/// Note: 为什么只落四组、以及三项通用偏好为何存手机本地（有意偏离 DSH）——
-/// 见 .agents/notes/implemented/2026-10-17-settings-page-v1-four-groups.md
+/// 页顶那块「当前连接」点进去就是 `ui/connection_mode_page.dart` ——
+/// **策略、地址、手动添加都在那一页**。这页曾经还有第二份「连接方式」行、
+/// 一整块「可用地址」（拖拽排序 / 设首选 / 已删除回收站）与一行「连接状态」：
+/// 三处指向同一件事，且"点一行地址"在两页的后果相反（一边是设首选、一边是直接连）。
+///
+/// Note: 分组取舍与三项通用偏好为何存手机本地（有意偏离 DSH）——
+/// 见 .agents/notes/implemented/2026-10-17-settings-page-v1-four-groups.md；
+/// 连接入口收口见 .agents/notes/implemented/2026-12-08-connection-mode-is-the-only-switch.md
 library;
 
 import 'dart:async';
@@ -29,7 +32,6 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../core/endpoint.dart';
 import '../core/type_scale.dart';
 import '../data/app_model.dart';
 import '../model/agent_preset.dart';
@@ -44,7 +46,6 @@ import '../model/task_notice_policy.dart';
 import '../model/theme_mode.dart';
 import '../theme/dsh_colors.dart';
 import '../theme/dsh_icons.dart';
-import 'add_endpoint_dialog.dart';
 import 'app_update_row.dart';
 import 'connection_mode_page.dart';
 import 'connection_summary_block.dart';
@@ -145,8 +146,9 @@ class SettingsPage extends StatelessWidget {
               onReconnect: () => reconnectNow(context, app),
               reconnecting: app.connection == ConnectionStateView.connecting,
             ),
-            const _SectionTitle('通用'),
-            // **DSH 的 general 组里 order 最靠前的一行（-20）**：
+            const _SectionTitle(
+              '通用',
+            ), // **DSH 的 general 组里 order 最靠前的一行（-20）**：
             // 新会话的默认权限档。值存在**电脑侧**（`permission.defaultPreset`），
             // 目录来自 `permission.catalog` 的 `defaultOptions` —— 拿不到目录就**点不动**
             // （`onTap: null`），而不是摆一份手抄的三档。
@@ -260,15 +262,9 @@ class SettingsPage extends StatelessWidget {
                 onPicked: app.setSendMode,
               ),
             ),
-            // **连接方式**（`device.route_policy`）：配对与连接共用同一个策略，
-            // 三档 + 地址列表都在这一页（2026-11-13 合并"配对时先试"与端点选择器）。
-            SettingsRow(
-              icon: 'link',
-              label: '连接方式',
-              value: app.routePolicy.label,
-              onTap: () => unawaited(openConnectionModePage(context, app)),
-            ),
-            // **以上是手机本地偏好，以下是电脑侧真值**（`settings.describe` /
+            // **连接方式不在这页重复**：页顶那块「当前连接」点一下就是它，
+            // 而这一行曾是同一入口的第二份（2026-12-08 收口）。
+            // 以上是手机本地偏好，以下是电脑侧真值（`settings.describe` /
             // `settings.update`）：前者只影响这台手机（有意偏离，见文件头），后者改的是
             // 电脑。界面不为这个区别写一段小字 —— 分组标题与图标已经说了。
             _SettingPickerRow(
@@ -346,23 +342,6 @@ class SettingsPage extends StatelessWidget {
             // 点开是独立一页（`ui/usage_page.dart`）。设置页只留不常改的偏好。
             const _SectionTitle('模型'),
             _ModelSection(app: app),
-            const _SectionTitle('可用地址'),
-            if (app.endpoints.isEmpty)
-              Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 4,
-                  vertical: 12,
-                ),
-                child: Text(
-                  '还没有端点：配对成功后会自动列在这里。',
-                  style: TextStyle(fontSize: 13, color: c.labelSecondary),
-                ),
-              )
-            else
-              _EndpointCard(app: app),
-            if (app.hiddenEndpointIds.isNotEmpty) _HiddenEndpoints(app: app),
-            const SizedBox(height: 8),
-            _AddEndpointButton(app: app),
             const _SectionTitle('关于与连接'),
             // **一行说完"我是谁 + 有没有新版"，点它就是检查 / 下载**
             // （检 / 确认 / 下载三段在 `ui/app_update_row.dart`）。
@@ -379,12 +358,8 @@ class SettingsPage extends StatelessWidget {
                 if (version != null) unawaited(_copy(context, version));
               },
             ),
-            SettingsRow(
-              icon: 'globe',
-              label: '连接状态',
-              value: connectionLabel(app.connection),
-              // 纯展示：没有去处就不接点击（否则是行尾带箭头的假按钮）。
-            ),
+            // **连接状态不在这页重复**：页顶那块「当前连接」就是它（含走哪条、
+            // 为什么回落）。同一事实两处显示，迟早一先一后地漂。
             // **设备短码**：电脑面板「已配对设备」每行也有同一个前 6 位。
             // 每次重新扫码都是一条新身份、新短码 —— 用它认"哪行是手里这台"，
             // 而不是靠重名。完整 id 点按复制，贴给电脑侧排查。
@@ -892,443 +867,5 @@ class _ModelSection extends StatelessWidget {
         const _PrefNote('提供商与密钥在电脑上改。'),
       ],
     );
-  }
-}
-
-class _EndpointCard extends StatelessWidget {
-  const _EndpointCard({required this.app});
-
-  final AppModel app;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = context.dshColors;
-    final endpoints = app.endpoints;
-    if (endpoints.isEmpty) return const SizedBox.shrink();
-    return Container(
-      decoration: BoxDecoration(
-        color: c.layer1,
-        borderRadius: BorderRadius.circular(12),
-      ),
-      clipBehavior: Clip.antiAlias,
-      // **可拖动排序**：队列的顺序就是自动拨号的优先级，拖比"点一下置顶"精确
-      // （用户原话："队列最好可以拖动换位置"）。
-      //
-      // `shrinkWrap` + `NeverScrollable`：这张卡嵌在外层 `ListView` 里，
-      // 它自己不该再滚 —— 否则内层滚动会吃掉外层的拖动与页面滚动。
-      child: ReorderableListView.builder(
-        shrinkWrap: true,
-        physics: const NeverScrollableScrollPhysics(),
-        buildDefaultDragHandles: false,
-        itemCount: endpoints.length,
-        onReorder: (oldIndex, newIndex) async {
-          // `ReorderableListView` 的 `newIndex` 是"插入位置"，向下拖时要减一。
-          final target = newIndex > oldIndex ? newIndex - 1 : newIndex;
-          await app.moveEndpoint(oldIndex, target);
-        },
-        itemBuilder: (context, index) => Column(
-          key: ValueKey(endpoints[index].id),
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            // 分隔线画在**行前面**而不是行里：拖动时它跟着行一起走，
-            // 而"行与行之间的线"是静态的。
-            if (index > 0) Divider(height: 1, color: c.border()),
-            _EndpointRow(app: app, endpoint: endpoints[index], index: index),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _EndpointRow extends StatelessWidget {
-  const _EndpointRow({
-    required this.app,
-    required this.endpoint,
-    required this.index,
-  });
-
-  final AppModel app;
-
-  final Endpoint endpoint;
-
-  /// 在队列里的位置（拖动排序用）。
-  final int index;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = context.dshColors;
-    // 「当前连接」只在**真的在服务态**时给：拨通记录是跨连接保留的，
-    // 重连中把上一条连接的赢家标成"当前"会和顶栏/连接 sheet 的说法打架
-    //（那边此时说的是"重连中…"）。同一个事实只有一套说法。
-    final isActive =
-        app.connection == ConnectionStateView.serving &&
-        app.activeEndpoint?.id == endpoint.id;
-    final isFirst = app.endpoints.first.id == endpoint.id;
-    final (status, statusColor) = _statusOf(isActive, c);
-
-    // 这一行是**选择类行**（点它 = 把这条设为首选）：角色与选中态两个都要报，
-    // 否则朗读器只念得出地址与状态，念不出"它在队列里是首选"（那个徽标是文字没错，
-    // 但"首选 / 不是首选"对读屏用户是一道勾选态，不该要他拼文字才懂）。
-    // 判据同 `implemented/2026-11-12-a11y-sheet-and-trajectory.md`。
-    return Semantics(
-      button: true,
-      selected: isFirst,
-      child: InkWell(
-        // **点一行 = 设为首选**（回到 2026-10-18 之前的口径）。
-        //
-        // 曾经改成"点一行立刻重连"，用户当场否掉："当前连接点击弹框选择连接方式
-        // 直接连接就挺好啊……干嘛非要在队列上点？"——对：队列是**顺序与清单**，
-        // 在逐行点击上挂"立刻断当前连接"这种副作用，会在管理偏好时不断打断连接。
-        // 所以"换一条并立刻连"归顶部那块，「重连」归它右边的图标，这里只管顺序。
-        onTap: () => _preferThis(context),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-          child: Row(
-            children: [
-              // 拖动柄：队列的顺序就是拨号优先级，**拖比"点一下置顶"精确**
-              // （用户原话："队列最好可以拖动换位置"）。
-              //
-              // **命中区 44×44**：图标本体只有 18px，而 `ReorderableDragStartListener`
-              // 的手势范围就是它的 child 尺寸 —— 直接拿图标当柄等于让手指去戳一个
-              // 1/3 指甲盖大小的东西（真机上拖不动就是这个原因）。
-              ReorderableDragStartListener(
-                index: index,
-                child: SizedBox(
-                  width: 44,
-                  height: 44,
-                  child: Center(
-                    child: DshIcon(
-                      'chevronsUpDown',
-                      size: 18,
-                      color: c.labelTertiary,
-                    ),
-                  ),
-                ),
-              ),
-              DshIcon(
-                endpoint.kind == EndpointKind.direct ? 'link' : 'globe',
-                size: 18,
-                color: c.labelSecondary,
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      endpointKindLabel(endpoint.kind),
-                      style: TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w500,
-                        color: c.labelPrimary,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      _addressLine(),
-                      maxLines: 2,
-                      style: TextStyle(fontSize: 12, color: c.labelSecondary),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      status,
-                      style: TextStyle(fontSize: 12, color: statusColor),
-                    ),
-                  ],
-                ),
-              ),
-              // **恒占位的勾位**（§7.9）：首选徽标与空位同宽 ——
-              // 否则"选中才渲染"会让整行文字在置顶瞬间横移。
-              SizedBox(
-                width: 40,
-                child: isFirst
-                    ? Center(
-                        child: Text(
-                          '首选',
-                          style: TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w600,
-                            color: c.accentBlue,
-                          ),
-                        ),
-                      )
-                    : null,
-              ),
-              SizedBox(
-                width: 36,
-                // **永远可点，包括正在按它连接的那一条**：以前这里在"点名连接中"
-                // 会把整枚按钮禁用（连带删除），理由是"删了就没地方回落"。那是替用户
-                // 做决定 —— 用户要删就删，回落自然落到表里下一条。
-                // 取舍见 `.agents/notes/implemented/2026-11-01-plugin-page-owns-the-delete.md`
-                child: IconButton(
-                  tooltip: '更多',
-                  padding: EdgeInsets.zero,
-                  constraints: const BoxConstraints(),
-                  onPressed: () => _onMore(context),
-                  icon: DshIcon('ellipsis', size: 18, color: c.labelSecondary),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  /// 地址行：url + 连接器自报的名字（网卡名等）+ 来源。
-  ///
-  /// **来源不单独占一列**：选择类列表的行是「名称 / 其下标签组」+ 勾位
-  /// （`AGENTS.md` §7.9），第三列会让整行在"手填/自动"之间横移。
-  /// 它属于"这个地址是什么"的一部分，所以跟着地址走。
-  String _addressLine() {
-    final parts = <String>[endpoint.url];
-    if (endpoint.label.isNotEmpty) parts.add(endpoint.label);
-    if (endpoint.manual) parts.add('手填');
-    return parts.join(' · ');
-  }
-
-  /// 状态文案与颜色。**全部来自真实拨号记录**，没有记录就说"还没试过"。
-  ///
-  /// 色板由参数给（与 `dsh_state_dot._solidColor` 同一条理由）：
-  /// 这个方法是私有 helper，拿不到 `BuildContext`。
-  (String, Color) _statusOf(bool isActive, DshColorTokens c) {
-    if (app.requestedEndpoint?.id == endpoint.id) {
-      return ('正在用这条连接…', c.accentBlue);
-    }
-    if (isActive) return ('当前连接', c.stateSuccess);
-    final attempt = app.attemptOf(endpoint);
-    if (attempt == null) return ('还没试过', c.labelCaption);
-    if (attempt.ok) return ('拨通过', c.labelTertiary);
-    final reason = attempt.reason?.isNotEmpty == true
-        ? '：${attempt.reason}'
-        : '';
-    return ('拨不通$reason', c.error);
-  }
-
-  /// **点一行 = 设为首选**（只改顺序，不动当前连接）。
-  Future<void> _preferThis(BuildContext context) async {
-    final isFirst = app.endpoints.first.id == endpoint.id;
-    if (isFirst) {
-      _toast(context, '已经是首选');
-      return;
-    }
-    await app.preferEndpoint(endpoint);
-    if (!context.mounted) return;
-    _toast(context, '已设为首选');
-  }
-
-  /// 行尾「⋯」：把这个端点**立刻连上**，或者删掉。
-  ///
-  /// "立刻连"放在这里而不是整行：整行已经是"设首选"，两种点击意图挤在同一行
-  /// 会让人不敢点（用户原话见 [_EndpointRow] 的注释）。
-  Future<void> _onMore(BuildContext context) async {
-    final c = context.dshColors;
-    final isActive =
-        app.connection == ConnectionStateView.serving &&
-        app.activeEndpoint?.id == endpoint.id;
-    final action = await showDshSheet<String>(
-      context: context,
-      title: endpointKindLabel(endpoint.kind),
-      body: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          DshPickerRow(
-            // **动作行只写动作**（`2026-11-06-endpoint-sheet-copy-trim.md`）：
-            // 正在用的那条已经置灰 + 打勾，状态由控件自己表达 ——
-            // 再挂一句「已经在用这一条」是把同一个事实说两遍
-            // （2026-11-07 用户：置灰就行，多此一举）。
-            name: '立即连接',
-            tags: const [],
-            selected: isActive,
-            icon: 'refresh',
-            enabled: !isActive,
-            onTap: () => Navigator.of(context).pop('connect'),
-          ),
-          DshPickerRow(
-            // **删除对任何端点都一样**（用户原话："这玩意不是限制人家删除干嘛？他误删也是他自己的事"）：
-            // 手填的直接从表里去掉；自报的进"已删除"集（否则下一次 `describe` 又加回来）。
-            // 两条路都先确认，误删可在「已删除的端点」里恢复。
-            //
-            // 后果只写在确认框里（真动手那一刻才看得见）；动作行不再挂解释句。
-            // 判据见 `.agents/notes/implemented/2026-11-06-endpoint-sheet-copy-trim.md`。
-            name: '删除这个端点',
-            tags: const [],
-            selected: false,
-            icon: 'trash',
-            onTap: () => Navigator.of(context).pop('remove'),
-          ),
-        ],
-      ),
-    );
-    if (action == null || !context.mounted) return;
-
-    if (action == 'connect') {
-      await _connectNow(context);
-      return;
-    }
-    if (action == 'prefer') {
-      await _preferThis(context);
-      return;
-    }
-
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        backgroundColor: c.layer1,
-        title: const Text('删除这个端点？'),
-        content: Text(
-          '${_addressLine()}\n\n'
-          '${endpoint.manual ? '手填的这条地址会从手机里移除。' : '它会从列表里移除，也不会被连接器自动加回来；'
-                    '之后可以在「已删除的端点」里恢复。'}\n\n'
-          '不影响配对 —— 凭据还在，随时可以手填地址加回来。',
-          style: const TextStyle(fontSize: 13),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(false),
-            child: const Text('取消'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(true),
-            child: Text('删除', style: TextStyle(color: c.error)),
-          ),
-        ],
-      ),
-    );
-    if (confirmed != true) return;
-    await app.removeEndpoint(endpoint);
-    if (!context.mounted) return;
-    _toast(context, '已删除');
-  }
-
-  /// **用这个端点立刻连接**（点名）。
-  ///
-  /// 失败会自动回到自动队列 —— 所以 toast 要**说清发生了什么**，
-  /// 而不是只报"失败"：用户得知道"我选的那条没通，现在的连接是怎么来的"。
-  Future<void> _connectNow(BuildContext context) async {
-    if (app.onReconnect == null) {
-      _toast(context, '这条连接不支持点名拨号');
-      return;
-    }
-    final label = endpointKindLabel(endpoint.kind);
-    _toast(context, '正在用「$label」连接…');
-    final ok = await app.useEndpointNow(endpoint);
-    if (!context.mounted) return;
-    if (ok) {
-      _toast(context, '已连上「$label」');
-      return;
-    }
-    final reason = app.endpointRequestResult?.reason;
-    _toast(
-      context,
-      reason == null || reason.isEmpty
-          ? '这条没连上，已回到自动选择'
-          : '这条没连上（$reason），已回到自动选择',
-    );
-  }
-
-  void _toast(
-    BuildContext context,
-    String message, {
-    DshToastKind kind = DshToastKind.info,
-  }) => DshToast.show(context, message, kind: kind);
-}
-
-/// 「已隐藏」—— 用户删掉的自报端点。
-///
-/// **必须有个地方看得见**：删掉之后连接器每次连上都会再报它，
-/// 我们只是把它挡在表外；不显示的话用户会以为"删了但还在"，
-/// 也没法反悔。
-class _HiddenEndpoints extends StatelessWidget {
-  const _HiddenEndpoints({required this.app});
-
-  final AppModel app;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = context.dshColors;
-    final hidden = app.hiddenEndpointIds;
-    if (hidden.isEmpty) return const SizedBox.shrink();
-    return Padding(
-      padding: const EdgeInsets.only(top: 8),
-      child: Semantics(
-        // 这一行不是装饰：点它开「已删除」清单、选一条就恢复它。
-        button: true,
-        child: InkWell(
-          onTap: () async {
-            final id = await showDshSheet<String>(
-              context: context,
-              title: '已删除的端点（${hidden.length}）',
-              body: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  for (final url in hidden)
-                    DshPickerRow(
-                      name: url,
-                      tags: const [],
-                      selected: false,
-                      icon: 'unarchive',
-                      onTap: () => Navigator.of(context).pop(url),
-                    ),
-                ],
-              ),
-            );
-            if (id == null) return;
-            await app.unhideEndpoint(id);
-          },
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
-            child: Text(
-              '已删除 ${hidden.length} 条端点 · 点这里恢复',
-              style: TextStyle(fontSize: 12, color: c.labelTertiary),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// 「+ 添加端点」—— 手填一个地址。
-///
-/// ## 校验在这里，不在 `data/`
-///
-/// 允许什么地址是**安全边界**（`core/endpoint.dart` 的 `checkedRelayUri`：
-/// 公网必须 wss、明文只限非公网）。`AppModel.addManualEndpoint` 只存值 ——
-/// 两处各判一遍就会漂。
-///
-/// **直连只收 `ws://`**：电脑侧监听面刻意不终结 TLS（`connector/src/transport/
-/// listener.ts` 的"不终结 TLS"），所以直连地址就是明文；写成 `wss://` 反而拨不通。
-class _AddEndpointButton extends StatelessWidget {
-  const _AddEndpointButton({required this.app});
-
-  final AppModel app;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = context.dshColors;
-    return Align(
-      alignment: Alignment.centerLeft,
-      child: TextButton.icon(
-        onPressed: () => _add(context),
-        icon: DshIcon('plus', size: 16, color: c.accentBlue),
-        label: const Text('添加端点'),
-      ),
-    );
-  }
-
-  Future<void> _add(BuildContext context) async {
-    final added = await showAddEndpointDialog(context);
-    if (added == null || !context.mounted) return;
-    // 用户勾了"公网明文"的确认：**先记下来**，否则下一次换票会被地址边界拒
-    // （`net.allow_plaintext_public`，见 `AppModel.allowPlaintextPublic`）。
-    if (added.allowPlaintextPublic) {
-      await app.setAllowPlaintextPublic(true);
-      if (!context.mounted) return;
-    }
-    await app.addManualEndpoint(added.endpoint);
-    if (!context.mounted) return;
-    DshToast.show(context, '已添加，下次重连会试它');
   }
 }

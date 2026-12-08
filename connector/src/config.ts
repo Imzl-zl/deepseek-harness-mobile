@@ -14,6 +14,20 @@ import type { Volatile } from '@deepseek-ai/cordis'
 import z from '@deepseek-ai/schemastery'
 
 export interface ConnectorConfig {
+  /**
+   * **这台电脑愿意用哪几条路**（唯一的连接模式真值）。
+   *
+   * 加它之前，"要不要直连"与"要不要中转"各有一个开关，而且**一个在配置里
+   * （`listenPort: 0`）、一个在运行时（通道启停）** —— 面板上因此存在两套
+   * 语义不同却长得一样的开关，用户改了配置看不见效果（运行态被单独停着），
+   * 或停掉运行态后重启又自己回来。
+   *
+   * 现在只有这一格：`auto` = 两条都开；`lan` = 只要局域网（不拨中转）；
+   * `relay` = 只要中转（不监听直连）。通道启停不再由界面直接操作。
+   *
+   * 取舍见 `.agents/notes/proposed/2026-12-08-p2p-direct-and-connection-redesign.md`。
+   */
+  connectionMode: Volatile<ConnectionMode>
   /** 中转地址(wss)。有默认值（内置中转），面板里可换成自部署的。 */
   relayUrl: Volatile<string>
   /** 仅允许非公网地址的明文联调，默认关闭。 */
@@ -25,7 +39,9 @@ export interface ConnectorConfig {
   /**
    * **直连拓扑**的监听端口(契约 §14.6 的第一跳)。`0` = 不监听(只走中转)。
    *
-   * 默认 0 而不是某个固定端口:不配置就等于这个功能不存在,而不是"监听了但没人用"。
+   * **它现在只回答"开在哪个端口"**，不再兼职"要不要直连"这个开关 ——
+   * 那件事由 {@link ConnectorConfig.connectionMode} 决定。`0` 只为旧配置保留读入兼容
+   * （见 {@link connectionModeOf}），面板不再写它。
    */
   listenPort: Volatile<number>
   /** 监听地址。默认只在本机;直连要走 tailnet 时显式写那个地址。 */
@@ -65,14 +81,59 @@ export const relayUrlOrDefault = (value: string | undefined): string =>
   value === undefined || value === '' ? BUILTIN_RELAY_URL : value
 
 /**
- * 直连监听面的默认值：**装完就开着**（2026-11-03 用户要求「局域网的也能启动」）。
+ * 这台电脑**愿意用哪几条路** —— 唯一的连接模式真值（`docs/subsystems/connector-and-relay.md`）。
+ *
+ * | 值 | 直连监听 | 中转拨号 | 什么时候用 |
+ * |---|---|---|---|
+ * | `auto` | 开 | 开 | 默认。同一 WiFi 直连、出门走中转 |
+ * | `lan` | 开 | **不拨** | 只想在局域网里用（不想让中转知道这台机器在线） |
+ * | `relay` | **不监听** | 开 | 不在可信网络里、或不想开端口 |
+ */
+export type ConnectionMode = 'auto' | 'lan' | 'relay'
+
+export const DEFAULT_CONNECTION_MODE: ConnectionMode = 'auto'
+
+/**
+ * 读配置时**现算**模式。
+ *
+ * 为什么要有这一层兜底（与 `relayUrlOrDefault` 同一条纪律）：`Volatile` 的 schema 默认值
+ * 到不了 loader 交给 `apply()` 的那份 config —— 那一格在"profile 里没写"时给的是空。
+ * 直接把空当成非法值会让"装完即用"退化成"起不来"。
+ *
+ * **旧配置的迁移也在这里**：`connectionMode` 出现之前，"只走中转"写成
+ * `listenPort: 0`。那一格现在只表示端口，所以见到 0 而没写模式时，
+ * 真值就是 `relay` —— 老用户的意图（不监听）必须原样延续，不能因为
+ * 多了一个新字段就突然把端口开到 8790 上。
+ */
+export function connectionModeOf(
+  mode: unknown,
+  listenPort: number | undefined,
+): ConnectionMode {
+  if (mode === 'auto' || mode === 'lan' || mode === 'relay') return mode
+  if (listenPort === 0) return 'relay'
+  return DEFAULT_CONNECTION_MODE
+}
+
+/**
+ * 这个模式下**该不该监听直连面**。
+ *
+ * 两个判据（模式 + 端口）合在一处：`0` 是旧配置的"不监听"写法（见 {@link connectionModeOf}），
+ * 而模式是现在的唯一开关。调用方不许各自拼这两个条件。
+ */
+export const listensDirect = (mode: ConnectionMode, listenPort: number): boolean =>
+  mode !== 'relay' && listenPort !== 0
+
+/** 这个模式下**该不该拨中转**。 */
+export const dialsRelay = (mode: ConnectionMode): boolean => mode !== 'lan'
+
+/**
+ * 直连监听面的默认端口：**装完就开着**（2026-11-03 用户要求「局域网的也能启动」）。
  *
  * 为什么默认开：局域网直连是"中转不通时的唯一活路"（同一 WiFi 下不经过任何服务器）。
  * 代价是每台机器都会多一个监听端口 —— 但那条连接要过设备身份的握手，未配对的
  * 对端握不上手，所以它不是"开放的门"，只是"开着的窗"。
  *
- * **`0` 仍然是"关"**：`undefined`（没配）才落到默认值。这一格不能反 ——
- * 卡片上的「停用直连」写的就是 `0`，混了就关不掉了。
+ * **"开不开"不在这里判**：那是 `connectionMode`。这里只给端口号。
  */
 export const DEFAULT_LISTEN_PORT = 8790
 export const DEFAULT_LISTEN_HOST = '0.0.0.0'
@@ -84,6 +145,14 @@ export const listenHostOrDefault = (value: string | undefined): string =>
   value === undefined || value === '' ? DEFAULT_LISTEN_HOST : value
 
 export const Config = z.object({
+  connectionMode: z
+    .union([z.const('auto'), z.const('lan'), z.const('relay')])
+    .default(DEFAULT_CONNECTION_MODE)
+    .volatile()
+    .description(
+      '这台电脑用哪几条路：auto = 局域网直连 + 中转（默认）；' +
+        'lan = 只要局域网直连（不拨中转）；relay = 只要中转（不监听直连端口）。',
+    ),
   relayUrl: z
     .string()
     .default(BUILTIN_RELAY_URL)
@@ -107,7 +176,8 @@ export const Config = z.object({
     .role('credential-ref')
     .volatile()
     .description('连接器令牌的凭据引用（令牌本体在 DSH 凭据里，不写进配置）。'),
-  // `0` = 关。范围到 65535;`.min(0)` 允许"显式关掉"这个写法。
+  // 端口范围到 65535；`0` 只为旧配置读入兼容（`connectionModeOf` 把它解释成 `relay`），
+  // **面板不再写 0** —— "要不要直连"由 `connectionMode` 一处回答。
   listenPort: z
     .number()
     .step(1)
@@ -115,7 +185,7 @@ export const Config = z.object({
     .max(65535)
     .default(DEFAULT_LISTEN_PORT)
     .volatile()
-    .description('局域网直连监听端口（0 = 关）。默认 8790，手机在同一 WiFi 下会直连它。'),
+    .description('局域网直连监听端口。默认 8790，手机在同一 WiFi 下会直连它。'),
   listenHost: z.string().default(DEFAULT_LISTEN_HOST).volatile(),
   // **这里不设 `deviceLimit`**：契约规定「设备上限：不设上限」（`docs/subsystems/remote-channel.md:811`），
   // 配对路径上没有"第 N 台拒绝"这个判据；而一个没人读的 `.volatile()` 字段只会进手机端通用表单

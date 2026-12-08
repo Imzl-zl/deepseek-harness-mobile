@@ -6,16 +6,16 @@
  * 与 `admin/device-admin.ts` 同一个理由：这里有三条**必须逐条钉住**的判据，
  * 而它们都只能靠单测证明，不能靠在浏览器里点一下：
  *
- * 1. **白名单**：卡片只碰 `relayUrl` / `allowInsecurePublic` / `listenPort`
- *    三个字段。`describe()` 会把该条目 11 个 volatile 字段全给出来（隔离实例实测），
- *    剩下的 8 格（`windowFrames`、`frameLimitBytes` 之类）顺手写回界面没有任何一行会用到，
- *    却让"改配置"这件事的爆炸半径变大。
+ * 1. **白名单**：卡片只碰 `connectionMode` / `relayUrl` / `allowInsecurePublic` /
+ *    `listenPort` 四个字段。`describe()` 会把该条目全部 volatile 字段给出来（隔离实例实测
+ *    11 个），剩下的（`windowFrames`、`frameLimitBytes` 之类）顺手写回界面没有任何一行
+ *    会用到，却让"改配置"这件事的爆炸半径变大。
  * 2. **地址校验在写入之前**：schema 不管这件事 —— 实测
  *    `relayUrl: "http://example.com/not-a-relay"` 能被 `settings.update` 成功写进
  *    patch。校验必须复用 `relayUrlOf`（与 `validate-config` 同一处判据，
  *    `transport/relay-url.ts:114`），并且校验的是**这次保存之后的完整状态**
  *    （勾选与地址一次提交时，不能按字段出现顺序判）。
- * 3. **一次写入**：三个字段一次 `settings.update`，不是三次 `mutate`
+ * 3. **一次写入**：四个字段一次 `settings.update`，不是四次 `mutate`
  *    （每次写 revision 都 +1，第二次拿旧 revision 必冲突）。
  *
  * ## 令牌为什么排在配置之后
@@ -27,11 +27,17 @@
  * 取舍见 `.agents/notes/implemented/2026-10-29-panel-connection-card.md`。
  */
 import { DEFAULT_RELAY_TOKEN_REF, RelayTokenError } from '../dsh/relay-token.js'
+import { connectionModeOf, type ConnectionMode } from '../config.js'
 import type { ChannelState } from '../transport/channels.js'
 import { isNonPublicHost, relayUrlOf } from '../transport/relay-url.js'
 
 /** 卡片可写字段（**白名单**，顺序即界面顺序）。 */
-export const CONNECTION_FIELDS = ['relayUrl', 'allowInsecurePublic', 'listenPort'] as const
+export const CONNECTION_FIELDS = [
+  'connectionMode',
+  'relayUrl',
+  'allowInsecurePublic',
+  'listenPort',
+] as const
 export type ConnectionField = (typeof CONNECTION_FIELDS)[number]
 
 /** 端口范围与 schema 同一条（`config.ts:69-76` 的 `.min(0)` / `.max(65535)`）。 */
@@ -41,6 +47,8 @@ const PORT_RANGE = { min: 0, max: 65_535 } as const
 export interface ConnectionState {
   /** 拿不到 settings 服务时为 `undefined`（卡片据此显示"此部署没有设置服务"）。 */
   revision: number | undefined
+  /** **有效模式**（已过 `connectionModeOf` 的迁移：旧 `listenPort: 0` ⇒ `relay`）。 */
+  connectionMode: ConnectionMode
   relayUrl: string | undefined
   allowInsecurePublic: boolean
   /** 只服务地址校验（`relayUrlOf` 的第一档），**不上卡**。 */
@@ -65,6 +73,7 @@ export interface ConnectionView {
   capable: boolean
   revision: number | undefined
   value: {
+    connectionMode: ConnectionMode
     relayUrl: string | undefined
     allowInsecurePublic: boolean
     listenPort: number
@@ -144,6 +153,7 @@ function toView(state: ConnectionState): ConnectionView {
     capable: state.revision !== undefined,
     revision: state.revision,
     value: {
+      connectionMode: state.connectionMode,
       relayUrl: state.relayUrl,
       allowInsecurePublic: state.allowInsecurePublic,
       listenPort: state.listenPort,
@@ -228,14 +238,18 @@ export async function readConnectionState(
   const ref = rawRef === undefined || rawRef === '' ? DEFAULT_RELAY_TOKEN_REF : rawRef
   const relay = inputs.channels.find((row) => row.id === 'relay')
   const direct = inputs.channels.find((row) => row.id === 'direct')
+  const listenPort =
+    typeof value['listenPort'] === 'number' ? value['listenPort'] : inputs.configuredListenPort()
   return {
     revision: typeof revision === 'number' ? revision : undefined,
+    // **有效模式，不是原始那一格**：旧配置把"只要中转"写成 `listenPort: 0`，
+    // 卡片必须显示成「仅中转」才对得上实际行为（`connectionModeOf` 是唯一判据）。
+    connectionMode: connectionModeOf(value['connectionMode'], listenPort),
     relayUrl: typeof value['relayUrl'] === 'string' ? value['relayUrl'] : undefined,
     // **只认真 `true`**：`Boolean('false')` 是 true，那会把"公网明文"偷偷打开。
     allowInsecurePublic: value['allowInsecurePublic'] === true,
     allowInsecureLocal: value['allowInsecureLocal'] === true,
-    listenPort:
-      typeof value['listenPort'] === 'number' ? value['listenPort'] : inputs.configuredListenPort(),
+    listenPort,
     relayTokenRef: ref,
     token: await inputs.tokenStatusOf(ref),
     relay: { running: relay?.running ?? false, connected: relay?.connected === true },
@@ -282,9 +296,17 @@ export function createConnectionCard(ports: ConnectionPorts): {
 
       // ---- 1) 解析 + 算出"这次保存之后的完整状态"，再校验这个状态 ----
       const next: Record<ConnectionField, unknown> = {
+        connectionMode: before.connectionMode,
         relayUrl: before.relayUrl,
         allowInsecurePublic: before.allowInsecurePublic,
         listenPort: before.listenPort,
+      }
+      if ('connectionMode' in body) {
+        const raw = body['connectionMode']
+        if (raw !== 'auto' && raw !== 'lan' && raw !== 'relay') {
+          return failure('connectionMode', new Error('连接模式必须是 auto / lan / relay'))
+        }
+        next.connectionMode = raw
       }
       if ('relayUrl' in body) {
         const raw = body['relayUrl']
@@ -306,11 +328,21 @@ export function createConnectionCard(ports: ConnectionPorts): {
         next.listenPort = port
       }
 
+      // **端口 0 只在「仅中转」下合法**：它是旧配置"不监听"的写法，而那个意图
+      // 现在由模式表达。选了自动 / 仅局域网却留着 0，等于让"监听"这件事两头都不成立
+      // —— 拦住它，别落一个"看起来开了直连但其实没监听"的配置。
+      if (next.connectionMode !== 'relay' && next.listenPort === 0) {
+        return failure(
+          'listenPort',
+          new Error('选「自动」或「仅局域网」时要填一个直连端口（0 是旧配置里“不监听”的写法）'),
+        )
+      }
+
       const relayUrl = next.relayUrl
       if (typeof relayUrl !== 'string' || relayUrl === '') {
         return failure(
           'relayUrl',
-          new Error('地址必填：清空它这台电脑就连不上中转（要停中转请用「传输方式」里的开关）'),
+          new Error('地址必填：清空它这台电脑就连不上中转（要停中转请把连接模式改成「仅局域网」）'),
         )
       }
       try {

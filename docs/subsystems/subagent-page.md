@@ -258,7 +258,7 @@ DSH 的根会话不给面包屑（`:801`），我们同一条：没有父级 ⇒
 | D1 附件（＋→照片→芯片→发送） | **过** | 根因是**模型配置**：`llm-pi-ai` 的模型条目不声明 `input` 时，DSH 按 `DEFAULT_INPUT = ['text']`（`packages/llm/llm-pi-ai/src/config.ts:74`）在**发送前**拒成 `Model "auto" does not support image input.`。profile 补上 `input: [text, image]` 后：芯片清空、新轮次起来（`d14-after-modality.png`），电脑侧会话日志里 `user/message` 的 content 有 **6 处 `{"type":"image"}`**，且模型的回复**读出了截图内容**（"984.png — 连接菜单浮层：当前连接 中转 · ws://127.0.0.1:8787/ws/connector…"，`d15-child-chat.png`） |
 | D2 历史翻页（快照一页 100 条） | 未造出 | 本实例没有 >100 条事件的会话；造够真历史要 8~12 个真实轮次 |
 | D3 异常结局 / 重试 / 压缩标记 | 未造出 | 没有稳定制造**失败**回合的手段（取消 ≠ 失败）；压缩标记本轮未出现 |
-| H1 设置页 | 过 | `h01-settings.png`：通用 / 模型 / 连接方式三组都在；端点列表带「当前连接」「首选」「还没试过」 |
+| H1 设置页 | 过（截图早于 2026-12-08 收口） | `h01-settings.png`：通用 / 模型两组 + 页顶连接块；**端点列表与「首选」已从设置页移除**（迁进「连接方式」页，见 `implemented/2026-12-08-connection-mode-is-the-only-switch.md`） |
 | H2 归档→取消归档闭环 | 过 | `h04-archived.png`（未分组 3→2、行从抽屉消失）→ `h05-archive-page.png`（归档页列出 Greeting）→ `h06-unarchived.png`（"暂无已归档会话"）→ `h07-back-in-list.png`（未分组回到 3、行回到抽屉） |
 | H3 连接操作三个入口 | 过 | `e01c-popover.png`：重新连接 / 重新配对 / 断开并清掉凭据三项都在（未真点断开） |
 

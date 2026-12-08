@@ -78,6 +78,42 @@ void main() {
     expect(find.text('添加端点'), findsOneWidget, reason: '选完"添加地址"直接进填写对话框');
   });
 
+  testWidgets('连接方式页：点一行地址 = **立刻连它**（不是"设为首选"）', (tester) async {
+    // 这一页是连接的唯一入口（2026-12-08）。同一个动作以前在两页的后果相反：
+    // 设置页点行是"设为首选（不连）"，这页点行才是"现在就用它连"。
+    var requested = 0;
+    final app = AppModel(
+      client: _BareClient(),
+      endpoints: const [
+        Endpoint(
+          kind: EndpointKind.direct,
+          url: 'ws://192.168.2.43:8790',
+          label: 'Wi-Fi',
+        ),
+      ],
+      onRequestEndpoint: (_) => requested += 1,
+      onReconnect: () async {},
+    );
+    addTearDown(app.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: DshTheme.dark(),
+        home: ConnectionModePage(app: app),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // 三档策略都在（唯一一处能改"想走哪条"的地方）。
+    for (final label in ['自动', '只用直连', '只用中转']) {
+      expect(find.text(label), findsOneWidget, reason: '策略三档缺「$label」');
+    }
+
+    await tester.tap(find.text('直连'));
+    await tester.pump();
+    expect(requested, greaterThanOrEqualTo(1), reason: '点一行就是点名拨它');
+    await tester.pumpAndSettle();
+  });
+
   testWidgets('填完地址只加进表：**不自动拨**', (tester) async {
     final saved = <List<Endpoint>>[];
     var reconnects = 0;

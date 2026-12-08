@@ -56,9 +56,13 @@ import type { Context } from '@deepseek-ai/cordis'
 
 import {
   type ConnectorConfig,
+  type ConnectionMode,
   Config,
+  connectionModeOf,
+  dialsRelay,
   listenHostOrDefault,
   listenPortOrDefault,
+  listensDirect,
   relayUrlOrDefault,
 } from './config.js'
 import { enrollConnector } from './enroll.js'
@@ -94,6 +98,8 @@ import {
   createTransportChannels,
   describeChannels,
   DIRECT_UNCONFIGURED,
+  MODE_LAN_NO_RELAY,
+  MODE_RELAY_NO_DIRECT,
   type ChannelState,
   type TransportChannels,
 } from './transport/channels.js'
@@ -253,6 +259,8 @@ export interface ConnectorService {
  * 取舍见 `.agents/notes/implemented/2026-10-29-panel-connection-card.md`。
  */
 interface LiveConfig {
+  /** 连接模式（唯一真值）：`auto` / `lan` / `relay`。读出来可能是空 ⇒ 走 `connectionModeOf`。 */
+  connectionMode(): 'auto' | 'lan' | 'relay' | undefined
   relayUrl(): string | undefined
   allowInsecureLocal(): boolean
   /** 公网明文（用户自部署中转）：与 `allowInsecureLocal` 同一条两档判据的公网那一档。 */
@@ -369,8 +377,20 @@ function buildSteps(assembly: Assembly): LifecycleStep[] {
    */
   const relayUrlInUse = (): string => relayUrlOrDefault(config.relayUrl())
 
-  /** 生效的直连端口：没配 = 默认 8790；**显式 0 仍然是"关"**（卡片上的停用写的就是 0）。 */
+  /**
+   * 生效的直连端口：没配 = 默认 8790；`0` 是旧配置的"不监听"写法
+   * （`connectionModeOf` 会把它解释成 `relay`）。
+   */
   const listenPortInUse = (): number => listenPortOrDefault(config.listenPort())
+
+  /**
+   * 生效的连接模式（唯一真值）。
+   *
+   * 读的是**配置活值**而不是挂载时快照：面板改完模式要立刻重建两条通道
+   * （`transport/rebuild.ts` 的 `REBUILD_KEYS` 把 `connectionMode` 挂在两条上）。
+   */
+  const connectionModeInUse = (): ConnectionMode =>
+    connectionModeOf(config.connectionMode(), config.listenPort())
 
   /** 生效的监听地址：没配 = 0.0.0.0（手机才连得进来）。 */
   const listenHostInUse = (): string => listenHostOrDefault(config.listenHost())
@@ -1492,6 +1512,9 @@ function buildSteps(assembly: Assembly): LifecycleStep[] {
         /** 通道一：中转拨号。**自愈** —— 断开后退避重连 `relayUrl`。 */
         const startRelayChannel = async (): Promise<void> => {
           if (connection !== null) return
+          // 模式说不要这条腿：`/transport/relay/start` 仍是诊断入口，但不许
+          // 把用户明确关掉的那条拨回来（`lan` 的全部意义就是"不拨中转"）。
+          if (!dialsRelay(connectionModeInUse())) throw new Error(MODE_LAN_NO_RELAY)
           /**
            * Node 22+ 自带全局 WebSocket；不引第三方客户端。
            *
@@ -1562,6 +1585,11 @@ function buildSteps(assembly: Assembly): LifecycleStep[] {
 
         const startDirectChannel = async (): Promise<void> => {
           if (listener !== null) return
+          // **模式说不要这条腿时把话说清**：`/transport/direct/start` 仍然存在
+          // （诊断用、且老面板会调），但"重启一个用户明确关掉的东西"不是成功。
+          if (!listensDirect(connectionModeInUse(), listenPortInUse())) {
+            throw new Error(MODE_RELAY_NO_DIRECT)
+          }
           const port = listenPortInUse()
           if (port === 0) throw new Error(DIRECT_UNCONFIGURED)
           // **先解析局域网地址再起监听面**：第一次 `endpoint.describe`（手机连上后
@@ -1602,13 +1630,16 @@ function buildSteps(assembly: Assembly): LifecycleStep[] {
          */
         const rebuildQueue = createRebuildQueue(
           async (channel) => {
+            // **模式是这轮重建的判据**：改 `connectionMode` 时两条都会排进来，
+            // 每条各自收敛到"新模式要求的状态"，而不是无脑停+起。
+            const mode = connectionModeInUse()
             if (channel === 'relay') {
               await stopRelayChannel()
-              await startRelayChannel()
+              if (dialsRelay(mode)) await startRelayChannel()
             } else {
               await stopDirectChannel()
-              // 端口改回 0 = 用户明说"不监听"：停在未运行，不是失败。
-              if (listenPortInUse() !== 0) await startDirectChannel()
+              // 端口改回 0（旧配置的"不监听"）或模式是 `relay`：停在未运行，不是失败。
+              if (listensDirect(mode, listenPortInUse())) await startDirectChannel()
             }
           },
           (channel, error) => {
@@ -1620,6 +1651,7 @@ function buildSteps(assembly: Assembly): LifecycleStep[] {
         // 判据与回指见 `.agents/notes/implemented/2026-10-29-assembly-regression-net.md`
         // 与 `2026-11-03-admin-face-must-not-need-config.md`。
         transportStart = createTransportStarter({
+          mode: connectionModeInUse,
           startRelay: startRelayChannel,
           startDirect: startDirectChannel,
           listenPort: () => listenPortInUse(),
@@ -1659,10 +1691,15 @@ function buildSteps(assembly: Assembly): LifecycleStep[] {
             // 没跑起来、或跑着但没连上时，优先说**原因**（401 / 坏地址 / 缺令牌），
             // 否则说拨向哪。`relayError` 只在连上的那一刻被清掉，所以重连期间
             // 面板显示的是"上一次为什么失败"，而不是光秃秃的「重连中」。
-            detail: () =>
-              relayError !== null && connection?.connected !== true
+            //
+            // **被模式关掉时说的是模式**，不是"地址"：`lan` 下这条腿本来就不该跑，
+            // 显示 `wss://…` 会让人以为它在拨、只是没连上。
+            detail: () => {
+              if (!dialsRelay(connectionModeInUse())) return MODE_LAN_NO_RELAY
+              return relayError !== null && connection?.connected !== true
                 ? relayError
-                : relayUrlInUse(),
+                : relayUrlInUse()
+            },
           },
           {
             id: 'direct',
@@ -1670,12 +1707,14 @@ function buildSteps(assembly: Assembly): LifecycleStep[] {
             running: () => listener !== null,
             start: startDirectChannel,
             stop: stopDirectChannel,
-            detail: () =>
-              directError !== null && listener === null
+            detail: () => {
+              if (!listensDirect(connectionModeInUse(), listenPortInUse())) return MODE_RELAY_NO_DIRECT
+              return directError !== null && listener === null
                 ? directError
                 : listenPortInUse() === 0
                   ? DIRECT_UNCONFIGURED
-                  : `${listenHostInUse()}:${listener?.port ?? listenPortInUse()}`,
+                  : `${listenHostInUse()}:${listener?.port ?? listenPortInUse()}`
+            },
           },
         ])
 
@@ -1841,6 +1880,7 @@ export function apply(ctx: Context, config: ConnectorConfig): void {
    * 通知本 fiber（`vendor/loader/src/config/entry.ts:184,191`），所以这里必须留引用。
    */
   const live: LiveConfig = {
+    connectionMode: () => config.connectionMode.get(),
     relayUrl: () => config.relayUrl.get(),
     allowInsecureLocal: () => config.allowInsecureLocal.get(),
     allowInsecurePublic: () => config.allowInsecurePublic.get(),

@@ -21,12 +21,9 @@ import 'package:dsh_mobile/core/job.dart';
 import 'package:dsh_mobile/core/sync_client.dart';
 import 'package:dsh_mobile/data/app_model.dart';
 import 'package:dsh_mobile/model/theme_mode.dart';
-import 'package:dsh_mobile/theme/dsh_icons.dart';
 import 'package:dsh_mobile/theme/dsh_theme.dart';
-import 'package:dsh_mobile/ui/dsh_sheet.dart';
 import 'package:dsh_mobile/ui/settings_page.dart';
 import 'package:flutter/material.dart' hide ConnectionState;
-import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'fake_sync_client.dart';
 
@@ -170,10 +167,9 @@ Widget _host(AppModel app) => MaterialApp(
   ),
 );
 
-/// 滚到某个 widget 可见（ListView 懒加载 + 设置页有多组，端点卡在下面）。
+/// 滚到某个 widget 可见（ListView 懒加载 + 设置页有多组）。
 ///
-/// **必须指定 `scrollable`**：端点卡现在自己也是 `ReorderableListView`
-/// （`shrinkWrap` + 禁滚），页面上于是有不止一个 `Scrollable`；
+/// **必须指定 `scrollable`**：页面上可能不止一个 `Scrollable`；
 /// 不指定时会抛 `Bad state: Too many elements`。外层那个才是真正要滚的。
 Future<void> _scrollTo(WidgetTester tester, Finder target) async {
   await tester.scrollUntilVisible(
@@ -183,18 +179,6 @@ Future<void> _scrollTo(WidgetTester tester, Finder target) async {
   );
   await tester.pumpAndSettle();
 }
-
-/// 某一行行尾的「⋯」（次要动作入口）。
-///
-/// 整行可点是**设为首选**；"立即连接"与"删除"走这个按钮。
-/// 按行内文字先找到那一行，再取它里面的 IconButton，而不是 `.first`
-/// （`.first` 永远命中第一条，而用例要的是"中转"那一行）。
-Finder _moreOf(String rowText) => find
-    .descendant(
-      of: find.ancestor(of: find.text(rowText), matching: find.byType(Row)),
-      matching: find.byTooltip('更多'),
-    )
-    .first;
 
 void main() {
   // ---------------------------------------------------------------------------
@@ -247,154 +231,6 @@ void main() {
     return app;
   }
 
-  testWidgets('端点行按表序渲染：kind + 地址(+自报名) + 首选', (tester) async {
-    final app = buildApp();
-    await tester.pumpWidget(_host(app));
-    await tester.pumpAndSettle();
-
-    // 设置页比"只有连接方式"那版长了（通用/主题/模型/关于四组在它上面）——
-    // 端点卡在屏外，先滚到**分区标题**（不是某一行：滚到行会把标题顶出懒加载窗口）。
-    await _scrollTo(tester, find.text('可用地址'));
-    await tester.pumpAndSettle();
-
-    expect(find.text('可用地址'), findsOneWidget);
-    expect(find.text('直连'), findsOneWidget);
-    expect(find.text('中转'), findsOneWidget);
-    // 连接器自报的名字（网卡名）拼在地址后面，没有就不显示。
-    expect(find.text('ws://192.168.2.43:8790 · Wi-Fi'), findsOneWidget);
-    expect(find.text('ws://192.168.2.43:8787 · 中转'), findsOneWidget);
-    expect(find.text('首选'), findsOneWidget, reason: '只有第一条带首选');
-    addTearDown(app.dispose);
-  });
-
-  testWidgets('点非首实行 → 直接设为首选（置顶 + 落盘 + toast）', (tester) async {
-    final persisted = <List<Endpoint>>[];
-    final app = buildApp(onEndpointsChanged: persisted.add);
-    await tester.pumpWidget(_host(app));
-    await tester.pumpAndSettle();
-
-    // 设置页比"只有连接方式"那版长了（通用/模型/关于三组在它上面）——
-    // 端点卡可能出屏，先滚到可见再点（ListView 懒加载，不滚根本找不到）。
-    await _scrollTo(tester, find.text('中转'));
-    // **点行 = 设为首选**（不是"立刻连"，也不是开 sheet）：
-    // 队列管的是顺序，立刻重连归顶部那块与顶栏状态点。
-    await tester.tap(find.text('中转'));
-    await tester.pumpAndSettle();
-
-    expect(app.endpoints.map((e) => e.url).toList(), [
-      _relay.url,
-      _direct.url,
-    ], reason: '只改顺序，两条都还在');
-    expect(persisted, hasLength(1), reason: '改了要落盘，重启后还是这个偏好');
-    expect(find.text('已设为首选'), findsOneWidget);
-    addTearDown(app.dispose);
-  });
-
-  testWidgets('点首选行 → 不动 + 说清已经是首选', (tester) async {
-    var persisted = 0;
-    final app = buildApp(
-      onEndpointsChanged: (_) {
-        persisted++;
-      },
-    );
-    await tester.pumpWidget(_host(app));
-    await tester.pumpAndSettle();
-
-    await _scrollTo(tester, find.text('直连'));
-    await tester.tap(find.text('直连'));
-    await tester.pumpAndSettle();
-
-    expect(app.endpoints.map((e) => e.url).toList(), [_direct.url, _relay.url]);
-    expect(persisted, 0, reason: '没变化不落盘');
-    expect(find.text('已经是首选'), findsOneWidget, reason: '说清为什么不动');
-    addTearDown(app.dispose);
-  });
-
-  testWidgets('行尾「⋯」：动作行只写动作（立刻连与首选分开）', (tester) async {
-    final app = buildApp();
-    await tester.pumpWidget(_host(app));
-    await tester.pumpAndSettle();
-
-    await _scrollTo(tester, find.text('中转'));
-    await tester.tap(_moreOf('中转'));
-    await tester.pumpAndSettle();
-
-    expect(find.text('立即连接'), findsOneWidget, reason: '立刻连的入口在这里');
-    expect(find.text('删除这个端点'), findsOneWidget);
-    // **正在用的那条不再挂状态句**：置灰 + 打勾已经把这件事说完了
-    //（2026-11-07 用户："置灰按钮就行，有必要多此一举吗"）。
-    expect(find.text('已经在用这一条'), findsNothing);
-    addTearDown(app.dispose);
-  });
-
-  testWidgets('拖动排序：从拖动柄把中转拖到最上，顺序真变并落盘', (tester) async {
-    final persisted = <List<Endpoint>>[];
-    final app = buildApp(
-      endpoints: const [_direct, _relay],
-      onEndpointsChanged: persisted.add,
-    );
-    await tester.pumpWidget(_host(app));
-    await tester.pumpAndSettle();
-
-    await _scrollTo(tester, find.text('中转'));
-    // 拖动柄是 `ReorderableDragStartListener` 包着的那个图标。
-    final handle = find
-        .descendant(
-          of: find.byType(ReorderableDragStartListener),
-          matching: find.byType(DshIcon),
-        )
-        .hitTestable();
-    expect(handle, findsWidgets, reason: '每行左侧要有拖动柄');
-
-    // 拖动**第二行**的柄（中转）往上越过第一行。
-    final relayRow = find.ancestor(
-      of: find.text('中转'),
-      matching: find.byType(Padding),
-    );
-    expect(relayRow, findsWidgets);
-    final source = tester.getCenter(handle.at(1));
-    final gesture = await tester.startGesture(source);
-    await tester.pump(const Duration(milliseconds: 120));
-    // 分几步移动：一次跳到位的移动在 `ReorderableListView` 里可能被判成点击。
-    for (var dy = 0; dy > -130; dy -= 26) {
-      await gesture.moveBy(Offset(0, dy == 0 ? -26 : -26));
-      await tester.pump(const Duration(milliseconds: 40));
-    }
-    await gesture.up();
-    await tester.pumpAndSettle();
-
-    expect(app.endpoints.map((e) => e.url).toList(), [
-      _relay.url,
-      _direct.url,
-    ], reason: '拖到最上就是把那一条排到第一位（顺序即拨号优先级）');
-    addTearDown(app.dispose);
-  });
-
-  testWidgets('状态四档：当前连接 / 拨不通(带原因) / 拨通过 / 还没试过', (tester) async {
-    final app = buildApp(endpoints: const [_direct, _relay, _extra, _never]);
-    await app.start(); // serving
-    // 这一轮：直连拨不通 → 回落中转；extra 上一轮拨通过；never 从没试过。
-    app.reportActiveEndpoint(_relay);
-    app.reportEndpointAttempt(
-      _direct,
-      const EndpointAttempt(ok: false, reason: '连接超时'),
-    );
-    app.reportEndpointAttempt(_relay, const EndpointAttempt(ok: true));
-    app.reportEndpointAttempt(_extra, const EndpointAttempt(ok: true));
-    await tester.pumpWidget(_host(app));
-    await tester.pumpAndSettle();
-
-    // 端点卡在屏外（通用/主题/模型/关于四组在它上面），先滚到可见。
-    await _scrollTo(tester, find.text('当前连接'));
-    await tester.pumpAndSettle();
-
-    expect(find.text('当前连接'), findsOneWidget);
-    expect(find.text('拨不通：连接超时'), findsOneWidget);
-    expect(find.text('拨通过'), findsOneWidget);
-    expect(find.text('还没试过'), findsOneWidget);
-    addTearDown(app.dispose);
-  });
-
   testWidgets('回落时顶部块说清"为什么没走直连"', (tester) async {
     final app = buildApp();
     await app.start();
@@ -422,176 +258,6 @@ void main() {
 
     expect(find.text('重连中…'), findsOneWidget);
     expect(find.text('当前连接'), findsNothing);
-    addTearDown(app.dispose);
-  });
-
-  testWidgets('空端点表（没配对）：空态，不摆假行', (tester) async {
-    final app = buildApp(endpoints: const []);
-    await tester.pumpWidget(_host(app));
-    await tester.pumpAndSettle();
-
-    // 端点组在屏外（通用/主题/模型/关于四组在它上面），先滚到可见。
-    await _scrollTo(tester, find.text('还没有端点：配对成功后会自动列在这里。'));
-    await tester.pumpAndSettle();
-
-    expect(find.text('还没有端点：配对成功后会自动列在这里。'), findsOneWidget);
-    expect(find.text('直连'), findsNothing);
-    addTearDown(app.dispose);
-  });
-
-  // ---------------------------------------------------------------------------
-  // 管理：删除 / 手填 / 已删除
-  // ---------------------------------------------------------------------------
-
-  testWidgets('删自报端点：确认后从表里去掉并进已删除集', (tester) async {
-    final app = buildApp();
-    await tester.pumpWidget(_host(app));
-    await tester.pumpAndSettle();
-
-    await _scrollTo(tester, find.text('中转'));
-    await tester.tap(_moreOf('中转'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('删除这个端点'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('删除'));
-    await tester.pumpAndSettle();
-
-    expect(
-      app.endpoints.map((e) => e.url),
-      isNot(contains(_relay.url)),
-      reason: '删了就该从表里消失',
-    );
-    expect(
-      app.hiddenEndpointIds,
-      contains(_relay.url),
-      reason: '自报的端点要靠隐藏集挡住，否则下次 describe 又加回来',
-    );
-    expect(find.text('已删除 1 条端点 · 点这里恢复'), findsOneWidget);
-    addTearDown(app.dispose);
-  });
-
-  testWidgets('删除要确认：点"取消"不动表', (tester) async {
-    final app = buildApp();
-    await tester.pumpWidget(_host(app));
-    await tester.pumpAndSettle();
-
-    await _scrollTo(tester, find.text('中转'));
-    await tester.tap(_moreOf('中转'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('删除这个端点'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('取消'));
-    await tester.pumpAndSettle();
-
-    expect(app.endpoints.map((e) => e.url), contains(_relay.url));
-    expect(app.hiddenEndpointIds, isEmpty);
-    addTearDown(app.dispose);
-  });
-
-  testWidgets('手填地址：校验通过后进表并标"手填"', (tester) async {
-    final app = buildApp();
-    await tester.pumpWidget(_host(app));
-    await tester.pumpAndSettle();
-
-    await _scrollTo(tester, find.text('添加端点'));
-    await tester.tap(find.text('添加端点'));
-    await tester.pumpAndSettle();
-
-    await tester.enterText(find.byType(TextField), 'ws://192.168.2.99:8790');
-    await tester.tap(find.text('添加'));
-    await tester.pumpAndSettle();
-
-    final added = app.endpoints.where((e) => e.url == 'ws://192.168.2.99:8790');
-    expect(added, hasLength(1));
-    expect(added.single.manual, isTrue, reason: '手填的要标来源，剪枝才豁免它');
-    expect(
-      find.text('ws://192.168.2.99:8790 · 手填'),
-      findsOneWidget,
-      reason: '来源跟着地址走，不占第三列',
-    );
-    addTearDown(app.dispose);
-  });
-
-  testWidgets('手填校验：公网明文 ws:// 被拒且说明原因', (tester) async {
-    final app = buildApp();
-    await tester.pumpWidget(_host(app));
-    await tester.pumpAndSettle();
-
-    await _scrollTo(tester, find.text('添加端点'));
-    await tester.tap(find.text('添加端点'));
-    await tester.pumpAndSettle();
-
-    await tester.enterText(find.byType(TextField), 'ws://example.com:8790');
-    await tester.tap(find.text('添加'));
-    await tester.pumpAndSettle();
-
-    expect(
-      app.endpoints.where((e) => e.url.contains('example.com')),
-      isEmpty,
-      reason: '公网明文不许进表',
-    );
-    expect(find.textContaining('公网直连是明文'), findsOneWidget, reason: '要说出为什么');
-    addTearDown(app.dispose);
-  });
-
-  testWidgets('已删除区：点一行恢复', (tester) async {
-    final app = buildApp();
-    await tester.pumpWidget(_host(app));
-    await tester.pumpAndSettle();
-
-    await app.removeEndpoint(_relay);
-    await tester.pumpAndSettle();
-    // 设置页是懒加载 ListView：这一行在连接方式组下面，先滚到可见。
-    await _scrollTo(tester, find.text('已删除 1 条端点 · 点这里恢复'));
-    expect(find.text('已删除 1 条端点 · 点这里恢复'), findsOneWidget);
-
-    await tester.tap(find.text('已删除 1 条端点 · 点这里恢复'));
-    await tester.pumpAndSettle();
-    expect(find.text('已删除的端点（1）'), findsOneWidget, reason: '先确认 sheet 真的开了');
-    // 点整行而不是那行很长的地址：地址被 ellipsis 截断后，
-    // `tester.tap` 取其几何中心可能落在文字外（那一拍就变成点遮罩，
-    // sheet 以 null 收场 → 看起来像"点了没反应"）。
-    await tester.tap(
-      find.ancestor(
-        of: find.text(_relay.url),
-        matching: find.byType(DshPickerRow),
-      ),
-    );
-    await tester.pumpAndSettle();
-
-    expect(app.hiddenEndpointIds, isEmpty);
-    addTearDown(app.dispose);
-  });
-
-  testWidgets('点名连接进行中，那一行的「⋯」（含删除）**照样可点**', (tester) async {
-    // 以前这里在 `requestedEndpoint == 这条` 时把整枚按钮禁用，理由是"删了就没地方
-    // 回落"。那是替用户做决定：他自己加的地址，想删就删，回落自然落到表里下一条。
-    final pending = Completer<void>();
-    final app = AppModel(
-      client: _FakeClient(),
-      endpoints: const [_direct, _relay],
-      onRequestEndpoint: (_) {},
-      onReconnect: () => pending.future,
-    );
-    await tester.pumpWidget(_host(app));
-    await tester.pumpAndSettle();
-    await _scrollTo(tester, find.text('中转'));
-
-    final requested = app.useEndpointNow(_relay);
-    await tester.pump();
-    expect(app.requestedEndpoint?.id, _relay.id, reason: '前提：点名还在进行中');
-
-    // 点得开才算数：菜单里那两行（连 / 删）都在。
-    await tester.tap(_moreOf('中转'));
-    await tester.pumpAndSettle();
-    expect(
-      find.text('删除这个端点'),
-      findsOneWidget,
-      reason: '不允许我们替用户挡住删除（点名进行中也不行）',
-    );
-
-    pending.complete();
-    await requested;
     addTearDown(app.dispose);
   });
 
@@ -671,69 +337,4 @@ void main() {
   // ---------------------------------------------------------------------------
   // 语义角色（a11y）
   // ---------------------------------------------------------------------------
-
-  testWidgets('端点行：朗读器听到「按钮」，首选那条还说「已选中」', (tester) async {
-    // 整行可点 = **设为首选**（不是重连，不是开 sheet）。那个事实在界面上
-    // 只画成一枚「首选」徽标 —— 对读屏用户来说它是一道**勾选态**，
-    // 而行本身是手写 `InkWell`，不装角色（`gesture_detector.dart:1591` 只装 onTap）。
-    final app = buildApp();
-    addTearDown(app.dispose);
-    await tester.pumpWidget(_host(app));
-    await tester.pumpAndSettle();
-    await _scrollTo(tester, find.text('连接方式'));
-    await tester.pumpAndSettle();
-
-    final first = find.semantics.byLabel(RegExp(r'192\.168\.2\.43:8790'));
-    expect(
-      first.evaluate().single,
-      isSemantics(isButton: true, isSelected: true, hasTapAction: true),
-      reason: '表里第一条 = 首选：既是按钮，也是当前选中项',
-    );
-
-    final second = find.semantics.byLabel(RegExp(r'192\.168\.2\.43:8787'));
-    expect(
-      second.evaluate().single,
-      isSemantics(isButton: true, hasTapAction: true),
-      reason: '点它是「设为首选」—— 有去处就该是按钮',
-    );
-    expect(
-      second.evaluate().single,
-      isNot(isSemantics(isSelected: true)),
-      reason: '非首选那条不能带「已选中」',
-    );
-  });
-
-  testWidgets('「已删除 N 条端点」是按钮（点它真会开恢复清单）', (tester) async {
-    final app = buildApp();
-    addTearDown(app.dispose);
-    await tester.pumpWidget(_host(app));
-    await tester.pumpAndSettle();
-
-    await app.removeEndpoint(_relay);
-    await tester.pumpAndSettle();
-    const hint = '已删除 1 条端点 · 点这里恢复';
-    await _scrollTo(tester, find.text(hint));
-
-    final row = find.semantics.byLabel(RegExp('已删除 1 条端点'));
-    expect(
-      row.evaluate().single,
-      isSemantics(isButton: true, hasTapAction: true),
-    );
-
-    tester.semantics.performAction(row, SemanticsAction.tap);
-    await tester.pumpAndSettle();
-    expect(find.text('已删除的端点（1）'), findsOneWidget, reason: '语义动作真的走到了开 sheet');
-  });
 }
-
-const _extra = Endpoint(
-  kind: EndpointKind.direct,
-  url: 'ws://192.168.2.44:8790',
-  label: '以太网',
-);
-
-const _never = Endpoint(
-  kind: EndpointKind.relay,
-  url: 'wss://relay.example',
-  label: '备用中转',
-);

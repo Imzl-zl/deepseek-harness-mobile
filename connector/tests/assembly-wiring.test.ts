@@ -81,10 +81,13 @@ function inputs(over: Partial<ConnectionReadInputs> = {}): ConnectionReadInputs 
   }
 }
 
-test('投影：白名单四格照快照，revision 一并带出（写入要拿它做乐观锁）', async () => {
+test('投影：白名单五格照快照（含模式），revision 一并带出（写入要拿它做乐观锁）', async () => {
   const state = await readConnectionState(inputs())
   assert.deepEqual(state, {
     revision: 7,
+    // 快照里没写 `connectionMode` ⇒ 走 `connectionModeOf` 兜底成 `auto`
+    // （端口不是 0，所以不是旧配置的 relay 迁移）。
+    connectionMode: 'auto',
     relayUrl: 'wss://relay.example.com/ws/connector',
     allowInsecurePublic: false,
     allowInsecureLocal: false,
@@ -94,6 +97,14 @@ test('投影：白名单四格照快照，revision 一并带出（写入要拿�
     relay: { running: true, connected: true },
     direct: { running: true, lanUrls: ['ws://192.168.1.5:8790'] },
   })
+})
+
+test('投影：旧配置 `listenPort: 0` 在卡片上就显示成「仅中转」（迁移只看这一处）', async () => {
+  const state = await readConnectionState(inputs({
+    snapshot: { revision: 3, values: { listenPort: 0 } },
+  }))
+  assert.equal(state.connectionMode, 'relay', '0 是旧配置"只走中转"的写法，卡片必须如实显示')
+  assert.equal(state.listenPort, 0)
 })
 
 test('投影：令牌只回「设没设 + 能不能写」，没有能装值的槽（值永不过线）', async () => {

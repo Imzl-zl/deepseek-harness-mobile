@@ -20,11 +20,17 @@ import 'package:flutter/material.dart';
 
 import '../core/endpoint.dart';
 import '../data/app_model.dart';
-import '../model/chat_item.dart' show endpointKindLabel;
+import '../model/chat_item.dart'
+    show ConnectionStateView, connectionSummary, endpointKindLabel;
 import '../model/route_policy.dart';
 import '../theme/dsh_colors.dart';
 import '../theme/dsh_icons.dart';
-import 'connection_summary_block.dart' show addEndpointOnly, connectEndpointNow;
+import 'connection_summary_block.dart'
+    show
+        ConnectionSummaryBlock,
+        addEndpointOnly,
+        connectEndpointNow,
+        reconnectNow;
 
 /// 打开这一页（全屏推到栈上）。连接面板与设置页共用。
 Future<void> openConnectionModePage(BuildContext context, AppModel app) =>
@@ -48,6 +54,20 @@ class ConnectionModePage extends StatelessWidget {
         builder: (context, _) => ListView(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
           children: [
+            // **当前连接**：这一页是连接的唯一入口，所以"现在走的哪条、为什么"
+            // 必须先摆在这里 —— 用户改策略之前得先看见现状。
+            // 与设置页顶部那块是同一个组件（一份内容，两处触发点）。
+            ConnectionSummaryBlock(
+              connection: connectionSummary(
+                state: app.connection,
+                active: app.activeEndpoint,
+                endpoints: app.endpoints,
+                attemptOf: app.attemptOf,
+                userDisconnected: app.userDisconnected,
+              ),
+              onReconnect: () => reconnectNow(context, app),
+              reconnecting: app.connection == ConnectionStateView.connecting,
+            ),
             const _SectionTitle('这台手机走哪条路'),
             for (final policy in RoutePolicy.values)
               _ChoiceRow(

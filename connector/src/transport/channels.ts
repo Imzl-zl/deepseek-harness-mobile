@@ -108,10 +108,20 @@ export function createTransportChannels(ports: readonly ChannelPort[]): Transpor
  * 直连通道被显式关掉（`listenPort: 0`）时的一行事实。
  *
  * 措辞是「已停用」不是「未配置」：没配时现在是默认 **8790 开着**
- * （`config.ts` 的 `DEFAULT_LISTEN_PORT`），能落到 0 的只有用户按了「停用直连」。
+ * （`config.ts` 的 `DEFAULT_LISTEN_PORT`），能落到 0 的只有旧配置。
  * 说成"没配置"会让人以为还得去改配置文件。
  */
 export const DIRECT_UNCONFIGURED = '直连已停用（listenPort: 0）'
+
+/**
+ * 两条通道**被连接模式关掉**时的一行事实。
+ *
+ * 为什么措辞里必须出现模式名：这两个字符串是面板上唯一能解释
+ * "为什么这条腿没跑"的地方。写成"未运行"或重复地址，会让人去查网络、
+ * 查端口，而去按一下模式才是正确动作。
+ */
+export const MODE_LAN_NO_RELAY = '按连接模式「仅局域网」不拨中转'
+export const MODE_RELAY_NO_DIRECT = '按连接模式「仅中转」不监听直连'
 
 /** 把通道列表压成一行日志（`中转拨号:运行中 直连监听:未运行`）。 */
 export function describeChannels(states: readonly ChannelState[]): string {

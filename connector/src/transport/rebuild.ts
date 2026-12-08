@@ -37,10 +37,13 @@ export type RebuildChannel = (typeof REBUILD_CHANNELS)[number]
  *
  * 键名是 `settings.describe` 里那个条目 `config:` 块的**顶层键**
  * （与 `config.ts` 的 schema 同名），不是凭据或路径。
+ *
+ * `connectionMode` 在**两条**里都出现：它是"要不要走这条路"的唯一真值，
+ * 改它必须让两条通道都按新模式重新收敛（`lan` 要停掉拨号、`relay` 要停掉监听）。
  */
 export const REBUILD_KEYS: Readonly<Record<RebuildChannel, readonly string[]>> = {
-  relay: ['relayUrl', 'allowInsecureLocal', 'allowInsecurePublic', 'relayTokenRef'],
-  direct: ['listenPort', 'listenHost'],
+  relay: ['connectionMode', 'relayUrl', 'allowInsecureLocal', 'allowInsecurePublic', 'relayTokenRef'],
+  direct: ['connectionMode', 'listenPort', 'listenHost'],
 }
 
 /**

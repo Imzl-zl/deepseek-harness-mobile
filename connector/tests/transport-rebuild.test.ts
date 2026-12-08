@@ -34,18 +34,30 @@ const paths = (...keys: string[]): string[][] => keys.map((key) => key.split('.'
 test('channelsToRebuild：键集合与通道的对应关系（这张表就是全部判据）', () => {
   // 表本身钉一次：改动它等于改"哪些改动会让通道重启"，那是有代价的行为（掉线）。
   assert.deepEqual(REBUILD_CHANNELS, ['relay', 'direct'])
-  assert.deepEqual([...REBUILD_KEYS.relay], ['relayUrl', 'allowInsecureLocal', 'allowInsecurePublic', 'relayTokenRef'])
-  assert.deepEqual([...REBUILD_KEYS.direct], ['listenPort', 'listenHost'])
+  assert.deepEqual(
+    [...REBUILD_KEYS.relay],
+    ['connectionMode', 'relayUrl', 'allowInsecureLocal', 'allowInsecurePublic', 'relayTokenRef'],
+  )
+  assert.deepEqual([...REBUILD_KEYS.direct], ['connectionMode', 'listenPort', 'listenHost'])
 })
 
+test('channelsToRebuild：改连接模式两条都排（它决定"这条腿要不要跑"，两条都得收敛）', () => {
+  // `lan` 要停掉拨号、`relay` 要停掉监听 —— 只重建一边会留下一条"模式说不要、但它还在跑"的通道。
+  assert.deepEqual(channelsToRebuild(paths('connectionMode')), ['relay', 'direct'])
+})
+
+/** 只归一条通道的那些键（`connectionMode` 不在此列，见上一条）。 */
+const RELAY_ONLY_KEYS = REBUILD_KEYS.relay.filter((key) => key !== 'connectionMode')
+const DIRECT_ONLY_KEYS = REBUILD_KEYS.direct.filter((key) => key !== 'connectionMode')
+
 test('channelsToRebuild：中转那四格只重建中转', () => {
-  for (const key of REBUILD_KEYS.relay) {
+  for (const key of RELAY_ONLY_KEYS) {
     assert.deepEqual(channelsToRebuild(paths(key)), ['relay'], `${key} 应只重建中转`)
   }
 })
 
 test('channelsToRebuild：直连那两格只重建直连（不能让中转跟着掉线）', () => {
-  for (const key of REBUILD_KEYS.direct) {
+  for (const key of DIRECT_ONLY_KEYS) {
     assert.deepEqual(channelsToRebuild(paths(key)), ['direct'], `${key} 应只重建直连`)
   }
 })
