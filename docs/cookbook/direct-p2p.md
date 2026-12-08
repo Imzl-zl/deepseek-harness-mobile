@@ -5,13 +5,16 @@
 
 | 方案 | 要不要装东西 | 打洞失败时 | 首次配对能否远程 |
 |---|---|---|---|
-| **Tailscale**（推荐） | 两端各装一个 App | 走 Tailscale 的 DERP 中继（**这时就经过服务器了**） | 能（tailnet 地址是 CGNAT，面板可上报） |
+| **Tailscale**（最省事） | 两端各装一个 App | 走 Tailscale 的 DERP 中继（**这时就经过服务器了**） | 能（tailnet 地址是 CGNAT，面板可上报） |
 | **公网 IPv6** | 不装 | 没有失败这回事，通就是通 | **不能**（`ws://` 公网面板不收，先在家配对一次） |
+| **内置打洞**（`connectionMode: auto` + `enableP2p`） | 不装 | 静默留在内置中转上（用户无感） | 能（配对码本身走中转） |
 
-> **为什么不内置"打洞"？** 打洞要做 STUN/ICE、NAT 类型探测、中继兜底，
-> 而手机蜂窝网大量是 CGNAT / 对称型 NAT —— 双方都在 CGNAT 后面时打洞**必然失败**，
-> 最后还是得中继。Tailscale 已经把这套做完了（含 DERP 兜底），
-> 所以本项目的打洞答案就是它（`docs/subsystems/remote-channel.md:56`），不自己再造一遍。
+> **内置打洞的边界**（规范见 [`../subsystems/p2p-direct.md`](../subsystems/p2p-direct.md)）：
+> 中转先连上，P2P 在后台打洞，打通就换腿、打不通就**留在中转**且界面如实显示。
+> 它省的是"这一路本来可以直连却绕了服务器"，**不解决 CGNAT**——手机蜂窝网大量是
+> CGNAT / 对称型 NAT，两端都在 CGNAT 后面时打洞仍会失败。要稳定点对点（含 CGNAT），
+> 上面 Tailscale 与公网 IPv6 两条仍然更可靠；家里路由开 IPv6 是唯一能让内置打洞
+> 跨网真正命中的条件。
 
 ## 一、Tailscale
 

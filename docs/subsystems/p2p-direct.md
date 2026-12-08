@@ -182,6 +182,17 @@ IPv6 只有防火墙没有 NAT，"两端同时发"就能穿。IPv4 走 srflx。
 `onMessage` / `close`），所以 ARQ 与打洞的全部逻辑都能用**内存 socket** 在单测里精确构造
 丢包、乱序、重复、半开。
 
+### 三条只在真机上才会露头的事实
+
+- **双栈 socket 发 IPv4 目标要写 `::ffff:a.b.c.d`**：`udp6` handle 直接把 `a.b.c.d`
+  交给 libuv 会回 `EINVAL`，而**收方向正常**（内核把 IPv4 对端呈现成 mapped 形式）。
+  症状长成"对方的包一个都没收到"，方向被指反。收口在 `udp-socket.ts` 的 `sendHostFor`。
+- **STUN 服务器可能写成域名**：`UdpSocketPort.send` 只收 IP 字面量，所以解析是
+  装配层的事（手机 `platform/udp_socket_io.dart` 的 `resolveUdpHost`，电脑侧 `node:dgram` 自带）。
+  少了这一步，第一次问 STUN 就抛错，整条链在取映射那步死掉。
+- **中转的 `:3478` 跑在局域网里时**，对端问它拿到的"公网映射"其实是自己的局域网地址；
+  那一档的 `srflx` 与 host 候选等价，跨网才会拿到真正的映射。
+
 ## 7. 与既有通道的关系
 
 - **信令走既有 E2EE 通道**（`p2p.negotiate`），不给 `relay/` 加任何新路由：
