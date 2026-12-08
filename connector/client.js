@@ -215,6 +215,9 @@ window.__ModuleLoader__.load({
       modeTitle: '连接模式',
       modeAuto: '自动（推荐）',
       modeAutoNote: '同一 WiFi 直连；出门走中转',
+      // 跨网 P2P（只在「自动」下生效）。
+      p2pToggle: '跨网优先尝试 P2P 打洞直连',
+      p2pToggleNote: '打不通就静默留在中转；局域网直连与中转本身不受影响',
       modeLan: '仅局域网',
       modeLanNote: '只监听局域网，不拨中转',
       modeRelay: '仅中转',
@@ -402,6 +405,8 @@ window.__ModuleLoader__.load({
       modeTitle: 'Connection mode',
       modeAuto: 'Automatic (recommended)',
       modeAutoNote: 'Direct on the same Wi-Fi; relay when away',
+      p2pToggle: 'Try P2P hole punching across networks',
+      p2pToggleNote: 'If it fails it stays on the relay silently; LAN direct and relay are unaffected',
       modeLan: 'LAN only',
       modeLanNote: 'Listen on the LAN only; never dial the relay',
       modeRelay: 'Relay only',
@@ -848,6 +853,9 @@ window.__ModuleLoader__.load({
       const port = typeof value.listenPort === 'number' ? value.listenPort : 0
       return {
         connectionMode: mode,
+        // **没配置过 ⇒ 开着**（与电脑侧 `!== false` 同一判据）：
+        // 摆一个未勾选会让人以为 P2P 被关掉了，而它其实一直在试。
+        enableP2p: value.enableP2p !== false,
         // **没配置过 ⇒ 预选内置那条**（"开箱即用"不是一句口号）：
         // 空串会让「中转」落在「自定义」+ 空输入框上，用户看到的是"地址没显示"，
         // 还得自己去点一下「内置中转」。配置里已经有别的值（自部署）时原样回填。
@@ -990,6 +998,23 @@ window.__ModuleLoader__.load({
                 ),
               )
             }),
+          ),
+          // **跨网 P2P**：模式的补充，只在「自动」下生效（电脑侧判据是
+          // `config.ts` 的 `p2pAvailable`）。关掉 = 跨网一律经中转，局域网直连不受影响。
+          h('label', {
+            key: 'p2p',
+            style: { ...S.row, cursor: editable ? 'default' : 'pointer', marginTop: 8, alignItems: 'flex-start' },
+          },
+            h('input', {
+              type: 'checkbox',
+              checked: draft.enableP2p,
+              disabled: editable,
+              onChange: (event) => props.onDraft({ enableP2p: Boolean(event.target.checked) }),
+            }),
+            h('span', { style: { display: 'flex', flexDirection: 'column', gap: 1 } },
+              h('span', { style: S.value }, t('p2pToggle')),
+              h('span', { style: { ...S.label, fontSize: 11 } }, t('p2pToggleNote')),
+            ),
           ),
           errorOf('connectionMode') === null
             ? null
@@ -1533,6 +1558,9 @@ window.__ModuleLoader__.load({
           ? before.connectionMode
           : 'auto'
         if (draft.connectionMode !== modeBefore) payload.connectionMode = draft.connectionMode
+        // P2P：只在**真的变了**时发；电脑侧把"没写这一格"读成开着（`!== false`）。
+        const p2pBefore = before.enableP2p !== false
+        if (draft.enableP2p !== p2pBefore) payload.enableP2p = draft.enableP2p
         if (draft.relayUrl !== (before.relayUrl || '')) payload.relayUrl = draft.relayUrl
         if (draft.allowInsecurePublic !== Boolean(before.allowInsecurePublic)) {
           payload.allowInsecurePublic = draft.allowInsecurePublic

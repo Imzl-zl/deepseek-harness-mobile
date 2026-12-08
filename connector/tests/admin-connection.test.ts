@@ -35,6 +35,7 @@ function state(over: Partial<ConnectionState> = {}): ConnectionState {
   return {
     revision: 0,
     connectionMode: 'auto',
+    enableP2p: true,
     relayUrl: 'wss://relay.example.com/ws/connector',
     allowInsecurePublic: false,
     allowInsecureLocal: false,
@@ -122,12 +123,13 @@ function harness(options: {
   return { ports, calls, card: createConnectionCard(ports), get: () => current }
 }
 
-test('GET：只回白名单五字段；公网/内网按主机判，未配置中转时不报"内网"', async () => {
+test('GET：只回白名单六字段；公网/内网按主机判，未配置中转时不报"内网"', async () => {
   const { card } = harness()
   const view = await card.read()
   assert.deepEqual(Object.keys(view.value).sort(), [
     'allowInsecurePublic',
     'connectionMode',
+    'enableP2p',
     'listenPort',
     'relayTokenRef',
     'relayUrl',
@@ -143,13 +145,14 @@ test('GET：只回白名单五字段；公网/内网按主机判，未配置中�
   assert.equal((await none.card.read()).relay.public, false, '没配中转时不给"内网"这个假答案')
 })
 
-test('GET：设置服务缺席（revision 拿不到）时 capable=false，且值面仍是五格', async () => {
+test('GET：设置服务缺席（revision 拿不到）时 capable=false，且值面仍是六格', async () => {
   const { card } = harness({ over: { revision: undefined } })
   const view = await card.read()
   assert.equal(view.capable, false)
   assert.deepEqual(Object.keys(view.value).sort(), [
     'allowInsecurePublic',
     'connectionMode',
+    'enableP2p',
     'listenPort',
     'relayTokenRef',
     'relayUrl',
@@ -328,9 +331,34 @@ test('冲突的实测形状：SETTINGS_CONFLICT 走 code 认，不按 message �
   assert.equal(result.status, 409)
 })
 
-test('字段白名单与 schema 对齐：四格且只有四格（顺序即界面顺序）', () => {
+test('字段白名单与 schema 对齐：五格且只有五格（顺序即界面顺序）', () => {
   assert.deepEqual(
     [...CONNECTION_FIELDS],
-    ['connectionMode', 'relayUrl', 'allowInsecurePublic', 'listenPort'],
+    ['connectionMode', 'enableP2p', 'relayUrl', 'allowInsecurePublic', 'listenPort'],
   )
+})
+
+test('P2P 开关：关掉只发这一格（模式与其它参数都不跟着动）', async () => {
+  const { card, calls } = harness()
+  const result = await card.save({ revision: 0, enableP2p: false })
+  assert.equal(result.status, 200)
+  assert.equal(calls.writeFields.length, 1)
+  assert.deepEqual(calls.writeFields[0]?.patch, { enableP2p: false }, '只发真的变了的那一格')
+  assert.equal(result.status === 200 && result.body.applied.includes('enableP2p'), true)
+})
+
+test('P2P 开关：非布尔 ⇒ 400，**什么都不写**', async () => {
+  const { card, calls } = harness()
+  const result = await card.save({ revision: 0, enableP2p: 'yes' })
+  assert.equal(result.status, 400)
+  assert.equal(result.status === 400 && result.body.field, 'enableP2p')
+  assert.deepEqual(calls.writeFields, [], '坏输入不该先落盘')
+})
+
+test('P2P 开关：勾着（默认）时再提交不写这一格（不把默认值钉进配置）', async () => {
+  const { card, calls } = harness()
+  const result = await card.save({ revision: 0, enableP2p: true })
+  assert.equal(result.status, 200)
+  assert.deepEqual(calls.writeFields, [], '没变就是没变 —— 别往配置里钉一个默认值')
+  assert.equal(result.status === 200 && result.body.applied.length, 0)
 })

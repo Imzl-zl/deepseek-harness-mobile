@@ -79,6 +79,7 @@ const CONNECTION_VIEW = {
   revision: 0,
   value: {
     connectionMode: 'auto' as const,
+    enableP2p: true,
     relayUrl: 'ws://127.0.0.1:8787/ws/connector',
     allowInsecurePublic: true,
     listenPort: 8790,

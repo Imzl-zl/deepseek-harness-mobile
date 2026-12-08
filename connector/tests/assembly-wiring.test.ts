@@ -81,13 +81,15 @@ function inputs(over: Partial<ConnectionReadInputs> = {}): ConnectionReadInputs 
   }
 }
 
-test('投影：白名单五格照快照（含模式），revision 一并带出（写入要拿它做乐观锁）', async () => {
+test('投影：白名单六格照快照（含模式），revision 一并带出（写入要拿它做乐观锁）', async () => {
   const state = await readConnectionState(inputs())
   assert.deepEqual(state, {
     revision: 7,
     // 快照里没写 `connectionMode` ⇒ 走 `connectionModeOf` 兜底成 `auto`
     // （端口不是 0，所以不是旧配置的 relay 迁移）。
     connectionMode: 'auto',
+    // 快照里没写 `enableP2p` ⇒ **开着**（与 schema 默认一致；`!== false` 判）。
+    enableP2p: true,
     relayUrl: 'wss://relay.example.com/ws/connector',
     allowInsecurePublic: false,
     allowInsecureLocal: false,

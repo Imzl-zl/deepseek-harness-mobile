@@ -34,6 +34,8 @@ import { isNonPublicHost, relayUrlOf } from '../transport/relay-url.js'
 /** 卡片可写字段（**白名单**，顺序即界面顺序）。 */
 export const CONNECTION_FIELDS = [
   'connectionMode',
+  // **紧跟模式**：它是模式的补充（只在 `auto` 下生效），界面顺序就是这一份。
+  'enableP2p',
   'relayUrl',
   'allowInsecurePublic',
   'listenPort',
@@ -49,6 +51,13 @@ export interface ConnectionState {
   revision: number | undefined
   /** **有效模式**（已过 `connectionModeOf` 的迁移：旧 `listenPort: 0` ⇒ `relay`）。 */
   connectionMode: ConnectionMode
+  /**
+   * 跨网要不要试 P2P 打洞（只在 `auto` 下生效）。
+   *
+   * 缺省 `true`：与 `config.ts` 的 schema 默认值同一条（**用 `!== false` 判**，
+   * 所以"配置里没写"读成"开着"，而不是读成关掉）。
+   */
+  enableP2p: boolean
   relayUrl: string | undefined
   allowInsecurePublic: boolean
   /** 只服务地址校验（`relayUrlOf` 的第一档），**不上卡**。 */
@@ -74,6 +83,7 @@ export interface ConnectionView {
   revision: number | undefined
   value: {
     connectionMode: ConnectionMode
+    enableP2p: boolean
     relayUrl: string | undefined
     allowInsecurePublic: boolean
     listenPort: number
@@ -154,6 +164,7 @@ function toView(state: ConnectionState): ConnectionView {
     revision: state.revision,
     value: {
       connectionMode: state.connectionMode,
+      enableP2p: state.enableP2p,
       relayUrl: state.relayUrl,
       allowInsecurePublic: state.allowInsecurePublic,
       listenPort: state.listenPort,
@@ -245,6 +256,9 @@ export async function readConnectionState(
     // **有效模式，不是原始那一格**：旧配置把"只要中转"写成 `listenPort: 0`，
     // 卡片必须显示成「仅中转」才对得上实际行为（`connectionModeOf` 是唯一判据）。
     connectionMode: connectionModeOf(value['connectionMode'], listenPort),
+    // **`!== false` 而不是 `=== true`**：配置里没写这一格时它是"开着"（与 schema 默认一致）。
+    // 反过来读会把"没写过"变成"关掉了 P2P"，用户会莫名其妙地永远打不通洞。
+    enableP2p: value['enableP2p'] !== false,
     relayUrl: typeof value['relayUrl'] === 'string' ? value['relayUrl'] : undefined,
     // **只认真 `true`**：`Boolean('false')` 是 true，那会把"公网明文"偷偷打开。
     allowInsecurePublic: value['allowInsecurePublic'] === true,
@@ -297,9 +311,15 @@ export function createConnectionCard(ports: ConnectionPorts): {
       // ---- 1) 解析 + 算出"这次保存之后的完整状态"，再校验这个状态 ----
       const next: Record<ConnectionField, unknown> = {
         connectionMode: before.connectionMode,
+        enableP2p: before.enableP2p,
         relayUrl: before.relayUrl,
         allowInsecurePublic: before.allowInsecurePublic,
         listenPort: before.listenPort,
+      }
+      if ('enableP2p' in body) {
+        const raw = body['enableP2p']
+        if (typeof raw !== 'boolean') return failure('enableP2p', new Error('这一项必须是布尔值'))
+        next.enableP2p = raw
       }
       if ('connectionMode' in body) {
         const raw = body['connectionMode']

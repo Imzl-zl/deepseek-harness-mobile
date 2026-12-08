@@ -37,6 +37,7 @@
 | 字段 | 默认 | 说明 |
 |---|---|---|
 | `connectionMode` | `'auto'` | **这台电脑用哪几条路**：`auto` = 局域网直连 + 中转；`lan` = 只要局域网（不拨中转）；`relay` = 只要中转（不监听直连端口）。**这是"要不要走某条腿"的唯一真值** —— 通道启停由它决定，面板不再提供运行时开关。读配置时走 `connectionModeOf()`：认不出的值落 `auto`；旧配置的 `listenPort: 0` 迁移成 `relay`（老用户"不监听"的意图不能丢） |
+| `enableP2p` | `true` | 跨网时要不要在后台试 P2P 打洞（**只在 `connectionMode: 'auto'` 下生效**）。判据是 `p2pAvailable()`：读它的是 `caps.p2p` 与 `p2p.negotiate` 的挂载判据（同一个函数，两处用）。关掉就是"跨网一律经中转"，局域网直连与中转本身不受影响；面板「连接设置」页有这一格 |
 | `relayUrl` | 内置中转 `wss://dsh.0t0.me/ws/connector` | 中转地址(wss)。**电脑侧**这条是连接器拨的地址,路径由连接器自己拼(`base.pathname = '/ws/connector'`);二维码把它原样带出去,手机收到后规范成根地址(见 `app-channel-client.md` §6.2)。空着就是内置中转(读取处兜底 `relayUrlOrDefault()`,schema 默认值只管构造期),面板「连接」卡里可换成自部署地址 |
 | `relayTokenRef` | — | 连接器令牌的凭据引用(本体走 `ctx.credentials`) |
 | `listenPort` | 8790 | **只回答"开在哪个端口"**（"开不开"由 `connectionMode` 决定）。显式 `0` 只为旧配置读入兼容——读入即被解释成 `relay`，面板不再写它;端口被占只让这条通道停在未运行,不拦挂载 |
