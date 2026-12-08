@@ -442,6 +442,27 @@ node app/tools/flutter-api.mjs "SystemGesture|gestureExclusion" --limit 30
   `connectLanding` / `appResume` 重读，一轮跑二十分钟时一个都不来（现在加了 `viewFocus`：
   进入轨迹页签就重读一次）。判据链与修法见 `.agents/notes/implemented/2026-11-04-trajectory-view-refetch.md`。
 
+- **真机测 P2P / 连接改造：必须用"独立 DSH_HOME + 本机中转"，别在常用实例上试**（2026-12-08）：
+  桌面 App 里那个 connector 与任何第二个实例**共用同一份 `~/.dsh` 存储 ⇒ 同一个 `connectorId`**，
+  两个控制面在中转上互相顶（中转日志里 `connector.close`/`connector.open` 同毫秒成对、
+  每秒一轮），手机就会时不时 `device-unknown`。三件套：
+  ① 独立家目录：`$env:DSH_HOME='D:\tmp\dsh-p2p-home'`（自己的 `storages` ⇒ 自己的 connectorId）；
+  ② 本机中转：`node relay/src/main.ts --config <cfg>`，cfg 里 `tokens[0].connectorId` **必须写死成
+  那个新 connectorId**（不写会 `connector.id-mismatch` 被拒），并给 `stunPort: 3478`；
+  ③ 覆盖层：`dsh --profile <名字> --patch <overlay.yml> --no-open`，overlay 里把 `relayUrl`
+  指到 `ws://<本机局域网IP>:8787/ws/connector`（要 `allowInsecureLocal: true`）。
+  只所以要用 overlay 而不是改 profile：面板保存会如实回
+  `Configuration ... is overridden by a home patch or command-line overlay`（配置被上层覆盖时不许假装保存成功）。
+- **手机侧换装不丢配对**：`adb install -r` 同一张 release keystore + 更大 `versionCode` 即原地覆盖
+  （`firstInstallTime` 不变）；`adb shell pm clear` 会清掉设备身份，只能重新扫码。
+- **adb 驱动配对的三个坑**（2026-12-08）：① 未配对时配对页是 App 的 root，**BACK 直接退到桌面**
+  （收键盘后别按第二次）；② `input text` 走 IME 注入，**不会弹输入法**，但一旦弹出 MIUI 安全输入法，
+  `screencap` 整屏黑（`FLAG_SECURE`），不是 App 黑屏；③ `uiautomator dump` 抓不到 Flutter 文本
+  （语义树没开），点按坐标只能靠截图量。
+- **Doze 会冻结后台重连**：屏幕熄灭后 `mWakefulness=Dozing`，App 的定时器/网络被挂起，
+  PC 侧看到设备 `offline` 是正常现象；`input keyevent 26` + `wm dismiss-keyguard` 唤醒即恢复
+  （2026-12-08 换网测试就这么误判过一次）。
+
 - **别按"命令行文本"找进程 —— 会先杀掉自己**（2026-10-31 连踩两次）：命令是通过
   `dsh-subprocess-local/lib/runner.js -- pwsh -Command "<整段脚本>"` 跑的，**脚本正文就在那个 runner 的
   CommandLine 里**，于是 `Win32_Process | ? CommandLine -like '*dsh-mobile-test*'` 会命中自己的工具进程，
