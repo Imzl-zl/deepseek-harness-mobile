@@ -19,7 +19,7 @@
 - 配置根目录:`connector/` 与 `relay/` 是两个独立 pnpm 工程(各有 `package.json` + `pnpm-lock.yaml`,都不是 DSH workspace 成员);`app/` 是 Flutter 工程(`pubspec.yaml`)。
 - CI:`.github/workflows/`(GitHub Actions)—— `ci.yml` 跑与本地同一组门禁,`release.yml` 在 `v*` 标签出插件 tgz 与 APK;发版步骤与签名 Secrets 见 `docs/cookbook/release.md`。
 - 标准验证命令(完整清单、断言条数与截图命令见 §5 与 `tools.md`):
-  - `node protocol/verify-fixtures.mjs` / `verify-loopback.mjs` / `verify-vectors.mjs` —— 通道协议(不需要浏览器)
+  - `node protocol/verify-fixtures.mjs` / `verify-loopback.mjs` / `verify-vectors.mjs` / `verify-p2p-vectors.mjs` —— 通道协议(不需要浏览器)
   - `node app/tools/verify-platform-boundary.mjs` —— 多端边界(不需要 Flutter 工程)
   - `node app/tools/verify-size.mjs` —— 尺寸预算棘轮(文件行数 / 类方法数只降不升,不需要 Flutter 工程)
   - `node mock/proto/tools/verify-icons.cjs` —— 图标集完整性(不需要浏览器)
@@ -68,8 +68,8 @@
 ## 5. 验证、入口与关键路径
 
 - 语法检查:`node --check <file>`(原型 `app.js` / `interactions.js` / `tools/*.mjs`)。
-- 通道协议验证(不需要浏览器/手机/公网):`node protocol/verify-fixtures.mjs`(15 条 fixture / 454 项:恢复只有"增量或快照"两种结果)、`node protocol/verify-loopback.mjs`(26 项三角色回环,含中转清空后重启)、`node protocol/verify-vectors.mjs`(49 项跨端密码学向量:握手派生 + 设备身份 + transcript 拼串与签名 + AEAD 与箱容器 + 篡改拒绝)。**改 `protocol/` 后三条都必须全绿**;改断言时补一次变异校验(做法见 `tools.md`)。
-- connector 验证(pnpm 工程,细则见 `tools.md`):`cd connector; pnpm exec tsc --noEmit`、`pnpm build`、`pnpm test`(项数见 `tools.md` —— 不在此处复述,免得两处漂移;**fixtures 断言数须 = 454、向量须 = 49**,与参考侧相等)。**改 `connector/src/**` 后必须跑。**
+- 通道协议验证(不需要浏览器/手机/公网):`node protocol/verify-fixtures.mjs`(15 条 fixture / 454 项:恢复只有"增量或快照"两种结果)、`node protocol/verify-loopback.mjs`(26 项三角色回环,含中转清空后重启)、`node protocol/verify-vectors.mjs`(49 项跨端密码学向量:握手派生 + 设备身份 + transcript 拼串与签名 + AEAD 与箱容器 + 篡改拒绝)、`node protocol/verify-p2p-vectors.mjs`(42 项 P2P 向量:包格式/派生/打洞/HMAC/STUN 解析/篡改拒绝;**两侧实现的断言数必须相等**)。**改 `protocol/` 后四条都必须全绿**;改断言时补一次变异校验(做法见 `tools.md`)。
+- connector 验证(pnpm 工程,细则见 `tools.md`):`cd connector; pnpm exec tsc --noEmit`、`pnpm build`、`pnpm test`(项数见 `tools.md` —— 不在此处复述,免得两处漂移;**fixtures 断言数须 = 454、向量须 = 49、P2P 向量须 = 42**,与参考侧相等)。**改 `connector/src/**` 后必须跑。**
 - 多端边界校验(不需要 Flutter 工程):`node app/tools/verify-platform-boundary.mjs` —— 9 条规则扫 `app/lib`,自带规则自检(细则与项数见 `tools.md`)。**改 `app/lib/` 后必须跑。**
 - 尺寸预算棘轮(不需要 Flutter 工程):`node app/tools/verify-size.mjs` —— 15 个文件 / 4 个类的行数与方法数**只降不升**,自带规则自检(细则见 `tools.md`)。**动 `app/lib/` 后必须跑。**
 - 浏览器验证(独立 headless,不碰日常浏览器):`pwsh -File mock/proto/tools/cdp.ps1 -Port 9400`,然后
