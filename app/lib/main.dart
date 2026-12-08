@@ -2009,6 +2009,8 @@ Future<AppModel> _assemble(
       }
       debugPrint('[p2p] 换腿 → ${result.peerLabel}');
       transport.adopt(result.transport);
+      // 失败原因由 `EndpointTransport.connect()` 的 adopted 分支记
+      // （`[p2p] 已打通的通道建连失败：…`）：这里只负责推进，不另记一份。
       await client.reconnect();
     },
     // **写回这一台的槽**：端点表与路由记忆都属于当前配对的这台电脑。

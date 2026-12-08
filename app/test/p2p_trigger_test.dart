@@ -14,12 +14,14 @@ void main() {
   bool should({
     bool serving = true,
     bool onRelay = true,
+    bool onP2p = false,
     bool hostSupportsP2p = true,
     RoutePolicy policy = RoutePolicy.auto,
     bool attemptedThisCycle = false,
   }) => shouldTryP2pUpgrade(
     serving: serving,
     onRelay: onRelay,
+    onP2p: onP2p,
     hostSupportsP2p: hostSupportsP2p,
     policy: policy,
     attemptedThisCycle: attemptedThisCycle,
@@ -48,5 +50,13 @@ void main() {
 
   test('这一网络周期试过 ⇒ 不试（反复打洞只是白发 UDP 包）', () {
     expect(should(attemptedThisCycle: true), isFalse);
+  });
+
+  test('此刻**已经在 P2P 上** ⇒ 不试（换腿之后别再打一轮）', () {
+    // 真机上 `activeEndpoint` 是界面层自己那份端点副本，换腿后它可能还停在旧的
+    // 中转端点上（P2P 没有端点），于是"已经直连"会被判成"要走中转" ——
+    // 结果就是每打洞一次再触发一次，3.2 秒一轮的循环（2026-12-08 实测）。
+    expect(should(onP2p: true), isFalse);
+    expect(should(onP2p: true, onRelay: true), isFalse);
   });
 }

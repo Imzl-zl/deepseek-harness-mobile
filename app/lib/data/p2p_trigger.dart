@@ -23,11 +23,17 @@ import '../model/route_policy.dart';
 bool shouldTryP2pUpgrade({
   required bool serving,
   required bool onRelay,
+  required bool onP2p,
   required bool hostSupportsP2p,
   required RoutePolicy policy,
   required bool attemptedThisCycle,
 }) {
   if (!serving) return false;
+  // **已经在这条腿上了就别再打**：`activeEndpoint` 是界面层自己那份端点副本，
+  // 换腿之后它可能还停在旧的中转端点上（P2P 没有端点，这里是 `null`）。
+  // 只判 `onRelay` 会让"已经直连"被判成"要走中转"，于是每打洞一次就再触发一次
+  // —— 2026-12-08 真机上是每 3.2 秒一轮的循环。`onP2p` 是传输层报的事实，用它收口。
+  if (onP2p) return false;
   if (!onRelay) return false;
   if (!hostSupportsP2p) return false;
   if (policy != RoutePolicy.auto) return false;

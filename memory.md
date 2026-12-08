@@ -52,7 +52,7 @@
 ## 本轮验证（都是实跑数字）
 
 - connector：`tsc` 0 错、`build` ok、`pnpm test` **989/989**。
-- app：`dart analyze --fatal-infos` 0、`dart format` 0 changed、`flutter test` **2080/2080**。
+- app：`dart analyze --fatal-infos` 0、`dart format` 0 changed、`flutter test` **2081/2081**。
 - 协议：fixtures **454** / loopback **26** / 向量 **49** / P2P 向量 **42**。
 - 边界 `verify-platform-boundary` **1047**、尺寸棘轮 PASS、
   `verify-rpc-single-caller` PASS、图标 PASS、工具路径 PASS。

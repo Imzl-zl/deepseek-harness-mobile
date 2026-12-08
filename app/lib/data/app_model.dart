@@ -2909,6 +2909,7 @@ class AppModel extends ChangeNotifier implements HostStateTarget {
     final should = shouldTryP2pUpgrade(
       serving: true,
       onRelay: activeEndpoint?.kind == EndpointKind.relay,
+      onP2p: _onP2p,
       hostSupportsP2p: _p2pAvailable,
       policy: routePolicy,
       attemptedThisCycle: _p2pAttempted,

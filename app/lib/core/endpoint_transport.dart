@@ -212,6 +212,9 @@ class EndpointTransport implements ChannelTransport {
     // 这里只把它接上 —— 旧那条（中转）已在上面 `_disposeActive()` 里关掉。
     // 换腿复用同一套语义："关旧的 → `connect()` → 重新握手 → `sync.hello` 水位续接"。
     final adopted = _adopted;
+    debugPrint(
+      '[dial] connect()：adopted=${adopted != null} 端点表=${endpoints.length}',
+    );
     if (adopted != null) {
       _adopted = null;
       try {
@@ -230,6 +233,7 @@ class EndpointTransport implements ChannelTransport {
         budget.cancel();
         await _closeQuietly(adopted);
         _onP2p = false;
+        debugPrint('[p2p] 已打通的通道建连失败：$error');
         throw error is TransportException
             ? error
             : TransportException('P2P 通道建连失败：$error');
