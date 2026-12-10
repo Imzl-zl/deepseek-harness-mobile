@@ -1,48 +1,41 @@
 # dsh-mobile 项目状态
 
-> 覆盖快照；正式契约在 [docs](<docs/architecture.md>)，因果在决策笔记，稳定命令在 [tools](<tools.md>)。
+> 正式契约在 [docs](<docs/architecture.md>)；因果在决策笔记；稳定命令在 [tools](<tools.md>)。
 
-## 现在（2026-12-10 · 准备发布 App 0.2.27 / Connector 0.1.35，待 main CI）
+## 现在（2026-12-10 · App 0.2.27 / Connector 0.1.35 已发布）
 
-- 本轮不新增依赖、基础设施、schema 或配置项，不减少功能、历史、诊断能力或刷新频率；未提交、未部署中转；已在指定真机同签名原地安装正常优化 release：0.2.26-dev / code29，首次安装与 CE/de 数据目录标识未变。
-- **手机持久化**：[EventPersistence](<app/lib/core/event_persistence.dart>) 按既有 64 条 / 200 ms 合并提交，UI/credit 即时处理；按会话分事务、写链串行。失败会话本轮不确认后续批，其他会话继续；关闭排空，新连接从未前进水位重放。
-- **同批字段完整**：[StoreItemPersister](<app/lib/data/store.dart#L244-L277>) 滚动合并同 itemId，工具调用/结果只写最终行；真封箱 → 分域 SQLite → 关闭 → 重开后名字/参数/结果和尾批完整。
-- **旧连接收尾**：[同步客户端](<app/lib/core/sync_client_impl.dart>) 的加解密异步完成复核当前密码器；旧消息和旧确认不进入新连接。两条故障注入回归先红后绿。
-- **流式复制**：[LiveMessageAssembler](<app/lib/core/live_message.dart#L71-L142>) 复用未变化的思考/正文段，每个显示 delta 仍交付完整双段；[瞬时事实](<app/lib/core/recovery.dart#L187-L196>) 写时冻结、读时复用。
-- **连接器**：[续接缓冲](<connector/src/session-buffer.ts#L206-L233>) 按缺失后缀定位，完整连续性验证不变；[订阅展开](<connector/src/session-subscriptions.ts#L294-L300>) 的 anchor 不再序列化正文。
-- **中转**：[实时额度读取](<relay/src/accounts/db.ts#L366-L372>) 只查 quota_bytes，不构造完整用户、不缓存；认证/停用/role、null/undefined、overrides 和触顶行为保持。
+- 性能补丁代码提交 `da1fc82659b1e6c118df232499ba295d97096654` 已推 main，[v0.2.27](<https://github.com/Imzl-zl/deepseek-harness-mobile/releases/tag/v0.2.27>) 指向该已验证提交。
+- [main CI](<https://github.com/Imzl-zl/deepseek-harness-mobile/actions/runs/48536325105>)、[发行构建](<https://github.com/Imzl-zl/deepseek-harness-mobile/actions/runs/48537877106>)、[npm 发布](<https://github.com/Imzl-zl/deepseek-harness-mobile/actions/runs/48537877590>) 均成功。
+- GitHub latest 是 v0.2.27，三 ABI APK 与插件 tgz 齐全；npm latest 为 [dsh-mobile-connector@0.1.35](<https://www.npmjs.com/package/dsh-mobile-connector/v/0.1.35>)，gitHead 与标签代码提交相同。
+- APK 应用 ID/签名/大小/SHA-256 已核验；实际 code 为 arm64-v8a 2030、armeabi-v7a 1030、x86_64 4030（SDK ABI 偏移 + Release run30），见 [发行核验数据](<docs/performance/2026-12-10/release-verification.json>)。
+- 未新增依赖、基础设施、schema 或用户配置，不减少功能/历史/诊断能力或刷新频率；本次发布不自动部署在线中转，也未重启 DSH 宿主。
+- 指定手机先前已原地安装正常优化 release 0.2.26-dev / code29，首次安装与私有数据目录标识保持；这不是 GitHub 新发行的安装记录，本次发布未再次操作手机安装。
 
-## 本轮证据
+## 已落地的热点与正确性
 
-- App：`flutter test --no-pub --timeout 60s` **2095/2095**；全量 Dart 分析无问题；改动文件已格式化。
-- connector：类型检查与 build 通过，全量 **995/995**；固定 Node 24.21.0。工程 pin 与加载的 pnpm 不同时使用既有 `--pm-on-fail=ignore`，没有自动下载或改配置。
-- relay：类型检查通过，全量 **196/196**，含真实 HTTP / paired WS 即时调额和下一整帧触顶收口。
-- 协议：fixtures **454** / loopback **26** / 密码学向量 **49** / P2P 向量 **42** 全绿。
-- 平台边界 **1051**、尺寸棘轮、RPC 单调用、脚本路径、diff-check 通过；核心类仍 61 方法，文件预算收紧到 2000。
-- 真 SQLite 五轮交替中位：256 独立消息 **990.020 → 23.549 ms**；256 工具调用/结果事件 **952.619 → 19.099 ms**；事务 **256 → 4**，全部重开结果一致。
-- connector 同 HEAD 源码差分：**44,595** 次缓冲比较与 **15** 个订阅 trace 一致；10k 全历史展开 **21.495 → 10.623 ms**。尾补 1 条序号读取 **10003 → 2**；全缓冲校验仍 O(N)，不宣称普遍提速。
-- Dart 累加器：128 Ki 字符思考后 1000 正文 delta **13.075 → 5.141 ms**，每帧等价；不变思考的新串字符累计 **131,072,000 → 0**。
-- quota 100k 次真实内存 SQLite 查询 **220.260 → 100.659 ms**，逐项三态及即时变更一致。
-- 上述桌面数据只代表本地路径；[真机汇总](<docs/performance/2026-12-10/comparison.json>) 另已验证 Android arm64 profile：原生 256 条/256 事务 **1209.427 → 72.709 ms**（新 4 事务），长思考续流 **13.370 → 4.824 ms**，交替流 **7.283 → 5.796 ms**。原生每轮读回/重开、流式精确输出均一致。
-- 本轮手机后来进入锁屏，真实 UI 帧收集未执行，不提供帧/可归因内存改善结论；本地热点不是联网业务延迟。测完已恢复正常 release，不卸载/清数据/发 App 模型请求；记录见 [真机验证笔记](<.agents/notes/implemented/2026-12-10-real-device-performance-validation.md>)。
+- [EventPersistence](<app/lib/core/event_persistence.dart>) 按既有 64 条 / 200 ms 合并提交；UI/credit 即时处理，按会话分事务、写链串行，失败会话本轮不越过后续批，其他会话继续；关闭/重连排空。
+- [存储合并](<app/lib/data/store.dart#L244-L277>) 滚动合并同 itemId 只写最终行，调用/结果字段完整；[同步客户端](<app/lib/core/sync_client_impl.dart>) 旧连接迟到加解密不进入新通道。
+- [LiveMessageAssembler](<app/lib/core/live_message.dart#L71-L142>) 复用未变化的双段文本；[瞬时事实](<app/lib/core/recovery.dart#L187-L196>) 写时冻结、读时复用，不新增业务真值。
+- [连接器续接](<connector/src/session-buffer.ts#L206-L233>) 只定位缺失后缀，整段连续性验证保持；[anchor](<connector/src/session-subscriptions.ts#L294-L300>) 不重复展开正文。
+- [中转额度](<relay/src/accounts/db.ts#L366-L372>) 只读必要列，仍实时查询、无缓存；认证/停用/role、三态和超额判据保持。
 
-## 决策归宿
+## 验证证据
 
-- [批量持久化、失败隔离与旧连接收尾](<.agents/notes/implemented/2026-12-10-mobile-persistence-batching.md>)。
-- [续接与单次序列化](<.agents/notes/implemented/2026-12-10-connector-session-hot-paths.md>)。
-- [未变化文本段复用与内存代价](<.agents/notes/implemented/2026-12-10-live-message-snapshot-reuse.md>)。
-- [额度窄读、不缓存](<.agents/notes/implemented/2026-12-10-relay-quota-narrow-read.md>)。
+- 新鲜本地 App **2095/2095**、connector **995/995** 并 type/build 通过、relay **196/196** 并 type 通过；Dart format447文件0变化、全量分析0问题。
+- 协议 fixtures **454** / loopback **26** / crypto **49** / P2P **42**、平台边界 **1051**、尺寸、RPC单调用、图标、脚本路径、diff-check 通过。
+- 核心类仍61方法，文件尺寸预算收紧到2000。两条旧连接在途故障、失败不越过、同批字段合并均先红后绿；真封箱 → 分域SQLite → 关闭/重开完整。
+- 桌面五轮中位：独立256消息 990.020 → 23.549ms，工具256事件 952.619 → 19.099ms；事务256→4。
+- connector 对原 HEAD 44,595次buffer与15个订阅trace差分一致；10k全展开21.495→10.623ms；尾补1条seq读取10003→2，全重放仍O(N)。
+- [去标识化真机原始证据](<docs/performance/2026-12-10/README.md>) 已版本化：native256条旧256事务1209.427→新4事务72.709ms；长思考1128delta13.370→4.824ms；交替1000delta7.283→5.796ms，完整性验证一致。
+- 这些仅是热点观测；组间锁屏/前台、GC和调度未严格固定，不是整机/联网业务倍数。UI帧时间与可归因RAM仍未完整实测，已在发行说明明示。
 
-## 保留的连接基线与未验证项
+## 清理与边界
 
-- `connectionMode`（auto/lan/relay）仍是唯一连接策略入口；配对自动选择策略允许的可用路由，局域网优先。
-- P2P 两端内核、协商、触发、换腿、连接卡与 enableP2p 已接线；复用既有重新握手与水位续接。
-- 上轮 2026-12-08 记录已证明同一 WiFi 的局域网直连和强制 relay 后切到 P2P；**跨 NAT 未验**，本轮真机只测本地热点且不改线上，不能作为公网直连证据。
-- 上轮内置 STUN 外网无应答，尚无本轮证据确认安全组放行；实际网络结果需账号持有人或外网实测确认。
-- ARQ 仍无拥塞控制，只有接收窗口背压；P2P 后台保活与 NAT 场景仍沿用现有边界。
-- LiveMessage 缓存可能额外保留当前两段平面串；减少累计复制不等于绝对 RAM 下降。
-- 诊断 job/presence 全量历史未截断，避免减少诊断功能。SessionStore 的全表排序仍有候选优化，但乱序/同 seq 等价性与真实收益需单独验证。
+- 临时基线 Git 登记/分支/全部文件/空目录及父目录已清理；占用者确认为本轮 ADB 目录句柄，无转发时重启该开发服务后释放，ADB与设备识别已恢复。
+- 本轮 [生成证据](<docs/performance/2026-12-10/comparison.json>) 保留在docs；app/build的临时探针、测试APK、下载核验副本与日志已清除。签名密钥/配置内容未变，依赖、Windows插件链接及历史协作备份保留。
+- Live文本缓存可能额外保留当前平面串，不宣称绝对RAM下降；诊断全量历史未截断。SessionStore增量排序仍是候选。
+- connectionMode仍唯一策略入口；P2P内核/协商/换腿已接线，跨NAT未验证；先前STUN外网无应答尚无新放行证据，本次未改在线服务。
 
 ## 下一步
 
-当前指定手机已装正常优化 release；下一步先让手机保持解锁并恢复真实会话连接，再测端到端补历史、帧时间和内存，之后决定长列表等下一批。补丁版本已准备，先推 main 并等对应 CI 成功，再走 v0.2.27 标签发布；临时工具待清理，测量证据已保存在 docs/performance/2026-12-10，签名密钥不清理。临时基线分支及文件已清理，空目录仍待释放。
+保持手机解锁并恢复真实会话连接后，再验证联网补历史、滚动帧与内存；之后决定长列表等下一批优化。发布不等于在线中转已升级。

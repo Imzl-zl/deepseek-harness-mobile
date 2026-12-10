@@ -1,0 +1,46 @@
+{
+  "assets": [
+    {
+      "name": "dsh-mobile-connector-0.1.35.tgz",
+      "digest": "sha256:3db339a1c719d7e6fa29eaa1b3d20e4e700b84a3b12bb8253b58502a7a0f8359",
+      "size": 228240,
+      "url": "https://github.com/Imzl-zl/deepseek-harness-mobile/releases/download/v0.2.27/dsh-mobile-connector-0.1.35.tgz"
+    },
+    {
+      "size": 28802492,
+      "digest": "sha256:d6eb8628a268ea7d414db3967dffb4edddc950a415dd41783872fc342c76c8bb",
+      "versionName": "0.2.27",
+      "certificateMatched": true,
+      "applicationId": "io.github.imzlzl.dsh_mobile",
+      "url": "https://github.com/Imzl-zl/deepseek-harness-mobile/releases/download/v0.2.27/dsh-mobile-v0.2.27-arm64-v8a.apk",
+      "versionCode": 2030,
+      "name": "dsh-mobile-v0.2.27-arm64-v8a.apk"
+    },
+    {
+      "size": 25081900,
+      "digest": "sha256:c5c8d01328305796bb058b4bf15643af833dfca54e2a39ab22b99f59fbd1ecd4",
+      "versionName": "0.2.27",
+      "certificateMatched": true,
+      "applicationId": "io.github.imzlzl.dsh_mobile",
+      "url": "https://github.com/Imzl-zl/deepseek-harness-mobile/releases/download/v0.2.27/dsh-mobile-v0.2.27-armeabi-v7a.apk",
+      "versionCode": 1030,
+      "name": "dsh-mobile-v0.2.27-armeabi-v7a.apk"
+    },
+    {
+      "size": 31292858,
+      "digest": "sha256:4557bdcbf16190cc23d948ded5e46675b2253b47e76b17a5def1f341509bb502",
+      "versionName": "0.2.27",
+      "certificateMatched": true,
+      "applicationId": "io.github.imzlzl.dsh_mobile",
+      "url": "https://github.com/Imzl-zl/deepseek-harness-mobile/releases/download/v0.2.27/dsh-mobile-v0.2.27-x86_64.apk",
+      "versionCode": 4030,
+      "name": "dsh-mobile-v0.2.27-x86_64.apk"
+    }
+  ],
+  "releaseRun": "https://github.com/Imzl-zl/deepseek-harness-mobile/actions/runs/48537877106",
+  "npmVersion": "0.1.35",
+  "ciRun": "https://github.com/Imzl-zl/deepseek-harness-mobile/actions/runs/48536325105",
+  "sourceCommit": "da1fc82659b1e6c118df232499ba295d97096654",
+  "baseRunNumber": 30,
+  "tag": "v0.2.27"
+}
