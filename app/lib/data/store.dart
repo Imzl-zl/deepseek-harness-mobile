@@ -257,17 +257,22 @@ class StoreItemPersister implements ItemPersister {
     final previous = await store.payloadsOf(sid, <String>{
       for (final event in events) event.itemId,
     });
-    await store.commit(sid, <StoredItem>[
-      for (final event in events)
-        StoredItem(
-          itemId: event.itemId,
-          sid: sid,
-          seq: event.seq,
-          kind: event.type,
-          payloadJson: _mergedPayload(previous[event.itemId], event.data),
-          updatedAt: now,
+    // Note: 同批更新滚动合并且只写最终行，见 .agents/notes/implemented/2026-12-10-mobile-persistence-batching.md。
+    final merged = <String, StoredItem>{};
+    for (final event in events) {
+      merged[event.itemId] = StoredItem(
+        itemId: event.itemId,
+        sid: sid,
+        seq: event.seq,
+        kind: event.type,
+        payloadJson: _mergedPayload(
+          merged[event.itemId]?.payloadJson ?? previous[event.itemId],
+          event.data,
         ),
-    ], seq);
+        updatedAt: now,
+      );
+    }
+    await store.commit(sid, merged.values.toList(growable: false), seq);
   }
 }
 

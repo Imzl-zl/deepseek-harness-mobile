@@ -102,6 +102,8 @@ export interface AccountsDb {
   createUser(input: CreateUserInput, options?: { maxAccounts?: number | null }): PublicUser
   findByEmail(email: string): UserRecord | undefined
   findById(id: string): UserRecord | undefined
+  /** 同步读取实时额度；`null` = 明确不限，`undefined` = 用户不存在。 */
+  quotaBytesOf(id: string): number | null | undefined
   listUsers(limit: number): PublicUser[]
   countUsers(): number
   updateLastLogin(id: string, at: number): void
@@ -268,6 +270,7 @@ export function createAccountsDb(path: string): AccountsDb {
   `)
   const selectUserByEmail = db.prepare('SELECT * FROM users WHERE email = ?')
   const selectUserById = db.prepare('SELECT * FROM users WHERE id = ?')
+  const selectQuotaById = db.prepare('SELECT quota_bytes FROM users WHERE id = ?')
   const selectUsers = db.prepare(`
     SELECT id, email, email_verified_at, password_hash, display_name, role, status,
            created_at, last_login_at, max_connectors, quota_bytes
@@ -361,6 +364,11 @@ export function createAccountsDb(path: string): AccountsDb {
     findById(id) {
       const row = selectUserById.get(id)
       return row === undefined ? undefined : rowToUser(row)
+    },
+
+    quotaBytesOf(id) {
+      const row = selectQuotaById.get(id)
+      return row === undefined ? undefined : numberOrNull(row['quota_bytes'])
     },
 
     listUsers(limit) {

@@ -77,6 +77,42 @@ test('subscribe：开启快照的补课事件**逐条**展开成 ev，并回水�
   )
 })
 
+test('开启快照和后续事件的载荷各只序列化一次，anchor 不再消耗正文', async () => {
+  const { source, streams, addressOf } = createControllableSessionSource()
+  const sink = collector()
+  const buffer = createSessionBuffer({ pairedDevices: () => ['dev-1'] })
+  const subscriptions = createSessionSubscriptions({
+    source, addressOf, send: sink.send, waitWritable: flush, buffer,
+  })
+  const pending = subscriptions.subscribe({ sid: 's', dshSessionId: 'd' })
+  await flush()
+  let serializations = 0
+  const payload = (seq: number) => ({
+    seq,
+    toJSON() {
+      serializations += 1
+      return { seq, text: '正文' }
+    },
+  })
+  streams[0]?.push({
+    ...opening(8, []), hasMore: true, records: [{ event: payload(8) }],
+  } as never)
+  assert.deepEqual(await pending, { since: 8, hasMore: true })
+  streams[0]?.push({ kind: 'event', event: payload(9) as never })
+  await flush()
+  assert.deepEqual(sink.sent.map((frame) => frame.body), [
+    '{"seq":8,"text":"正文"}', '{"seq":9,"text":"正文"}',
+  ])
+  assert.equal(serializations, 2)
+  assert.equal(subscriptions.cursorOf('s'), 8, '开启水位不被后续 event 推进')
+  assert.deepEqual(
+    buffer.tailFrom('s', 7)?.map((item) => item.body),
+    sink.sent.map((frame) => frame.body),
+    '缓冲与出帧共用同一份已序列化正文',
+  )
+  subscriptions.stopAll()
+})
+
 test('subscribe：在途 ask 的事件按**原 seq** 重投，且排在快照之前', async () => {
   const { source, streams, addressOf } = createControllableSessionSource()
   const sink = collector()

@@ -11,6 +11,8 @@
 /// 3. 两段都空时才说「正在生成…」。
 library;
 
+import 'dart:convert';
+
 import 'package:dsh_mobile/core/live_message.dart';
 import 'package:dsh_mobile/ui/chat_turns.dart';
 import 'package:flutter/material.dart';
@@ -31,6 +33,103 @@ Future<void> _pump(WidgetTester tester, Widget child) async {
 }
 
 void main() {
+  group('LiveMessageAssembler 双段快照', () {
+    String delta(String type, String text) => jsonEncode({
+      'chunk': {'type': type, 'text': text},
+    });
+
+    // 两段都至少有两个 part，不能让 StringBuffer 的单 part 快路径冒充缓存。
+    LiveMessageAssembler seeded() => LiveMessageAssembler()
+      ..accept(stream: 1, rev: 0, payload: delta('reasoning-delta', '先想'))
+      ..accept(stream: 1, rev: 1, payload: delta('reasoning-delta', '再想'))
+      ..accept(stream: 1, rev: 2, payload: delta('text-delta', '正文'))
+      ..accept(stream: 1, rev: 3, payload: delta('text-delta', '继续'));
+
+    test('正文继续时复用多片 reasoning，旧快照不变', () {
+      final acc = seeded();
+      final before = acc.message;
+      expect(before, const LiveMessage(reasoning: '先想再想', text: '正文继续'));
+
+      expect(
+        acc.accept(stream: 1, rev: 4, payload: delta('text-delta', '写完')),
+        isTrue,
+      );
+      final after = acc.message;
+      expect(after.reasoning, same(before.reasoning));
+      expect(after.text, '正文继续写完');
+      expect(after.text, isNot(same(before.text)));
+      expect(acc.message.text, same(after.text), reason: '没有新写入的重复读也不重折串');
+      expect(before.text, '正文继续', reason: '已经交出的快照仍然不可变');
+
+      acc.accept(stream: 1, rev: 5, payload: delta('text-delta', '结束'));
+      final continued = acc.message;
+      expect(continued.reasoning, same(before.reasoning));
+      expect(continued.text, '正文继续写完结束');
+    });
+
+    test('思考继续时复用多片 text，两侧写入只使对应段失效', () {
+      final acc = seeded();
+      final before = acc.message;
+      expect(
+        acc.accept(stream: 1, rev: 4, payload: delta('reasoning-delta', '确认')),
+        isTrue,
+      );
+      final reasoningChanged = acc.message;
+      expect(reasoningChanged.text, same(before.text));
+      expect(reasoningChanged.reasoning, '先想再想确认');
+      expect(reasoningChanged.reasoning, isNot(same(before.reasoning)));
+
+      acc.accept(stream: 1, rev: 5, payload: delta('reasoning-delta', '定稿'));
+      final reasoningContinued = acc.message;
+      expect(reasoningContinued.text, same(before.text));
+      expect(reasoningContinued.reasoning, '先想再想确认定稿');
+
+      acc.accept(stream: 1, rev: 6, payload: delta('text-delta', '回答'));
+      final textChanged = acc.message;
+      expect(textChanged.reasoning, same(reasoningContinued.reasoning));
+      expect(textChanged.text, '正文继续回答');
+      expect(before, const LiveMessage(reasoning: '先想再想', text: '正文继续'));
+    });
+
+    test('换 stream 的非显示帧也清空两段，随后仍交出完整双段', () {
+      final acc = seeded();
+      final before = acc.message;
+      expect(
+        acc.accept(stream: 2, rev: 0, payload: jsonEncode({'type': 'start'})),
+        isFalse,
+      );
+      expect(acc.message, const LiveMessage());
+      expect(acc.stream, 2);
+      expect(acc.lastRev, 0);
+
+      acc.accept(stream: 2, rev: 1, payload: delta('reasoning-delta', '重新想想'));
+      expect(acc.message, const LiveMessage(reasoning: '重新想想'));
+      acc.accept(stream: 2, rev: 2, payload: delta('text-delta', '重新回答'));
+      expect(acc.message, const LiveMessage(reasoning: '重新想想', text: '重新回答'));
+      expect(before, const LiveMessage(reasoning: '先想再想', text: '正文继续'));
+    });
+
+    test('rev 跳号清空两段，下一连续帧仍按现有规则接收', () {
+      final acc = seeded();
+      final before = acc.message;
+      expect(
+        acc.accept(stream: 1, rev: 8, payload: delta('reasoning-delta', '丢掉')),
+        isFalse,
+      );
+      expect(acc.message, const LiveMessage());
+      expect(acc.lastRev, 8);
+
+      expect(
+        acc.accept(stream: 1, rev: 9, payload: delta('text-delta', '续接')),
+        isTrue,
+      );
+      expect(acc.message, const LiveMessage(text: '续接'));
+      acc.accept(stream: 1, rev: 10, payload: delta('reasoning-delta', '再想'));
+      expect(acc.message, const LiveMessage(reasoning: '再想', text: '续接'));
+      expect(before, const LiveMessage(reasoning: '先想再想', text: '正文继续'));
+    });
+  });
+
   group('latestCompletedParagraphFirstLine（DSH ReasoningRow.tsx:17-33）', () {
     test('取最后一个已完成段落的首行，而不是第一行', () {
       const reasoning = '开场先想想。\n\n第二段：查了 A 与 B。\n\n第三段还在写';

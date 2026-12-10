@@ -73,10 +73,15 @@ class LiveMessageAssembler {
   int? _lastRev;
   final StringBuffer _reasoning = StringBuffer();
   final StringBuffer _text = StringBuffer();
+  String? _reasoningSnapshot = '';
+  String? _textSnapshot = '';
 
-  /// 当前累积的内容（**不是**第二个来源：每次读都从缓冲区折出来）。
-  LiveMessage get message =>
-      LiveMessage(reasoning: _reasoning.toString(), text: _text.toString());
+  /// 当前内容的不可变快照；只在对应段写入后重折串（`null` = 该段已变化）。
+  // Note: 失效边界与 SDK 证据见 .agents/notes/implemented/2026-12-10-live-message-snapshot-reuse.md。
+  LiveMessage get message => LiveMessage(
+    reasoning: _reasoningSnapshot ??= _reasoning.toString(),
+    text: _textSnapshot ??= _text.toString(),
+  );
 
   /// 当前流 id。
   int? get stream => _stream;
@@ -96,15 +101,13 @@ class LiveMessageAssembler {
       // 换流：上一次尝试结束了。重置累加器（旧内容由持久事件负责替换）。
       _stream = stream;
       _lastRev = null;
-      _reasoning.clear();
-      _text.clear();
+      _clearMessage();
     }
     final last = _lastRev;
     _lastRev = rev;
     if (last != null && rev != last + 1) {
       // 跳跃：丢弃已累积内容并**停止渲染**，等持久事件到达。
-      _reasoning.clear();
-      _text.clear();
+      _clearMessage();
       return false;
     }
 
@@ -121,13 +124,21 @@ class LiveMessageAssembler {
     switch (type) {
       case 'text-delta':
         _text.write(text);
+        _textSnapshot = null;
         return true;
       case 'reasoning-delta':
         _reasoning.write(text);
+        _reasoningSnapshot = null;
         return true;
       default:
         return false;
     }
+  }
+
+  void _clearMessage() {
+    _reasoning.clear();
+    _text.clear();
+    _reasoningSnapshot = _textSnapshot = '';
   }
 
   /// 取载荷里的 `chunk` 对象；读不懂时返回空表（**停在当前内容**，不断连）。

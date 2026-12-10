@@ -205,10 +205,10 @@ export async function startRelay(options: RelayServerOptions): Promise<RelayServ
     ...(accountsRuntime === undefined ? {} : {
       // 账号额度优先于配置文件：新注册的人有默认额度，不必把每个人写进 `quota.owners`。
       // `null` = 明确不限；`undefined` = 回落配置（旧 owner 字符串走这条路）。
+      // Note: 每帧窄读、不缓存 —— 见 .agents/notes/implemented/2026-12-10-relay-quota-narrow-read.md
       limitOfSubject: (subject: string) => {
         if (!subject.startsWith('user:')) return undefined
-        const user = accountsRuntime.db.findById(subject.slice('user:'.length))
-        return user === undefined ? undefined : user.quotaBytes
+        return accountsRuntime.db.quotaBytesOf(subject.slice('user:'.length))
       },
       isKnownSubject: (subject: string) =>
         subject.startsWith('user:') && accountsRuntime.db.findById(subject.slice('user:'.length)) !== undefined,

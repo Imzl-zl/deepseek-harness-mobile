@@ -31,7 +31,7 @@
  *
  * 取舍与被否方案：`.agents/notes/implemented/2026-10-01-session-subscriptions.md`
  */
-import { resolveSessionAddress, type SessionFrame } from './dsh/sessions.js'
+import type { SessionFrame } from './dsh/sessions.js'
 import type { SessionAddress } from '@deepseek-ai/dsh-api-session-controller/types'
 import type { ChannelLogger } from './observability.js'
 import type { SessionBuffer } from './session-buffer.js'
@@ -135,12 +135,6 @@ export interface SessionSubscriptions {
   readonly active: number
 }
 
-/** 出站帧的展开结果：一条上游帧可以展开成多条（开启快照的补课事件）。 */
-interface Expanded {
-  out: readonly SessionOutbound[]
-  anchor?: SessionSubscriptionReply
-}
-
 /**
  * 内部流的一帧：上游帧，或**缓冲里补发的那一段**。
  *
@@ -188,68 +182,51 @@ export function createSessionSubscriptions(
       ...(options.log === undefined ? {} : { log: options.log }),
     })
 
-  /** 把一条上游帧展开成若干出站帧（纯函数，便于单测）。 */
-  function expand(sid: string, frame: SessionStreamFrame): Expanded {
+  /** 把一条上游帧展开成若干出站帧。 */
+  function expand(sid: string, frame: SessionStreamFrame): readonly SessionOutbound[] {
     if (frame.kind === 'buffered') {
       // 缓冲里补发的一段：`body` 已经是最终载荷，直接用。
-      return { out: [{ sid, t: 'ev', seq: frame.seq, body: frame.body }] }
+      return [{ sid, t: 'ev', seq: frame.seq, body: frame.body }]
     }
     switch (frame.kind) {
       case 'opening':
-        return {
-          anchor: { since: frame.cursor, hasMore: frame.hasMore },
-          // 补课事件逐条发：少发一条，手机从旧水位恢复时就**丢一条事件**。
-          out: frame.records.map((record) => ({
-            sid,
-            t: 'ev' as const,
-            seq: record.event.seq,
-            body: JSON.stringify(record.event),
-          })),
-        }
+        // 补课事件逐条发：少发一条，手机从旧水位恢复时就**丢一条事件**。
+        return frame.records.map((record) => ({
+          sid,
+          t: 'ev' as const,
+          seq: record.event.seq,
+          body: JSON.stringify(record.event),
+        }))
       case 'event':
-        return {
-          out: [{ sid, t: 'ev', seq: frame.event.seq, body: JSON.stringify(frame.event) }],
-        }
+        return [{ sid, t: 'ev', seq: frame.event.seq, body: JSON.stringify(frame.event) }]
       case 'live': {
         const stream = streamIdOf(frame.frame.attemptId)
         switch (frame.frame.type) {
           case 'start':
-            return {
-              out: [
-                {
-                  sid,
-                  t: 'live',
-                  stream,
-                  rev: 0,
-                  body: JSON.stringify({ type: 'start', turn: frame.frame.turn, step: frame.frame.step }),
-                },
-              ],
-            }
+            return [{
+              sid,
+              t: 'live',
+              stream,
+              rev: 0,
+              body: JSON.stringify({ type: 'start', turn: frame.frame.turn, step: frame.frame.step }),
+            }]
           case 'chunk':
-            return {
-              out: [
-                {
-                  sid,
-                  t: 'live',
-                  stream,
-                  // `index` 是尝试内递增的块号：正好满足手机侧 `rev == last + 1` 的追加判据。
-                  rev: frame.frame.index,
-                  body: JSON.stringify({ type: 'chunk', time: frame.frame.time, chunk: frame.frame.chunk }),
-                },
-              ],
-            }
+            return [{
+              sid,
+              t: 'live',
+              stream,
+              // `index` 是尝试内递增的块号：正好满足手机侧 `rev == last + 1` 的追加判据。
+              rev: frame.frame.index,
+              body: JSON.stringify({ type: 'chunk', time: frame.frame.time, chunk: frame.frame.chunk }),
+            }]
           case 'end':
-            return {
-              out: [
-                {
-                  sid,
-                  t: 'live',
-                  stream,
-                  rev: frame.frame.index,
-                  body: JSON.stringify({ type: 'end', outcome: frame.frame.outcome }),
-                },
-              ],
-            }
+            return [{
+              sid,
+              t: 'live',
+              stream,
+              rev: frame.frame.index,
+              body: JSON.stringify({ type: 'end', outcome: frame.frame.outcome }),
+            }]
         }
       }
     }
@@ -314,12 +291,13 @@ export function createSessionSubscriptions(
             yield frame
           }
         },
-        outOf: (frame) => expand(input.sid, frame).out,
+        outOf: (frame) => expand(input.sid, frame),
         anchorOf: (frame) => {
-          const expanded = expand(input.sid, frame)
+          // Note: anchor 只读 metadata，不展开正文 —— 见 .agents/notes/implemented/2026-12-10-connector-session-hot-paths.md。
+          if (frame.kind !== 'opening') return undefined
           // 顺手记住水位：`session.page` 要用它当 `throughSeq`（退订后也留着）。
-          if (expanded.anchor !== undefined) cursors.set(input.sid, expanded.anchor.since)
-          return expanded.anchor
+          cursors.set(input.sid, frame.cursor)
+          return { since: frame.cursor, hasMore: frame.hasMore }
         },
         // 会话流没有终止帧：它一直推到手机退订或连接断开。
         isTerminal: () => false,

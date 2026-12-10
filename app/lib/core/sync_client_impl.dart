@@ -26,6 +26,7 @@ import 'connection.dart';
 import 'connection_resources.dart';
 import 'errors.dart';
 import 'event_fields.dart';
+import 'event_persistence.dart';
 import 'flow.dart';
 import 'frame.dart';
 import 'handshake_driver.dart';
@@ -77,6 +78,18 @@ class _SyncClient
       if (!_stateController.isClosed) _stateController.add(to);
       _onStateChanged(from, to);
     });
+    final persister = _deps.persistence;
+    _persistence = persister == null
+        ? null
+        : EventPersistence(
+            persister: persister,
+            schedule: _schedule,
+            committed: (sid, seq) {
+              _deps.session.commit(sid, seq);
+              _persistedFrame(sid, _sinceOf(sid));
+            },
+            failed: (error) => _lastPersistError = error,
+          );
     // **把出帧口装到队列上**（§5.6）。
     //
     // 这里而不是装配点：只有本类知道"帧怎么发"（要过流控窗口、走 `_write`、
@@ -113,6 +126,7 @@ class _SyncClient
   final ConnectionMachine _machine;
   final Backoff _backoff;
   final Keepalive _keepalive;
+  late final EventPersistence? _persistence;
 
   late final StreamController<ConnectionState> _stateController;
 
@@ -324,6 +338,7 @@ class _SyncClient
     _cancelBackoff = null;
     _closeTransport();
     _enterClosed();
+    await _persistence?.drain();
   }
 
   /// 用户主动断开过（UI 据此说"已按你的要求断开"）。
@@ -382,12 +397,12 @@ class _SyncClient
 
   Future<void> _connect() async {
     if (_closed) return;
-    // **这一轮的代号**：拨号要跨 `await`，而"上一轮的收口 / 定时器 / 保持在途的
-    // 拨号"都可能在这期间落地。过期的那一轮回来后**不许再动连接**
-    // （否则就是"backoff → handshake"这种非法迁移，真机实测每轮重连都撞）。
-    // 同一个手法在电脑侧的 `connection-scope.ts` 里叫 `generation`。
+    // _attemptSeq 作废旧拨号（见字段说明），等待写链后也必须复核。
     final attempt = ++_attemptSeq;
     _machine.to(ConnectionState.connecting);
+    // 旧写链先排空，新的 sync.hello 才能报告准确的落盘水位。
+    await _persistence?.beginRun();
+    if (_closed || attempt != _attemptSeq) return;
     // 每次建连换**一整份**每连接资源（新密钥、新计数器、新分帧器）—— §4.2。
     _res = ConnectionResources();
 
@@ -418,11 +433,8 @@ class _SyncClient
       return;
     }
 
-    // 拨号回来了：这一轮仍是当前那一轮，才把流交出去并进握手态。
-    //
-    // 过期的那一轮**什么都不做**：它的 socket 由拨号层自己收（下一次 `connect()`
-    // 开头的 `_disposeActive` 会关掉"当前活跃"的那条），这里绝不能去关整个传输 ——
-    // 那会把**新一轮**刚赢下来的 socket 一起关掉（同一个 transport 实例）。
+    // 过期拨号的 socket 由传输层收尾；此处不能 close 整个 transport，
+    // 否则会关掉新一轮刚赢下来的 socket。
     if (_closed || attempt != _attemptSeq) return;
     _res.attachSubscription(
       events.listen(
@@ -639,8 +651,12 @@ class _SyncClient
     unawaited(
       codec
           .openFrame(frame, box)
-          .then((plaintext) => _handleOpened(frame, plaintext))
+          .then((plaintext) {
+            if (_closed || !identical(codec, _res.box)) return;
+            _handleOpened(frame, plaintext);
+          })
           .catchError((Object error) {
+            if (_closed || !identical(codec, _res.box)) return;
             _protocolFailure(
               error is ProtocolException
                   ? error
@@ -767,9 +783,11 @@ class _SyncClient
     if ('${wire['t']}' == 'req') _recordRequest('${wire['box'] ?? ''}');
     try {
       final box = await codec.sealFrame(wire, '${wire['box'] ?? ''}');
+      if (_closed || !identical(codec, _res.box)) return false;
       _write(<String, Object?>{...wire, 'box': box});
       return true;
     } catch (error) {
+      if (_closed || !identical(codec, _res.box)) return false;
       // 封箱失败（比如 nonce 绊线）：这一帧不发，并吵一声。
       _protocolFailure(
         error is ProtocolException
@@ -891,8 +909,7 @@ class _SyncClient
     // **落盘后才发 `persisted`**（§5.3）：水位永不超过落盘内容。
     //
     // 这一步是**异步**的（要落盘），而 `_dispatch` 是同步的 —— 所以不 `await`，
-    // 由 `_sendPersisted` 自己在落盘完成后发帧。顺序由 `_persistChain` 串起来
-    // （见那一处：落盘必须**按到达顺序**做，否则水位会倒退）。
+    // 由 EventPersistence 按会话合并、串行提交，成功之后才累计确认。
     _sendPersisted(sid, event, seq);
   }
 
@@ -1008,21 +1025,6 @@ class _SyncClient
     return _BackfillOutcome.filled;
   }
 
-  /// 落盘的串行链。
-  ///
-  /// ## 为什么必须串行
-  ///
-  /// 事件逐条到达，而落盘是异步的。若并发落盘，两次 `commit` 的完成顺序可能与
-  /// 到达顺序不同 —— 而 `commit` 会把水位**取最大**。
-  /// 于是"后到的先写完"不会出错，但"先到的后写完"会让**先发出去的 `persisted`
-  /// 带了较大的 seq**，之后那批较小的又被写一次（幂等，无害）。
-  ///
-  /// 真正的风险是反过来的：若实现是"覆盖水位"而不是"取最大"，
-  /// 并发会让水位**倒退**，而电脑已经按较大的水位裁过缓冲了 —— 那段数据永久丢失。
-  ///
-  /// 所以这里串起来，**让 `core/` 不依赖存储实现的那个细节**。
-  Future<void> _persistChain = Future<void>.value();
-
   void _onLive(Map<String, Object?> frame, String plaintext) {
     final sid = frame['sid'];
     final stream = frame['stream'];
@@ -1057,46 +1059,21 @@ class _SyncClient
     );
   }
 
-  /// 把一条事件落盘，**成功后**才发 `persisted`。
-  ///
-  /// ## 这一步是本文件里最容易写成谎话的地方
-  ///
-  /// 契约 §5.3 的原文是"`ev` 落盘后才发 `persisted`"。
-  /// 早先的实现在这里只调了一次内存里的 `commit` 就发帧 ——
-  /// 于是**水位是假的**：手机告诉电脑"我到 `seq` 了"，
-  /// 电脑据此裁掉那边的增量缓冲，而手机其实什么都没存。
-  /// 后果不是当次崩溃，而是**重启后那段数据永久丢失**（源头已经裁掉了）。
-  ///
-  /// ## 落盘失败怎么办
-  ///
-  /// **不发 `persisted`**，并把错误如实抛给上层（记进诊断面）。
-  /// 不发是对的：水位不前进，电脑就会在重连时重发那一段（幂等，安全）。
-  /// 而"落盘失败还发 persisted"是最糟的选择 —— 它把可恢复的失败变成了数据丢失。
+  /// 交给批量写链，事务成功后才累计确认；UI 与 credit 不等待落盘。
+  /// Note: 失败隔离与收尾见 .agents/notes/implemented/2026-12-10-mobile-persistence-batching.md。
   void _sendPersisted(String sid, SessionEvent event, int seq) {
-    final persister = _deps.persistence;
-    if (persister == null) {
-      // 没有落盘缝：发的是"我处理完了"，**不是**"它在盘上了"。
-      // 这只在不关心崩溃恢复的单测里成立（`SyncClientDeps.persistence` 的说明）。
-      _deps.session.commit(sid, seq);
-      _persistedFrame(sid, seq);
+    final persistence = _persistence;
+    if (persistence != null) {
+      persistence.add(sid, event, seq);
       return;
     }
-
-    // 串到链尾：落盘按到达顺序做（见 `_persistChain` 的说明）。
-    _persistChain = _persistChain
-        .then((_) async {
-          await persister.persist(sid: sid, events: [event], seq: seq);
-          // **成功之后**才提交本地水位并发帧。
-          _deps.session.commit(sid, seq);
-          _persistedFrame(sid, seq);
-        })
-        .catchError((Object error) {
-          // 落盘失败：水位不前进、不发帧。如实记进诊断面（不是静默吞掉）。
-          _lastPersistError = error;
-        });
+    // 只给不关心崩溃恢复的单测：确认的是处理完成，不是假装已写盘。
+    _deps.session.commit(sid, seq);
+    _persistedFrame(sid, seq);
   }
 
   void _persistedFrame(String sid, int seq) {
+    if (_closed) return;
     _sendFrame({
       'v': wireVersion,
       't': 'persisted',
@@ -1497,6 +1474,7 @@ class _SyncClient
     _cancelTick = null;
     // 每连接资源一次作废（握手会话 / 密码器 / 收帧订阅）。
     _res.dispose();
+    await _persistence?.drain();
     await _deps.transport.close();
     for (final controller in _sessionControllers.values) {
       await controller.close();
@@ -1615,6 +1593,7 @@ class _SyncClient
   /// 的 `dispose` 说明 —— 那条是被一条重连用例逼出来的）。
   void _enterClosed() {
     _res.dispose();
+    _persistence?.flush();
     _cancelTick?.call();
     _cancelTick = null;
     // **在途请求必须被拒绝**，否则调用方的 `await` 永远不返回
@@ -1641,6 +1620,7 @@ class _SyncClient
     _cancelBackoff = null;
     _closeTransport();
     _enterClosed();
+    await _persistence?.drain();
     if (_machine.isAnyOf([ConnectionState.closed, ConnectionState.backoff])) {
       _machine.to(ConnectionState.idle);
     }

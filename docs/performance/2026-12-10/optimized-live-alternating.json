@@ -1,0 +1,44 @@
+{
+  "schemaVersion": 1,
+  "ok": true,
+  "recordedAt": "2026-12-10T10:31:27.330Z",
+  "op": "live",
+  "vm": {
+    "version": "3.11.5 (stable) (Wed Apr 15 00:36:32 2026 -0700) on \"android_arm64\"",
+    "targetCPU": "arm64",
+    "architectureBits": 64
+  },
+  "result": {
+    "ok": true,
+    "probeVersion": 1,
+    "extension": "ext.dshMobile.perf",
+    "kProfileMode": true,
+    "kReleaseMode": false,
+    "kDebugMode": false,
+    "appMainStarted": true,
+    "syntheticOnly": true,
+    "platform": "android",
+    "op": "live",
+    "metrics": {
+      "scenario": "alternating",
+      "deltas": 1000,
+      "reasoningBlocks": 500,
+      "reasoningCodeUnits": 64000,
+      "textCodeUnits": 64000,
+      "warmup": 3,
+      "rounds": 5,
+      "samplesUs": [
+        5582,
+        5796,
+        6059,
+        4849,
+        10473
+      ],
+      "medianUs": 5796,
+      "exactSnapshotsVerified": 1000,
+      "everyTimedFinalOutputVerified": true,
+      "checksum": 1025984120,
+      "timedScope": "Real LiveMessageAssembler JSON decode + accept + complete snapshot on every delta + checksum; exact string oracle comparisons are outside timing. No network, Flutter rendering or model call."
+    }
+  }
+}

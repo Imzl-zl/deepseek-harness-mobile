@@ -18,6 +18,7 @@ library;
 
 import 'dart:io';
 
+import 'package:dsh_mobile/core/sync_client.dart';
 import 'package:dsh_mobile/data/store.dart';
 import 'package:dsh_mobile/platform/sqflite_item_store.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -192,6 +193,48 @@ void main() {
           ['i8', 'i9', 'i10'],
           reason: 'ORDER BY seq ASC LIMIT n 会取到最旧的 n 条 —— 那正是这个断言要防的',
         );
+      });
+
+      test('批量落盘：同一工具的调用和结果合为一行且不丢字段', () async {
+        final persister = StoreItemPersister(store);
+        await persister.persist(
+          sid: 's',
+          seq: 3,
+          events: const [
+            SessionEvent(
+              itemId: 't:1',
+              type: 'tool/call',
+              seq: 1,
+              time: 1,
+              data: {'name': 'read', 'arguments': 'a.dart', 'step': 1},
+            ),
+            SessionEvent(
+              itemId: 'm:1',
+              type: 'assistant/message',
+              seq: 2,
+              time: 2,
+              data: {'message': 'other'},
+            ),
+            SessionEvent(
+              itemId: 't:1',
+              type: 'tool/result',
+              seq: 3,
+              time: 3,
+              data: {'result': 'ok', 'step': 2},
+            ),
+          ],
+        );
+        final rows = await store.itemsOf('s');
+        expect(rows.map((row) => row.itemId), ['m:1', 't:1']);
+        expect(rows.last.kind, 'tool/result');
+        expect(rows.last.seq, 3);
+        expect(rows.last.toEvent().data, {
+          'name': 'read',
+          'arguments': 'a.dart',
+          'result': 'ok',
+          'step': 2,
+        });
+        expect(await store.cursorOf('s'), 3);
       });
 
       test('条目按 seq 升序返回（与插入顺序无关）', () async {

@@ -1,0 +1,44 @@
+{
+  "schemaVersion": 1,
+  "ok": true,
+  "recordedAt": "2026-12-10T10:31:15.150Z",
+  "op": "health",
+  "vm": {
+    "version": "3.11.5 (stable) (Wed Apr 15 00:36:32 2026 -0700) on \"android_arm64\"",
+    "targetCPU": "arm64",
+    "architectureBits": 64
+  },
+  "result": {
+    "ok": true,
+    "probeVersion": 1,
+    "extension": "ext.dshMobile.perf",
+    "kProfileMode": true,
+    "kReleaseMode": false,
+    "kDebugMode": false,
+    "appMainStarted": true,
+    "syntheticOnly": true,
+    "platform": "android",
+    "op": "health",
+    "metrics": {
+      "ops": [
+        "health",
+        "sqlite",
+        "live",
+        "frameStart",
+        "frameStop"
+      ],
+      "measurementActive": false,
+      "frameWindowActive": false,
+      "sqliteDefaults": {
+        "count": 256,
+        "batch": 64,
+        "warmup": 3,
+        "rounds": 5
+      },
+      "liveScenarios": [
+        "reasoningThenText",
+        "alternating"
+      ]
+    }
+  }
+}

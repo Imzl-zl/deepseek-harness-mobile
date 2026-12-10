@@ -1,0 +1,43 @@
+{
+  "schemaVersion": 1,
+  "ok": true,
+  "recordedAt": "2026-12-10T10:31:26.625Z",
+  "op": "sqlite",
+  "vm": {
+    "version": "3.11.5 (stable) (Wed Apr 15 00:36:32 2026 -0700) on \"android_arm64\"",
+    "targetCPU": "arm64",
+    "architectureBits": 64
+  },
+  "result": {
+    "ok": true,
+    "probeVersion": 1,
+    "extension": "ext.dshMobile.perf",
+    "kProfileMode": true,
+    "kReleaseMode": false,
+    "kDebugMode": false,
+    "appMainStarted": true,
+    "syntheticOnly": true,
+    "platform": "android",
+    "op": "sqlite",
+    "metrics": {
+      "count": 256,
+      "batch": 64,
+      "commitsPerRound": 4,
+      "warmup": 3,
+      "rounds": 5,
+      "samplesUs": [
+        72709,
+        68943,
+        63765,
+        78808,
+        76007
+      ],
+      "medianUs": 72709,
+      "payloadBytes": 232996,
+      "verifiedRowsPerRound": 256,
+      "verifiedBeforeAndAfterReopen": true,
+      "temporaryDirectoryRemoved": true,
+      "timedScope": "Sequential StoreItemPersister.persist including its internal query and native transaction; excludes input generation, open, external verification reads, close and reopen."
+    }
+  }
+}

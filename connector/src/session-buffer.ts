@@ -215,12 +215,14 @@ export function createSessionBuffer(options: SessionBufferOptions): SessionBuffe
         return entry.trimmedTo === since ? [] : undefined
       }
       // 手机手里的水位比我们还新（§5.3：`since` 大于当前 seq → 要求快照）。
-      if (since > last.seq) return undefined
-      if (since === last.seq) return [] // 已经对齐，没有增量
+      const lastSeq = last.seq
+      if (since > lastSeq) return undefined
+      if (since === lastSeq) return [] // 已经对齐，没有增量
 
-      const start = entry.events.findIndex((event) => event.seq === since + 1)
-      // 找不到"接着的那一条"：这一段已经被裁掉，或从来没记过。
-      if (start < 0) return undefined
+      // Note: 按缺失条数定位但仍验证整段 —— 见 .agents/notes/implemented/2026-12-10-connector-session-hot-paths.md。
+      const start = entry.events.length - (lastSeq - since)
+      // 连续后缀必须恰好有 lastSeq - since 条；定位不到完整记录就是覆盖不到。
+      if (start < 0 || !Number.isInteger(start)) return undefined
 
       // **整段都要连续**，不只是头部：中间有洞时宁可要求快照，
       // 也绝不返回残缺增量 —— 那会让手机以为"就这些"，从此停在旧内容上。

@@ -96,3 +96,20 @@ test('账号库：唯一邮箱、会话过期/吊销、限额与角色', () => {
   assert.equal(db.findById(user.id)?.quotaBytes, null)
   db.close()
 })
+
+test('账号额度窄读：数值、null 不限与缺失三态，每次修改后立即可见', (t) => {
+  const db = createAccountsDb(':memory:')
+  t.after(() => db.close())
+  const user = db.createUser({
+    email: 'quota@qq.com', passwordHash: 'scrypt$x', displayName: 'Quota', role: 'user',
+    emailVerifiedAt: 1, maxConnectors: null, quotaBytes: 100,
+  })
+
+  assert.equal(db.quotaBytesOf(user.id), 100, '只读额度 API 必须返回库中的数值')
+  for (const quotaBytes of [2048, null, 0, 1]) {
+    assert.equal(db.setLimits(user.id, { quotaBytes }), true)
+    assert.equal(db.quotaBytesOf(user.id), quotaBytes, '同步读反映刚写入的额度，不缓存')
+  }
+  assert.equal(db.quotaBytesOf('missing-user'), undefined, '缺失不等于明确不限')
+  assert.equal(db.quotaBytesOf("' OR 1=1 --"), undefined, 'id 是绑定参数，不是 SQL')
+})

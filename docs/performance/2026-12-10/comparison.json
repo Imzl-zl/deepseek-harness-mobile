@@ -1,0 +1,96 @@
+{
+  "schemaVersion": 1,
+  "androidVersion": "16",
+  "runtime": "Flutter 3.41.9 / Dart 3.11.5 / Android arm64 profile",
+  "baselineCommit": "e8a72436c3090ddc86c747b3d7ad8c0dce7cc1a8",
+  "sqlite": {
+    "scope": "Sequential StoreItemPersister.persist including its internal query and native transaction; excludes input generation, open, external verification reads, close and reopen.",
+    "beforeBatchSize": 1,
+    "afterBatchSize": 64,
+    "count": 256,
+    "payloadBytes": 232996,
+    "beforeMedianMs": 1209.427,
+    "afterMedianMs": 72.709,
+    "observedRatio": 16.63380049237371,
+    "commitsBefore": 256,
+    "commitsAfter": 4,
+    "beforeSamplesUs": [
+      1037254,
+      1256065,
+      1248365,
+      1068459,
+      1209427
+    ],
+    "afterSamplesUs": [
+      72709,
+      68943,
+      63765,
+      78808,
+      76007
+    ],
+    "beforeBatch64MedianMs": 77.731,
+    "afterBatch1MedianMs": 1123.256,
+    "verifiedBeforeAndAfterReopen": true
+  },
+  "liveReasoningThenText": {
+    "scope": "Real LiveMessageAssembler JSON decode + accept + complete snapshot on every delta + checksum; exact string oracle comparisons are outside timing. No network, Flutter rendering or model call.",
+    "deltas": 1128,
+    "beforeMedianMs": 13.37,
+    "afterMedianMs": 4.824,
+    "observedRatio": 2.7715588723051408,
+    "beforeSamplesUs": [
+      13370,
+      13240,
+      13301,
+      13526,
+      19248
+    ],
+    "afterSamplesUs": [
+      6133,
+      4824,
+      4631,
+      4773,
+      4856
+    ],
+    "outputsEqual": true
+  },
+  "liveAlternating": {
+    "deltas": 1000,
+    "beforeMedianMs": 7.283,
+    "afterMedianMs": 5.796,
+    "observedRatio": 1.2565562456866806,
+    "beforeSamplesUs": [
+      7429,
+      7492,
+      7113,
+      7143,
+      7283
+    ],
+    "afterSamplesUs": [
+      5582,
+      5796,
+      6059,
+      4849,
+      10473
+    ],
+    "outputsEqual": true
+  },
+  "limitations": [
+    "Synthetic native storage/assembler hotspots, not network-to-screen latency",
+    "The native storage probe compares persister batch sizes, not client event-queue scheduling or its 200ms window",
+    "UI frame collection did not run because the combined unlocked-and-DSH-foreground precondition was not met in both attempts",
+    "No causal steady-RAM comparison; lockscreen, GC and device scheduling differ",
+    "App already showed connection unavailable before updates; no host/relay changes or model requests"
+  ],
+  "deviceModel": "23113RKC6C",
+  "restoration": {
+    "release": true,
+    "versionName": "0.2.26-dev",
+    "versionCode": 29,
+    "certificateMatched": true,
+    "firstInstallTimePreserved": true,
+    "privateDataDirectoryIdentifiersPreserved": true,
+    "noUninstall": true,
+    "noClearData": true
+  }
+}

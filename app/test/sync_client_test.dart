@@ -9,6 +9,7 @@ library;
 
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:dsh_mobile/core/box.dart';
@@ -28,11 +29,20 @@ import 'package:dsh_mobile/core/snapshot_digest.dart';
 import 'package:dsh_mobile/core/sync_client.dart';
 import 'package:dsh_mobile/core/sync_client_impl.dart';
 import 'package:dsh_mobile/core/transport.dart';
+import 'package:dsh_mobile/data/host_scope.dart';
+import 'package:dsh_mobile/data/scoped_store.dart';
+import 'package:dsh_mobile/data/store.dart';
+import 'package:dsh_mobile/model/chat_item.dart';
+import 'package:dsh_mobile/platform/sqflite_item_store.dart';
 import 'package:dsh_mobile/wire/events.dart' show kWireEventIdReaders;
 import 'package:dsh_mobile/wire/host_rpc.dart' show WireHostRpc;
 import 'package:dsh_mobile/wire/reading.dart' show WireDiagnostics;
 import 'package:dsh_mobile/wire/rpc/session_page.dart' show WireHistoryReader;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:path/path.dart' as path;
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+
+import 'projection_fixture.dart';
 
 /// 假的传输：把发出去的行记下来，并允许测试"从对端"注入行。
 class FakeTransport implements ChannelTransport {
@@ -207,6 +217,7 @@ void main() {
     bool failConnect = false,
     TransportException? failConnectWith,
     ItemPersister? persistence,
+    BoxCodec Function(SessionKeys)? boxFactory,
   }) {
     final transport = FakeTransport(
       failConnect: failConnect,
@@ -242,7 +253,9 @@ void main() {
         newNonceHex: () => '11' * 32,
         newFrameIdHex: () => 'id${idSeq++}',
       ),
-      box: (keys) => BoxCodec(keys: keys, role: HandshakeRole.initiator),
+      box:
+          boxFactory ??
+          ((keys) => BoxCodec(keys: keys, role: HandshakeRole.initiator)),
       outbox: Outbox(store: store, send: (_) async => false),
       session: session,
       persistence: persistence,
@@ -446,8 +459,10 @@ void main() {
   /// 材料全在测试手里且固定（种子、nonce、pairingId 都是注入的），所以复算一遍即可 ——
   /// **不重新实现协议**，只是把电脑侧该算的那一次算出来（`role: responder`）。
   Future<SessionKeys> sessionKeysFor(FakeTransport transport) async {
-    final helloFrame = transport.frameOf('hello');
-    expect(helloFrame, isNotNull, reason: '要先有 hello 才能复算');
+    final helloFrame = transport.sentFrames
+        .where((f) => f['t'] == 'hello')
+        .lastOrNull;
+    expect(helloFrame, isNotNull, reason: '要先有当前一轮 hello 才能复算');
     final hello = parseHello(helloFrame!['box']! as String);
     return deriveSessionKeys(
       role: HandshakeRole.responder,
@@ -588,16 +603,25 @@ void main() {
     required String itemId,
     int? fc,
     String sid = 's1',
+    BoxCodec? codec,
+    String type = 'assistant/message',
+    Map<String, Object?>? data,
   }) async {
-    final keys = await sessionKeysFor(f.transport);
-    final pc = BoxCodec(keys: keys, role: HandshakeRole.responder);
+    final pc =
+        codec ??
+        BoxCodec(
+          keys: await sessionKeysFor(f.transport),
+          role: HandshakeRole.responder,
+        );
     final event = <String, Object?>{
-      'type': 'assistant/message',
+      'type': type,
       'seq': seq,
       'time': 1000 + seq,
-      'data': {
-        'message': {'id': itemId},
-      },
+      'data':
+          data ??
+          {
+            'message': {'id': itemId},
+          },
     };
     final frame = <String, Object?>{
       'v': 1,
@@ -1441,6 +1465,292 @@ void main() {
           .map((frame) => frame['seq']! as int)
           .toList();
 
+      Future<SqfliteItemStore> openDiskStore() async {
+        sqfliteFfiInit();
+        databaseFactory = databaseFactoryFfi;
+        final tempRoot = await Directory.systemTemp.resolveSymbolicLinks();
+        final dir = await Directory(tempRoot).createTemp('dsh_persist_e2e_');
+        final resolved = await dir.resolveSymbolicLinks();
+        final db = SqfliteItemStore(directory: resolved, fileName: 'test.db');
+        await db.open();
+        addTearDown(() async {
+          await db.close();
+          final current = await dir.resolveSymbolicLinks();
+          stdout.writeln('清理隔离测试库：$current');
+          expect(path.equals(current, resolved), isTrue);
+          expect(path.equals(path.dirname(current), tempRoot), isTrue);
+          expect(path.basename(current).startsWith('dsh_persist_e2e_'), isTrue);
+          await Directory(current).delete(recursive: true);
+        });
+        return db;
+      }
+
+      test('真封箱收帧到分域 SQLite：批次与关闭尾批重开后完整', () async {
+        final db = await openDiskStore();
+        final store = ScopedItemStore(db, const HostScope('pc-A'));
+        final f = buildDeps(persistence: StoreItemPersister(store));
+        final client = createSyncClient(f.deps);
+        addTearDown(client.close);
+        final visible = <int>[];
+        client
+            .sessionUpdates('s1')
+            .listen((d) => visible.addAll(d.events.map((e) => e.seq)));
+        await client.start();
+        await answerHello(f.transport);
+        final pc = BoxCodec(
+          keys: await sessionKeysFor(f.transport),
+          role: HandshakeRole.responder,
+        );
+        await feedEvent(
+          f,
+          1,
+          itemId: 'ignored',
+          codec: pc,
+          type: 'tool/call',
+          data: {
+            'turn': 1,
+            'step': 1,
+            'callId': 'c1',
+            'name': 'read',
+            'arguments': '{"path":"a.dart"}',
+          },
+        );
+        for (var i = 2; i < 64; ++i) {
+          await feedEvent(f, i, itemId: 'm$i', codec: pc);
+        }
+        expect(visible, List.generate(63, (i) => i + 1));
+        expect(await store.cursorOf('s1'), 0);
+        await feedEvent(
+          f,
+          64,
+          itemId: 'ignored',
+          codec: pc,
+          type: 'tool/result',
+          data: {
+            'turn': 1,
+            'step': 1,
+            'message': {
+              'id': 'r1',
+              'role': 'tool',
+              'toolCallId': 'c1',
+              'isError': false,
+              'content': [
+                {'type': 'text', 'text': '文件正文'},
+              ],
+            },
+          },
+        );
+        while (await store.cursorOf('s1') < 64) {
+          await pump(1);
+        }
+        await pump();
+        expect(persistedSeqs(f), [64]);
+        await feedEvent(f, 65, itemId: 'tail', codec: pc);
+        await client.close();
+        await db.close();
+        await db.open();
+        final rows = await store.itemsOf('s1');
+        expect(await store.cursorOf('s1'), 65);
+        expect(rows, hasLength(64));
+        expect(rows.last.itemId, 'm:tail');
+        expect(
+          (await ScopedItemStore(db, const HostScope('pc-B')).itemsOf('s1')),
+          isEmpty,
+        );
+        final event = rows.singleWhere((row) => row.itemId == 't:c1').toEvent();
+        final card =
+            projectEvent(
+                  type: event.type,
+                  seq: event.seq,
+                  time: event.time,
+                  data: event.data,
+                ).item!
+                as ToolCallItem;
+        expect(card.name, 'read');
+        expect(card.summary, contains('a.dart'));
+        expect(card.status, ToolCallStatus.completed);
+        expect(persistedSeqs(f), [64], reason: '关闭的旧连接不再补发尾批确认');
+      });
+
+      test('补历史不等落盘就可见，64 条或 200 ms 才提交并累计确认', () async {
+        final p = _RecordingPersister();
+        final f = buildDeps(persistence: p);
+        final client = createSyncClient(f.deps);
+        final displayed = <int>[];
+        client
+            .sessionUpdates('s1')
+            .listen((d) => displayed.addAll(d.events.map((e) => e.seq)));
+        await client.start();
+        await answerHello(f.transport);
+        final pc = BoxCodec(
+          keys: await sessionKeysFor(f.transport),
+          role: HandshakeRole.responder,
+        );
+        for (var i = 1; i < 64; ++i) {
+          await feedEvent(f, i, itemId: 'm$i', codec: pc);
+        }
+        f.clock.advance(199);
+        expect(displayed, List.generate(63, (i) => i + 1));
+        expect(
+          f.transport.sentFrames.where((f) => f['t'] == 'credit'),
+          hasLength(63),
+        );
+        expect(p.calls, isEmpty);
+        expect(persistedSeqs(f), isEmpty);
+        await feedEvent(f, 64, itemId: 'm64', codec: pc);
+        expect(p.calls.single.events.map((e) => e.seq), [...displayed]);
+        expect(displayed.last, 64);
+        expect(persistedSeqs(f), [64]);
+        await feedEvent(f, 65, itemId: 'm65', codec: pc);
+        f.clock.advance(199);
+        await pump();
+        expect(persistedSeqs(f), [64]);
+        f.clock.advance(1);
+        await pump();
+        expect(persistedSeqs(f), [64, 65]);
+        expect(p.calls.map((c) => c.seq), [64, 65]);
+        await client.close();
+      });
+
+      test('关闭等待已接收的尾批落盘，不在已关闭的连接上补发确认', () async {
+        final gate = Completer<void>();
+        final p = _RecordingPersister(gate: gate);
+        final f = buildDeps(persistence: p);
+        final client = createSyncClient(f.deps);
+        await client.start();
+        await answerHello(f.transport);
+        await feedEvent(f, 1, itemId: 'm1');
+        final closing = client.close();
+        var closed = false;
+        unawaited(closing.then((_) => closed = true));
+        await pump();
+        expect(p.calls.single.events.single.itemId, 'm:m1');
+        expect(closed, isFalse, reason: '不能在磁盘仍在写时报告关闭完成');
+        expect(f.session.sinceOf('s1'), 0);
+        gate.complete();
+        await closing;
+        expect(f.session.sinceOf('s1'), 1);
+        expect(persistedSeqs(f), isEmpty);
+      });
+
+      test('重连等待旧事务结束，新 hello 带真实水位且不混入旧确认', () async {
+        final gate = Completer<void>();
+        final p = _RecordingPersister(gate: gate);
+        final f = buildDeps(persistence: p);
+        final client = createSyncClient(f.deps);
+        await client.start();
+        await answerHello(f.transport);
+        await client.subscribe('s1');
+        await feedEvent(f, 1, itemId: 'm1');
+        final reconnecting = client.reconnect();
+        await pump();
+        expect(f.transport.connectCount, 1, reason: '旧写入还未完成，不该开新流');
+        expect(persistedSeqs(f), isEmpty);
+        gate.complete();
+        await reconnecting;
+        await answerHello(f.transport);
+        final hello = (client as SyncClientProbe).sentRequests.lastWhere(
+          (request) => request['method'] == 'sync.hello',
+        );
+        expect(hello['params'], {
+          'app': 'foreground',
+          'sessions': [
+            {'sid': 's1', 'since': 1},
+          ],
+        });
+        expect(f.transport.connectCount, 2);
+        expect(persistedSeqs(f), isEmpty);
+        await client.close();
+      });
+
+      test('迟到的旧连接解箱结果不进入新连接的渲染和落盘', () async {
+        final opened = Completer<void>();
+        final release = Completer<void>();
+        final p = _RecordingPersister();
+        final f = buildDeps(
+          persistence: p,
+          boxFactory: (keys) => _DelayedOpen(keys, opened, release),
+        );
+        final client = createSyncClient(f.deps);
+        addTearDown(client.close);
+        final deltas = <SessionDelta>[];
+        client.sessionUpdates('s1').listen(deltas.add);
+        await client.start();
+        await answerHello(f.transport);
+        await feedEvent(f, 1, itemId: 'old');
+        await opened.future;
+        await client.reconnect();
+        await answerHello(f.transport);
+        release.complete();
+        await pump();
+        f.clock.advance(200);
+        await pump();
+        expect(deltas, isEmpty, reason: '旧帧的异步完成不属于新连接');
+        expect(p.calls, isEmpty);
+        expect(f.session.sinceOf('s1'), 0);
+        expect(persistedSeqs(f), isEmpty);
+        expect(client.state, ConnectionState.serving);
+      });
+
+      test('迟到的旧连接封箱确认不写进新连接', () async {
+        final sealed = Completer<void>();
+        final release = Completer<void>();
+        final f = buildDeps(
+          persistence: _RecordingPersister(),
+          boxFactory: (keys) => _DelayedPersistedSeal(keys, sealed, release),
+        );
+        final client = createSyncClient(f.deps);
+        addTearDown(client.close);
+        await client.start();
+        await answerHello(f.transport);
+        await feedEvent(f, 1, itemId: 'm1');
+        f.clock.advance(200);
+        await pump();
+        await sealed.future;
+        expect(f.session.sinceOf('s1'), 1);
+        await client.reconnect();
+        await answerHello(f.transport);
+        release.complete();
+        await pump();
+        expect(persistedSeqs(f), isEmpty, reason: '旧密钥的帧不能进入新通道');
+        expect(client.state, ConnectionState.serving);
+      });
+
+      test('同会话失败后不越过缺失的批；不同会话仍能确认，重连可重放', () async {
+        final gate = Completer<void>();
+        final p = _RecordingPersister(failWith: StateError('磁盘满了'), gate: gate);
+        final f = buildDeps(persistence: p);
+        final client = createSyncClient(f.deps);
+        await client.start();
+        await answerHello(f.transport);
+        await feedEvent(f, 1, itemId: 'a');
+        f.clock.advance(200);
+        await pump();
+        p.failWith = null;
+        await feedEvent(f, 2, itemId: 'b');
+        await feedEvent(f, 1, sid: 's2', itemId: 'other', fc: 2);
+        f.clock.advance(200);
+        await pump();
+        expect(p.calls, hasLength(1), reason: '后续批次还在等前一笔慢写入');
+        gate.complete();
+        await pump();
+        expect(f.session.sinceOf('s1'), 0);
+        expect(f.session.sinceOf('s2'), 1);
+        expect(persistedSeqs(f), [1]);
+        expect((client as SyncClientProbe).lastPersistError, isStateError);
+
+        await client.reconnect();
+        await answerHello(f.transport);
+        await feedEvent(f, 1, itemId: 'a');
+        await feedEvent(f, 2, itemId: 'b');
+        f.clock.advance(200);
+        await pump();
+        expect(p.calls.last.events.map((e) => e.itemId), ['m:a', 'm:b']);
+        expect(f.session.sinceOf('s1'), 2);
+        expect(persistedSeqs(f), [1, 2]);
+        await client.close();
+      });
+
       test('持久事件**落盘之后**才发 persisted，且带的是原样的 seq', () async {
         final persister = _RecordingPersister();
         final f = buildDeps(persistence: persister);
@@ -1451,6 +1761,8 @@ void main() {
         await feedEvent(f, 1, itemId: 'm1');
         await pump();
 
+        f.clock.advance(200);
+        await pump();
         expect(persister.calls.length, 1, reason: '应落盘一次');
         expect(persister.calls.single.sid, 's1');
         expect(persister.calls.single.seq, 1);
@@ -1473,6 +1785,8 @@ void main() {
         await feedEvent(f, 1, itemId: 'm1');
         await pump();
 
+        f.clock.advance(200);
+        await pump();
         expect(persister.calls.length, 1, reason: '它确实尝试了落盘');
         expect(
           persistedSeqs(f),
@@ -1498,9 +1812,12 @@ void main() {
         await answerHello(f.transport);
 
         await feedEvent(f, 1, itemId: 'm1');
+        f.clock.advance(200);
         await feedEvent(f, 2, itemId: 'm2');
+        f.clock.advance(200);
         await feedEvent(f, 3, itemId: 'm3');
-        // 等串行链跑完（每条 5 ms 延迟）。
+        f.clock.advance(200);
+        // 三个不同提交窗口：等串行链跑完（每条 5 ms 延迟）。
         await Future<void>.delayed(const Duration(milliseconds: 120));
         await pump();
 
@@ -2455,6 +2772,44 @@ void main() {
   });
 }
 
+/// 只延迟真实解密的完成时机；不替代密码学结果，用于在途异步边界故障注入。
+class _DelayedOpen extends BoxCodec {
+  _DelayedOpen(SessionKeys keys, this.opened, this.release)
+    : super(keys: keys, role: HandshakeRole.initiator);
+
+  final Completer<void> opened;
+  final Completer<void> release;
+
+  @override
+  Future<String> openFrame(Map<String, Object?> frame, String box) async {
+    final plaintext = await super.openFrame(frame, box);
+    if (frame['t'] == 'ev' && !opened.isCompleted) {
+      opened.complete();
+      await release.future;
+    }
+    return plaintext;
+  }
+}
+
+/// 注入真实封箱完成后的延迟，模拟本机密码学边界仍有在途工作。
+class _DelayedPersistedSeal extends BoxCodec {
+  _DelayedPersistedSeal(SessionKeys keys, this.sealed, this.release)
+    : super(keys: keys, role: HandshakeRole.initiator);
+
+  final Completer<void> sealed;
+  final Completer<void> release;
+
+  @override
+  Future<String> sealFrame(Map<String, Object?> frame, String plaintext) async {
+    final box = await super.sealFrame(frame, plaintext);
+    if (frame['t'] == 'persisted' && !sealed.isCompleted) {
+      sealed.complete();
+      await release.future;
+    }
+    return box;
+  }
+}
+
 /// 落盘失败的表（测"落盘失败即拒绝"）。
 class _FailingStore implements OutboxStore {
   @override
@@ -2475,16 +2830,19 @@ class _FailingStore implements OutboxStore {
 /// 它不真存东西 —— 这一层的被测对象是**调用时序**（什么时候发 `persisted`），
 /// 而"真的存进去了没有"由 `store_contract_test.dart` 用真 SQLite 钉住。
 class _RecordingPersister implements ItemPersister {
-  _RecordingPersister({this.failWith, this.delayMs = 0});
+  _RecordingPersister({this.failWith, this.delayMs = 0, this.gate});
 
   /// 给了就让每次落盘抛这个错（测"失败不发 persisted"）。
   ///
   /// 类型是 `Object`：真实落盘失败可能是 `Exception`（IO）也可能是 `Error`
   /// （比如 sqflite 的 `DatabaseException`），而这一层要能表达两种。
-  final Object? failWith;
+  Object? failWith;
 
   /// 每次落盘的延迟（测"串行链"时需要它把顺序问题放大）。
   final int delayMs;
+
+  /// 注入慢磁盘边界，用来确定性地验证关闭/重连是否等在途写入。
+  final Completer<void>? gate;
 
   final List<({String sid, List<SessionEvent> events, int seq})> calls = [];
 
@@ -2495,10 +2853,11 @@ class _RecordingPersister implements ItemPersister {
     required int seq,
   }) async {
     calls.add((sid: sid, events: events, seq: seq));
+    final failure = failWith;
+    if (gate != null) await gate!.future;
     if (delayMs > 0) {
       await Future<void>.delayed(Duration(milliseconds: delayMs));
     }
-    final failure = failWith;
     // 这个假实现**故意**抛给定的东西（可能是 Error 也可能是 Exception，
     // 两种在真实落盘里都会出现）。所以这里明确压掉那条 lint。
     // ignore: only_throw_errors

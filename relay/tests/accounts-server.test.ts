@@ -1,8 +1,10 @@
 /**
  * 账号模式接进真 server 的回归：
- * 登录 → 控制台建令牌 → 控制面首连绑定 `?id=` → 管理员停用 → 连接被收掉。
+ * 登录 → 控制台建令牌 → 首连绑定 `?id=` → 配额实时变更与双向帧 → 管理员停用。
  */
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
+import { once } from 'node:events'
 import { mkdtemp, readFile, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -62,7 +64,39 @@ async function postJson(base: string, path: string, session: Session, body: unkn
   })
 }
 
-test('账号模式：控制台建令牌 → 首连绑定 → 管理员停用收线', async (t) => {
+const postTokenJson = (base: string, path: string, token: string, body: unknown) =>
+  fetch(`${base}${path}`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+    body: JSON.stringify(body),
+  })
+
+async function openSocket(url: string, headers: Record<string, string> = {}): Promise<WebSocket> {
+  const ws = new WebSocket(url, { headers })
+  await once(ws, 'open', { signal: AbortSignal.timeout(2_000) })
+  return ws
+}
+
+async function openPaired(
+  base: string, wsBase: string, control: WebSocket, connectorToken: string, deviceToken: string,
+): Promise<{ device: WebSocket; data: WebSocket; channelId: string }> {
+  const ticketed = await postTokenJson(base, '/ws-ticket', deviceToken, {})
+  assert.equal(ticketed.status, 201)
+  const { ticket } = await ticketed.json() as { ticket: string }
+  const opening = once(control, 'message', { signal: AbortSignal.timeout(2_000) })
+  const device = await openSocket(`${wsBase}/ws/device?ticket=${encodeURIComponent(ticket)}`)
+  const [raw] = await opening
+  const notice = JSON.parse(String(raw)) as { t: string; channelId: string; binding: { purpose: string } }
+  assert.equal(notice.t, 'relay.open')
+  assert.equal(notice.binding.purpose, 'paired')
+  const data = await openSocket(
+    `${wsBase}/ws/connector?dev=dev-quota&channel=${encodeURIComponent(notice.channelId)}`,
+    { authorization: `Bearer ${connectorToken}` },
+  )
+  return { device, data, channelId: notice.channelId }
+}
+
+test('账号模式：建令牌 → 首连绑定 → 配额实时调整 → 管理员停用（真 HTTP/WS）', { timeout: 10_000 }, async (t) => {
   const dir = await mkdtemp(join(tmpdir(), 'dsh-relay-accounts-'))
   const configPath = join(dir, 'relay.config.json')
   await writeFile(configPath, `${JSON.stringify({ tokens: [] }, null, 2)}\n`, 'utf8')
@@ -144,6 +178,7 @@ test('账号模式：控制台建令牌 → 首连绑定 → 管理员停用收�
     authenticate: (token) => table.authenticate(token),
     ownerOf: (connectorId) => table.ownerOf(connectorId),
     accounts: runtime,
+    quota: { period: 'none', enforce: 'cut', defaultBytes: 1, owners: { [user.id]: 2, 'missing-user': 128 } },
   })
   t.after(async () => {
     await relay.close()
@@ -204,6 +239,87 @@ test('账号模式：控制台建令牌 → 首连绑定 → 管理员停用收�
   const state = await stateResponse.json() as { users: { email: string }[] }
   assert.equal(state.users.length, 2)
   assert.equal(state.users.some((row) => row.email === 'a@qq.com'), true)
+
+  // 未覆盖时每次都读账号库：数值优先于配置，缺失才回落到 owner / default。
+  const subject = relay.metering.subjectOf('pc-home')
+  assert.equal(subject, `user:${user.id}`)
+  assert.equal(relay.metering.limitOf(subject), 1024)
+  assert.equal(relay.metering.limitOf('user:missing-user'), 128)
+  assert.equal(relay.metering.limitOf('user:another-missing-user'), 1)
+  assert.equal(relay.metering.limitOf('connector:unowned'), 1)
+
+  const deviceToken = 'local-device-quota-token'
+  const published = await postTokenJson(base, '/devices', firstBody.token, {
+    devices: [{
+      id: 'dev-quota', pairingId: 'pair-quota', devPubEd: 'a'.repeat(64), devPubDh: 'b'.repeat(64),
+      name: '本地配额验证', tokenHash: createHash('sha256').update(deviceToken, 'utf8').digest('hex'),
+    }],
+  })
+  assert.equal(published.status, 201)
+  const paired = await openPaired(base, wsBase, ws, firstBody.token, deviceToken)
+  const firstFrame = JSON.stringify({ v: 1, t: 'ev', sid: 'sid-quota', seq: 1, fc: 1, box: '原子帧' })
+  const firstReceived = once(paired.data, 'message', { signal: AbortSignal.timeout(2_000) })
+  paired.device.send(firstFrame)
+  assert.equal(String((await firstReceived)[0]), firstFrame, '高额度下原样转发')
+  assert.equal(relay.metering.usedOf(subject), Buffer.byteLength(firstFrame, 'utf8'))
+
+  // 外部同步写入也立刻生效，不靠管理面的 overrides，更不靠 TTL。
+  assert.equal(db.setLimits(user.id, { quotaBytes: null }), true)
+  assert.equal(relay.metering.limitOf(subject), null, 'null 明确不限，不能 ?? 回落到配置')
+  const unlimitedFrame = '不限'.repeat(512)
+  const unlimitedReceived = once(paired.device, 'message', { signal: AbortSignal.timeout(2_000) })
+  paired.data.send(unlimitedFrame)
+  assert.equal(String((await unlimitedReceived)[0]), unlimitedFrame)
+  assert.ok(relay.metering.usedOf(subject) > 1024, '双向累计已超过原有限额')
+  assert.equal(paired.device.readyState, WebSocket.OPEN)
+  assert.equal(db.setLimits(user.id, { quotaBytes: 4096 }), true)
+  assert.equal(relay.metering.limitOf(subject), 4096, '从 null 改回数值也立即读到')
+
+  // 管理员改低不会提前截半帧：下一帧恰好用满（>=）时先完整交出，再 cut 两端。
+  const finalFrame = JSON.stringify({ v: 1, t: 'ev', sid: 'sid-quota', seq: 2, fc: 2, box: '最后一整帧' })
+  const loweredQuota = relay.metering.usedOf(subject) + Buffer.byteLength(finalFrame, 'utf8')
+  const lowered = await postJson(base, '/admin/api/users/limits', admin, { id: user.id, quotaBytes: loweredQuota })
+  assert.equal(lowered.status, 200)
+  assert.equal(db.findById(user.id)?.quotaBytes, loweredQuota)
+  assert.equal(paired.device.readyState, WebSocket.OPEN, '调额本身不提前断已有通道')
+  assert.equal(paired.data.readyState, WebSocket.OPEN)
+  const finalReceived = once(paired.data, 'message', { signal: AbortSignal.timeout(2_000) })
+  const deviceClosed = once(paired.device, 'close', { signal: AbortSignal.timeout(2_000) })
+  const dataClosed = once(paired.data, 'close', { signal: AbortSignal.timeout(2_000) })
+  const channelClosed = once(ws, 'message', { signal: AbortSignal.timeout(2_000) })
+  paired.device.send(finalFrame)
+  assert.equal(String((await finalReceived)[0]), finalFrame, '触顶帧仍完整送到对端')
+  for (const [code, reason] of await Promise.all([deviceClosed, dataClosed])) {
+    assert.equal(code, 4003)
+    assert.equal(String(reason), 'rate-limited quota')
+  }
+  const closedNotice = JSON.parse(String((await channelClosed)[0])) as { t: string; channelId: string }
+  assert.equal(closedNotice.t, 'relay.close')
+  assert.equal(closedNotice.channelId, paired.channelId)
+  assert.equal(relay.metering.usedOf(subject), loweredQuota, '每帧只记一次，恰好到上限就断')
+  assert.equal(relay.core.channel(paired.channelId), undefined)
+  const denied = await postTokenJson(base, '/ws-ticket', deviceToken, {})
+  assert.equal(denied.status, 429)
+  const deniedBody = await denied.json() as { error: string; retryAfterMs: number | null }
+  assert.equal(deniedBody.error, 'rate-limited')
+  assert.equal(deniedBody.retryAfterMs, null, 'none 周期不自行恢复')
+
+  // 管理员取消上限后仍不限；运行时覆盖始终优先于之后的库值。
+  const unbounded = await postJson(base, '/admin/api/users/limits', admin, { id: user.id, quotaBytes: null })
+  assert.equal(unbounded.status, 200)
+  assert.equal(db.findById(user.id)?.quotaBytes, null)
+  assert.equal(db.setLimits(user.id, { quotaBytes: 1 }), true)
+  assert.equal(relay.metering.limitOf(subject), null, 'overrides 优先级不变')
+  assert.equal(db.setLimits(user.id, { quotaBytes: null }), true)
+  const resumed = await openPaired(base, wsBase, ws, firstBody.token, deviceToken)
+  const resumedFrame = '取消上限'.repeat(512)
+  const resumedReceived = once(resumed.data, 'message', { signal: AbortSignal.timeout(2_000) })
+  resumed.device.send(resumedFrame)
+  assert.equal(String((await resumedReceived)[0]), resumedFrame)
+  assert.ok(relay.metering.usedOf(subject) > 4096)
+  assert.equal(relay.metering.limitOf(subject), null)
+  assert.equal(resumed.device.readyState, WebSocket.OPEN)
+  assert.equal(resumed.data.readyState, WebSocket.OPEN)
 
   // 停用：控制面立刻被收掉（4000）。
   const closed = new Promise<{ code: number; reason: string }>((resolve) => {

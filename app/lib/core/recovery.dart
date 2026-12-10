@@ -189,8 +189,7 @@ class DeviceSession {
       Map<String, String>.unmodifiable(_items[sid] ?? const {});
 
   /// 某会话当前的瞬时事实。
-  TransientFacts transientOf(String sid) =>
-      Map<String, Object?>.unmodifiable(_transient[sid] ?? const {});
+  TransientFacts transientOf(String sid) => _transient[sid] ?? const {};
 
   /// 该会话的落盘水位。
   int sinceOf(String sid) => _since[sid] ?? 0;
@@ -296,7 +295,8 @@ class DeviceSession {
   void applyAnswer(RecoveryAnswer answer) {
     answers.add(answer);
     final sid = answer.sid;
-    _transient[sid] = Map<String, Object?>.from(answer.transient);
+    // Note: 写时冻结、读时复用，见 .agents/notes/implemented/2026-12-10-mobile-persistence-batching.md。
+    _transient[sid] = Map<String, Object?>.unmodifiable(answer.transient);
 
     if (answer.outcome == RecoveryOutcome.delta) {
       for (final item in answer.items) {

@@ -174,6 +174,67 @@ test('超限：先按已确认的部分裁；裁不动才置位"只允许快照"
   )
 })
 
+test('裁剪后的定位保留覆盖边界，裁到空时只接受相同水位', () => {
+  const { buffer } = setup()
+  assert.equal(buffer.tailFrom('sid_1', 0), undefined, '未知会话不是空增量')
+  for (const seq of [1, 2, 3, 4, 5, 6]) buffer.record('sid_1', event(seq))
+  assert.equal(buffer.ack('sid_1', 'dev-1', 3), 3)
+  assert.equal(buffer.tailFrom('sid_1', 2), undefined, '被裁掉的头部不能续接')
+  assert.deepEqual(buffer.tailFrom('sid_1', 3)?.map((item) => item.seq), [4, 5, 6])
+  assert.deepEqual(buffer.tailFrom('sid_1', 4)?.map((item) => item.seq), [5, 6])
+  assert.deepEqual(buffer.tailFrom('sid_1', 6), [])
+  assert.equal(buffer.tailFrom('sid_1', 7), undefined, '手机水位更先进仍要求快照')
+
+  assert.equal(buffer.ack('sid_1', 'dev-1', 6), 3)
+  assert.deepEqual(buffer.tailFrom('sid_1', 6), [])
+  assert.equal(buffer.tailFrom('sid_1', 5), undefined)
+  assert.equal(buffer.tailFrom('sid_1', 7), undefined)
+})
+
+test('大整数序号仍能精确定位尾部与全部重放，不做 32 位截断', () => {
+  const { buffer } = setup()
+  const last = Number.MAX_SAFE_INTEGER
+  const seqs = [last - 3, last - 2, last - 1, last]
+  for (const seq of seqs) buffer.record('sid_1', event(seq))
+  assert.deepEqual(buffer.tailFrom('sid_1', last - 4)?.map((item) => item.seq), seqs)
+  assert.deepEqual(buffer.tailFrom('sid_1', last - 1)?.map((item) => item.seq), [last])
+  assert.deepEqual(buffer.tailFrom('sid_1', last), [])
+  assert.equal(buffer.tailFrom('sid_1', last - 5), undefined)
+  buffer.ack('sid_1', 'dev-1', last - 2)
+  assert.deepEqual(buffer.tailFrom('sid_1', last - 2)?.map((item) => item.seq), [last - 1, last])
+})
+
+test('定位后仍逐条验证整段，不能只核对首尾', () => {
+  const { buffer } = setup()
+  const events = [1, 2, 3, 4, 5, 6].map(event)
+  for (const item of events) buffer.record('sid_1', item)
+  // record 保留传入对象：模拟中间序号被改坏，首尾仍然符合定位预期。
+  events[3]!.seq = 4.5
+  assert.equal(buffer.tailFrom('sid_1', 1), undefined, '2..6 中缺 4，不能返回残段')
+  assert.deepEqual(buffer.tailFrom('sid_1', 4)?.map((item) => item.seq), [5, 6])
+})
+
+test('字节 overflow 也拒绝只补尾部，确认裁剪后恢复增量', () => {
+  const { buffer } = setup(['dev-1'], { maxBytes: 5 })
+  buffer.record('sid_1', { seq: 1, body: '界' })
+  buffer.record('sid_1', { seq: 2, body: '界' })
+  assert.equal(buffer.stats.bytes, 6, '字节预算按 UTF-8，而不是字符数')
+  assert.equal(buffer.tailFrom('sid_1', 1), undefined)
+  assert.equal(buffer.ack('sid_1', 'dev-1', 1), 1)
+  assert.deepEqual(buffer.tailFrom('sid_1', 1), [{ seq: 2, body: '界' }])
+})
+
+test('只差尾部一条时不读取整段无关历史', () => {
+  const { buffer } = setup()
+  let seqReads = 0
+  for (let seq = 1; seq <= 2_000; seq++) {
+    buffer.record('s', { get seq() { seqReads++; return seq }, body: body(seq) })
+  }
+  seqReads = 0
+  assert.deepEqual(buffer.tailFrom('s', 1999)?.map((e) => e.body), [body(2000)])
+  assert.ok(seqReads < 32, `只补一条却读取了 ${seqReads} 次序号`)
+})
+
 test('forget：会话不再被订阅时释放缓冲与水印', () => {
   const { buffer } = setup()
   buffer.record('sid_1', event(1))

@@ -865,6 +865,28 @@ void main() {
       expect(session.sinceOf('s1'), 0);
     });
 
+    test('流式读取复用不可变的瞬时事实快照，替换后旧读者不变', () {
+      final session = DeviceSession();
+      final facts = <String, Object?>{'computerOnline': true};
+      void update() => session.applyAnswer(
+        RecoveryAnswer(
+          sid: 's1',
+          source: 'bridge',
+          outcome: RecoveryOutcome.delta,
+          items: const [],
+          transient: facts,
+        ),
+      );
+      update();
+      final first = session.transientOf('s1');
+      expect(session.transientOf('s1'), same(first));
+      expect(() => first.clear(), throwsUnsupportedError);
+      facts['computerOnline'] = false;
+      update();
+      expect(first['computerOnline'], true);
+      expect(session.transientOf('s1')['computerOnline'], false);
+    });
+
     test('瞬时事实无条件回带（不变量 I4），且带来源标记', () {
       final session = DeviceSession();
       session.applyAnswer(
