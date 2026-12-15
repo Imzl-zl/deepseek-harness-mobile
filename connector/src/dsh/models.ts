@@ -7,8 +7,9 @@
  * `modelName: 'claude-opus'` 加一份手抄的四个模型列表）—— 于是手机上显示的模型
  * 与电脑侧真实状态毫无关系。DSH 原生就提供了两样东西，接它们比维护第二份真值可靠：
  *
- * 1. **`session/modelCatalog`**（`packages/api/session-controller/src/index.ts` 的
- *    `@Remote('modelCatalog')`，实现在 `catalog.ts` 的 `buildModelCatalog`）：
+ * 1. **模型目录**：DSH 0.3 起由 `modelController.catalog()`（Remote namespace
+ *    `models`）提供；0.2.2 rc5 仍由 `sessionController.modelCatalog()` 提供。
+ *    这里按服务是否存在选择入口，保持三个宿主版本共用一个手机协议：
  *    按 provider 分组的模型、每档 reasoning effort、以及部署默认值。
  *    它是**给浏览器生成选择器**用的，形状就是选择器要的形状。
  * 2. **`modelSelection` 投影**（`session-controller/src/model-selection-projection.ts`）：
@@ -40,6 +41,7 @@
  * 错升成了**产品约束**。完整翻案见 `memory.md` 的"模型切换翻案"。
  */
 import type { Context } from '@deepseek-ai/cordis'
+import type { ModelController } from '@deepseek-ai/dsh-api-settings-controller'
 
 /** 一次模型选择：provider 路由 + 该路由下的模型 id（effort 可选）。 */
 export interface ModelRef {
@@ -71,9 +73,9 @@ interface SessionProjectionsService {
   ): { values: { modelSelection?: ModelSelectionProjectionView } }
 }
 
-/** `sessionController` 的读取面（只取本插件要的两个方法）。 */
+/** rc5 的目录入口。0.3 的 SessionController 不再提供此方法。 */
 interface SessionControllerService {
-  modelCatalog(): Promise<ModelCatalogView>
+  modelCatalog?(): Promise<ModelCatalogView>
 }
 
 /** `agents` 注册表的读取面（`packages/core/agent/src/index.ts:566` 的 `get`）。 */
@@ -87,7 +89,7 @@ export interface ModelFaceDeps {
 }
 
 export interface ModelFace {
-  /** 按 provider 分组的可路由模型 + 部署默认值。拿不到就返回 `undefined`（能力位为 false）。 */
+  /** 按 provider 分组的模型与默认值；无目录服务或读取失败时返回 undefined。 */
   catalog(): Promise<ModelCatalogView | undefined>
   /**
    * 一个会话**下一次**将用的模型；没有待定时退回**上一次实际用过**的。
@@ -104,12 +106,14 @@ export interface ModelFace {
 /**
  * 建模型面的 DSH 半边。
  *
- * 三个服务键全部走 `ctx.get`（缺了就是能力位为 false，不是抛异常 ——
+ * 可选服务键全部走 `ctx.get`（缺了就是能力位为 false，不是抛异常 ——
  * 裸读 `ctx.sessionController` 在服务缺失时抛，见 `dsh/caps.ts` 的文件头）。
  */
 export function createModelFace(ctx: Context, deps: ModelFaceDeps): ModelFace {
   const controllerOf = (): SessionControllerService | undefined =>
     (ctx.get('sessionController') as SessionControllerService | undefined) ?? undefined
+  const modelControllerOf = (): Pick<ModelController, 'catalog'> | undefined =>
+    ctx.get('modelController') as Pick<ModelController, 'catalog'> | undefined
   const projectionsOf = (): SessionProjectionsService | undefined =>
     (ctx.get('sessionProjections') as SessionProjectionsService | undefined) ?? undefined
   const agentsOf = (): AgentsRegistry | undefined =>
@@ -117,14 +121,14 @@ export function createModelFace(ctx: Context, deps: ModelFaceDeps): ModelFace {
 
   return {
     async catalog() {
-      const controller = controllerOf()
-      if (controller === undefined) return undefined
+      const modelController = modelControllerOf()
+      // Note: 三版本入口选择与失败不回退，见 .agents/notes/implemented/2026-12-15-connector-three-host-versions.md。
       try {
-        return await controller.modelCatalog()
+        if (modelController !== undefined) return await modelController.catalog()
+        return await controllerOf()?.modelCatalog?.()
       } catch {
-        // 目录是**展示用**的：某个 provider 的 key 没配时 DSH 自己会隔离失败并返回其余分组
-        // （`catalog.ts` 的 `Promise.all` + 分组 try）。到这里还抛就是真异常，
-        // 让能力位退化成"没有目录"，手机显示"未选择"而不是崩。
+        // 宿主目录面本身负责隔离 provider 失败；若仍抛出，保持旧连接器的
+        // 展示降级语义，不把目录读取异常变成连接器崩溃，也不切回另一个 API。
         return undefined
       }
     },

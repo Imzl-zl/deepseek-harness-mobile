@@ -2,6 +2,8 @@
 
 Status: implemented
 
+> Superseded for the three-version connector range by `.agents/notes/implemented/2026-12-15-connector-three-host-versions.md`; the `-0` boundary rule remains historical guidance for interval ranges.
+
 ## Problem
 
 `connector/package.json` 原来写 `engines.dsh: ">=0.2.1-rc.5 <0.2.2"`，意图是「只支持 0.2.1 这条线」（`2026-10-31-plugin-engines-dsh.md` 明说 0.2.2-alpha.* 没测过、不 claim）。但 DSH 的判定是 `semver.satisfies(runtime, range, { includePrerelease: true })`（`packages/boot/app-boot/src/plugin-compatibility.ts:51-53`）。开着 `includePrerelease` 时 `0.2.2-alpha.2 < 0.2.2` 成立，于是这条范围**放行整条 0.2.2 预发布线**：`0.2.2-alpha.2`、`0.2.2-alpha.3`、`0.2.2-rc.1` 全部判兼容，只有 `0.2.2` 正式版才被拒。

@@ -12,8 +12,8 @@
 
 包清单以 `connector/package.json` 为准，本文件不复制它（复制品一定会漂移）。固定的规则只有这几条：
 
-- 全部 `@deepseek-ai/dsh*` 包钉**同一个精确版本**，不写 `^` / `~`；`@deepseek-ai/cordis` 与 `@deepseek-ai/schemastery` 各钉自己的精确版本。
-- `engines.dsh` 的下界就是被测版本，上界写成 `<下一条线>-0`（见本节末段与 `.agents/notes/implemented/2026-11-05-connector-engines-upper-bound.md`）。
+- 构建基线钉在 DSH `0.3.0-rc.2`；发布 peer 的兼容范围是三个经过验证的精确版本：`0.2.2-rc.5`、`0.3.0-rc.1`、`0.3.0-rc.2`。不写 `^` / `~`，不自动放行同线其他 rc 或正式版。
+- `engines.dsh` 与 DSH peer range 使用同一份精确 OR 白名单；`connector/tests/manifest-compat.test.ts` 双向检查范围集合，防止区间误放行 `0.3.0-rc.1.1` 等版本。
 - 运行时依赖只有 `ws`：监听面要一个 WS 服务端，而 Node 22 的全局 `WebSocket` 只有客户端、没有服务端实现（`.agents/notes/implemented/2026-10-02-listener-face.md`）。
 - 其余 DSH 包只用于类型检查；`dsh-settings` / `dsh-credentials` 不是可选的，适配层靠它们的类型钉住 `describe({ redactSecrets: true })` 这个选项名（`.agents/notes/implemented/2026-10-01-connector-settings-adapter.md`）。
 - 包管理器钉 `pnpm@11.13.1`：connector 是独立 npm bundle、不是 DSH workspace 成员，与 DSH 根的补丁号一致买不到功能，钉一个本机真实存在的版本才能离线可复现（`.agents/notes/implemented/2026-10-01-connector-workspace-shape.md`）。
@@ -26,11 +26,11 @@
       config: {}
 ```
 
-**版本基线**：DSH 侧版本以 `connector/package.json` 的 `engines.dsh` 下界为准，取 npm 的 `next` dist-tag，不用 `latest`（后者落后于 `next`）。`@deepseek-ai/cordis` 与 `@deepseek-ai/schemastery` 各自取自己的版本。
+**版本基线**：开发与类型检查使用 `connector/package.json` 的 rc2 devDependencies；发布兼容性以 `engines.dsh` 精确白名单为准。`@deepseek-ai/cordis` 与 `@deepseek-ai/schemastery` 的 peer 范围分别覆盖 4.1/4.2 与 3.19/3.20。
 
-**兼容性只看 `engines.dsh`**（`packages/boot/app-boot/src/plugin-compatibility.ts:57-61`）；只有缺它时才逐条比对 `@deepseek-ai/dsh*` peer（`:62-73`），匹配用 `semver.satisfies(..., { includePrerelease: true })`（`:51-53`）。不匹配的 bundle 被跳过并记入 `skippedBundles`（`profile.ts:687-712`）。上界写成 `<X.Y.Z-0`：`<X.Y.Z` 会放行整条预发布线，由 `connector/tests/manifest-compat.test.ts` 钉住。
+**兼容性只看 `engines.dsh`**（`packages/boot/app-boot/src/plugin-compatibility.ts:57-61`）；只有缺它时才逐条比对 `@deepseek-ai/dsh*` peer（`:62-73`），匹配用 `semver.satisfies(..., { includePrerelease: true })`（`:51-53`）。不匹配的 bundle 被跳过并记入 `skippedBundles`（`profile.ts:687-712`）。connector 使用精确 DSH 版本 OR 白名单；`connector/tests/manifest-compat.test.ts` 双向判定白名单等价，间隔范围（包括 `<X.Y.Z` / `-0` 区间）不能代替精确列表。
 
-宿主版本线是**多条并行**、窗口 N-1：每个 DSH minor 线各有一个兼容的插件版本，靠 npm 版本不可变 + 宿主逐版本判定共存。版本矩阵与抬线步骤见 [`cookbook/release.md`](../cookbook/release.md) §3，取舍见 `.agents/notes/implemented/2026-11-05-dual-track-host-version-lines.md`。
+历史 connector 版本按不可变清单继续服务各自的 DSH 版本。`0.1.36` 同时适配 `0.2.2-rc.5` 与经验证的 `0.3.0-rc.1/rc.2`：新服务优先、旧目录入口仅在新服务缺席时使用；范围仍是精确白名单。版本矩阵与验证步骤见 [`cookbook/release.md`](../cookbook/release.md) §3，取舍见 `.agents/notes/implemented/2026-12-15-connector-three-host-versions.md`。
 
 配置(Schemastery,`.volatile()` 的字段会进手机端通用表单):
 

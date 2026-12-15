@@ -2,6 +2,8 @@
 
 Status: implemented
 
+> Superseded for the three-version connector range by `.agents/notes/implemented/2026-12-15-connector-three-host-versions.md`; historical dual-track releases remain unchanged.
+
 ## Problem
 
 DSH 发 `0.2.2` 线之后，用户分成两拨：升级的、不升级的。插件只有一条版本线时，任何一次抬线都会

@@ -91,6 +91,7 @@ npm 却停在旧版是踩过的坑（2026-11-02）。两条 run 由 `concurrency
 
 | 插件版本 | `engines.dsh` | 服务对象 | 维护状态 |
 |---|---|---|---|
+| `0.1.36`（源码） | `=0.2.2-rc.5 \|\| =0.3.0-rc.1 \|\| =0.3.0-rc.2` | DSH 三个经过验证的宿主版本 | DSH 0.3 模型目录迁移：`modelController.catalog()` 优先，rc5 fallback 到 `sessionController.modelCatalog()`；手机协议保持不变 |
 | `0.1.35` | `>=0.2.2-rc.5 <0.2.3-0` | DSH 0.2.2 线（rc.5 起） | 性能补丁：续接只定位缺失后缀，anchor 只读 metadata、正文单次展开；协议、权限与订阅生命周期保持 |
 | `0.1.34` | `>=0.2.2-rc.5 <0.2.3-0` | DSH 0.2.2 线（rc.5 起） | 跨网 P2P 直连（`enableP2p` + `caps.p2p` + `p2p.negotiate` 方法面 57），含真机修掉的三处（双栈 socket 发 IPv4 要 mapped 形式 / STUN 域名解析 / 换腿后的重复触发） |
 | `0.1.33` | `>=0.2.2-rc.5 <0.2.3-0` | DSH 0.2.2 线（rc.5 起） | 当前补丁线：抬到 rc.5 —— 子代理 `prompt` 请求去掉 `parentSessionId`/`mode`，直接子级改读投影 |
@@ -104,12 +105,12 @@ npm 却停在旧版是踩过的坑（2026-11-02）。两条 run 由 `concurrency
 | `0.1.24` | `>=0.2.2-rc.1 <0.2.3-0` | DSH 0.2.2 线 | 已淘汰（支持窗口只留当前线 + 上一条） |
 | `0.1.20` | `>=0.2.1-rc.5 <0.2.2` | DSH 0.2.1 线 | 冻结：只修致命问题 |
 
-两条线同时留在 npm 上。宿主按 `engines.dsh` **逐版本**判定（`plugin-manager` 的
+历史版本仍按各自不可变清单声明。新版本使用精确白名单，宿主按 `engines.dsh` **逐版本**判定（`plugin-manager` 的
 `listVersions` 给每个版本标 `incompatible`，`plugin-market` 的 `defaultVersion` 取
 「最高兼容版」）：0.2.1 的宿主把 0.1.21 判成不兼容、留在 0.1.20；0.2.2 的宿主升到 0.1.21。
 
-**所以不需要为了让一个包吃到两条线而放宽范围** —— 那等于 claim 一个没测过的版本，
-而 DSH 的判定发生在加载前（`packages/boot/app-boot/src/plugin-compatibility.ts:57-61`），
+新版本同时覆盖 rc5 与 0.3 两个 API 线，是有明确 fallback 和三版定向测试的例外；
+不要把它推广成开放区间。DSH 的判定发生在加载前（`packages/boot/app-boot/src/plugin-compatibility.ts:57-61`），
 装上去再分支已经晚了。
 
 `0.1.20` 的上界是旧写法 `<0.2.2`：`includePrerelease` 下它放行整条 0.2.2 预发布线
@@ -118,7 +119,8 @@ npm 却停在旧版是踩过的坑（2026-11-02）。两条 run 由 `concurrency
 
 ### 支持窗口
 
-只保留**当前线 + 上一条线**（N-1）。宿主进下一个 minor 时淘汰最老那条线。
+当前源码版本以三个精确 DSH 版本为准；宿主进入未列入白名单的版本时，插件会被拒绝，
+直到完成 API 核对、真实宿主验证并更新白名单。
 不能靠"多留几条"求稳：0.2.2 的 `subagentCatalog` v3 是持久化单向门
 （`docs/persistence-changes/2026-11-02-subagent-catalog-names.zh.md`），
 升级后再回退，带子代理的会话在旧宿主上打不开 —— 保留一条用户回不去的路没有意义。
@@ -127,13 +129,13 @@ npm 却停在旧版是踩过的坑（2026-11-02）。两条 run 由 `concurrency
 
 1. 读 DSH 仓库 `docs/upgrade-guide/<新版本>/*` 的全部条目，逐条判命中 / 不命中，
    命中项写进决策笔记。
-2. 三处同步抬：`peerDependencies`、`devDependencies`、`engines.dsh`
-   （下界 = 被测版本，上界 = 下一条线的 `-0`）。
+2. 三处同步更新：`peerDependencies`、rc2 `devDependencies`、`engines.dsh` 精确白名单；
 3. `pnpm exec tsc --noEmit && pnpm build && pnpm test`；
-   `tests/manifest-compat.test.ts` 机械判定三处是否一致，不一致当场红。
-4. **真机 e2e**：装目标版本宿主，`dsh plugin add` 本包，验投影 / 子代理 / 审批三条主链路。
-   单测用的是替身，绿了不算证据。
-5. 发版；旧线冻结，只修致命问题，不追功能。
+   `tests/manifest-compat.test.ts` 机械判定精确白名单和 peer range。
+4. `node tools/verify-host-compat.mjs`：安装三版真实 DSH 包，验证加载前准入、模型目录服务迁移和 Session/投影 API。此探针不启动完整 profile、Gateway 或 RPC 端到端。
+5. **真实宿主 e2e**：分别在三个目标宿主版本安装本包，验手机模型目录 / 投影 / 子代理 / 审批主链路。
+   单测与包级探针不覆盖 profile/Gateway 完整接线；它们通过不能替代此项真实宿主验收。
+6. 发布新插件版本；已发布历史插件版本保持不可变。
 
 ## 3.5 三个 APK：按 ABI 拆开（该下哪个）
 

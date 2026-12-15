@@ -51,10 +51,12 @@ export const OPTIONAL_SERVICES = [
   // （能力位看 `userQuestions`），缺了只是提问应答回 not-pending。
   'agents',
   'sessionProjections',
-  // 模型面（`dsh/models.ts`）：`sessionController` 发目录（`@Remote('modelCatalog')`），
-  // 另外两个键用来读 `modelSelection` 投影。三者都**不**决定能力位 ——
+  // 模型面（`dsh/models.ts`）：0.3 起 `modelController` 发目录，rc5 走
+  // `sessionController.modelCatalog`；另外两个键用来读 `modelSelection` 投影。
+  // 这些键都**不**决定能力位 ——
   // 缺了只是 `session.modelCatalog` 不出现、`session.list` 的行里没有 `model` 字段。
   'sessionController',
+  'modelController',
   // 权限面（`dsh/permissions.ts`）：`permissionPresets` 发预设目录
   // （`@Remote('catalog')`），`commands` 跑 `/permission <档位>` 这条写路径，
   // `agents` 把会话 id 换成写路径要的 live root agent。三者都**不**决定能力位 ——

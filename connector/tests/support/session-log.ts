@@ -3,19 +3,30 @@
  *
  * 为什么不是手搓 `{ type, data }` 数组：本仓关于提问身份的判据全长在 DSH 的真实事件形状上
  * （`tool/call` 的 `callId` / `name`，`tool/result` 的 `message.toolCallId`），手搓一个形状
- * 只会复述我们对它的假设 —— 正是"替身复述的不是真形状"那类事故。`@deepseek-ai/dsh-session`
- * 是连接器的 devDependency，真类就在手边（`Session.create` 是它的 detached 构造器）。
+ * 只会复述我们对它的假设 —— 正是"替身复述的不是真形状"那类事故。rc2 把
+ * `@deepseek-ai/dsh-session` 收窄为类型/纯函数，真正的 Session 实现在
+ * `@deepseek-ai/dsh-session-store`，并且必须构造在一个真实 `SessionData` 上。
  *
  * 顺序照 DSH 的循环：`tool/call` 在 execute **之前**追加
  * （`packages/core/agent-loop/src/tool-calls.ts:168` 调 `appendToolCall`，`:263-266`），
  * `tool/result` 在 execute **之后**（`:156` 调 `appendToolResult`）。所以"应答者被调用时"
  * 这一格 = 只追加了 call、还没追加 result。
  */
-import { Session, type SessionSeq } from '@deepseek-ai/dsh-session'
+import { Context } from '@deepseek-ai/cordis'
+import { MemorySessionDataService } from '@deepseek-ai/dsh-agent-loop-testkit'
+import { ArraySessionData } from '@deepseek-ai/dsh-session-data'
+import { checkSessionLog, SessionId, type Session, type SessionSeq } from '@deepseek-ai/dsh-session'
+import { Session as SessionClass } from '@deepseek-ai/dsh-session-store'
 
 /** 一个刚开过 turn/step 的空会话。 */
 export function emptySession(id = 's-test'): Session {
-  const created = Session.create(id as never)
+  const ctx = new Context()
+  const dataService = new MemorySessionDataService(ctx)
+  const data = new ArraySessionData(
+    checkSessionLog(SessionId(id), undefined, undefined, undefined, 'snapshot'),
+    dataService,
+  )
+  const created = SessionClass.fromData(data, { mode: 'create' })
   created.append('turn/start', { turn: 1 })
   created.append('step/start', { turn: 1, step: 1 })
   return created

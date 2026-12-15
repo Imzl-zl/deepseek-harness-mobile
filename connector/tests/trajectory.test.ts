@@ -29,7 +29,9 @@ import assert from 'node:assert/strict'
 import { test, mock } from 'node:test'
 
 import { Context } from '@deepseek-ai/cordis'
-import SessionStore, { SessionId, SessionLogOffset, SessionSeq } from '@deepseek-ai/dsh-session'
+import { MemorySessionDataService, createLiveSession } from '@deepseek-ai/dsh-agent-loop-testkit'
+import SessionStore from '@deepseek-ai/dsh-session-store'
+import { SessionId, SessionLogOffset, SessionSeq } from '@deepseek-ai/dsh-session'
 import type { Session, SessionEvent, SessionEventMap } from '@deepseek-ai/dsh-session'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 
@@ -92,13 +94,15 @@ async function tick(): Promise<void> {
  */
 async function harness(seed?: readonly SessionEvent[]): Promise<Harness> {
   const ctx = new Context()
+  await ctx.plugin(MemorySessionDataService)
   await ctx.plugin(SessionStore)
   await ctx.plugin(SessionProjectionRegistry)
   registerTrajectoryProjection(ctx)
   await tick()
   const session = seed === undefined
-    ? ctx.sessions.create()
-    : ctx.sessions.create(SessionId('trajectory-fork'), {
+    ? await createLiveSession(ctx, { id: SessionId('trajectory-empty') })
+    : await createLiveSession(ctx, {
+        id: SessionId('trajectory-fork'),
         seed,
         inheritedEventCount: SessionLogOffset(seed.length),
         meta: { isSeeded: true },

@@ -39,10 +39,10 @@ import {
 } from '../protocol/host-state.js'
 
 /**
- * 订阅会让**模型目录**过期的那三条宿主事件（名单与"为什么少了 `llm/models-updated`"
- * 都在 `protocol/host-state.ts` 的 {@link MODEL_CATALOG_HOST_EVENTS}）。
+ * 订阅会让**模型目录**过期的宿主事件（名单在 `protocol/host-state.ts`
+ * 的 {@link MODEL_CATALOG_HOST_EVENTS}）。
  *
- * 第四条 `settings/document-updated` **不在这里**：它同时命中 `settings.describe`，而那条要
+ * `settings/document-updated` **不在这里**：它同时命中 `settings.describe`，而那条要
  * 过命名空间过滤 —— 两个 key 的合成在 `settingsUpdatedFor` 一处（`index.ts` 的设置监听）。
  *
  * 受众与过滤一律交给 `notify`：这几条事件不认发起者、也不认订阅者（契约 §5.9 规则 4/5），

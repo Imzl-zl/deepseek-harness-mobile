@@ -1144,16 +1144,16 @@ function buildSteps(assembly: Assembly): LifecycleStep[] {
         /**
          * 模型目录与每会话当前模型。
          *
-         * 判据用 `ctx.get('sessionController')` 而不是某个业务服务：目录是它发的
-         * （`@Remote('modelCatalog')`），每会话当前模型走 `modelSelection` 投影，
-         * 而投影要经 `agents` 才够得着 live `Session`。三个键任一缺席就整块不挂 ——
+         * DSH 0.3 用 `modelController.catalog()`，rc5 用
+         * `sessionController.modelCatalog()`；每会话当前模型走 `modelSelection` 投影，
+         * 而投影要经 `agents` 才够得着 live `Session`。目录服务和投影任一缺席就整块不挂 ——
          * `repo.info` 的 `methods` 里也就没有 `session.modelCatalog`，
          * `session.list` 的行里没有 `model` 字段（契约 §7 的能力位模型）。
          */
         const modelsFace =
-          ctx.get('sessionController') === undefined ||
           ctx.get('sessionProjections') === undefined ||
-          ctx.get('agents') === undefined
+          ctx.get('agents') === undefined ||
+          (ctx.get('sessionController') === undefined && ctx.get('modelController') === undefined)
             ? null
             : createModelFace(ctx, { sessionOf: (sid) => aliases?.sessionOf(sid) })
         if (modelsFace !== null) {
