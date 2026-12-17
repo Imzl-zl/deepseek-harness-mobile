@@ -14,7 +14,7 @@
   （默认内置 `wss://dsh.0t0.me`，可以换成自己的）。
 - **配对一次就够**：扫码把电脑公钥钉在手机里，之后换网络只是换地址，不用重扫。
 - **端到端加密**：握手后每一帧都封箱，中转只看见密文和路由元数据。
-- **一台手机记多台电脑**，同一时刻只服务一台。
+- **一台手机记多台电脑**，每台各自保活在池子里，显式切换当前可见的那一台。
 
 ## 我想……
 
@@ -24,12 +24,14 @@
 | 自己部署中转（有域名 / 只有 IP） | [`cookbook/relay-on-a-server.md`](cookbook/relay-on-a-server.md) |
 | 手机和电脑点对点直连（不经服务器） | [`cookbook/direct-p2p.md`](cookbook/direct-p2p.md) |
 | 从零跑通开发环境 + 真机 | [`cookbook/channel-bootstrap.md`](cookbook/channel-bootstrap.md) |
-| 改手机端界面 | [`design-and-tech-plan.md`](design-and-tech-plan.md) §7，再改 `mock/proto/` 与 `app/` |
+| 改手机或平板界面 | [`design-and-tech-plan.md`](design-and-tech-plan.md) §7、[自适应布局](subsystems/adaptive-layout.md)；按[基线划分](architecture.md#基线划分一个面只有一条基线)决定是否同步 `mock/proto/` |
+| 实施全端 UI 重构 v3（App + 平板 + 插件） | [`cookbook/ui-redesign-v3-plan.md`](cookbook/ui-redesign-v3-plan.md) |
 | 改通道协议 | [`subsystems/remote-channel.md`](subsystems/remote-channel.md)，先改 `protocol/fixtures/` |
 | 加一个设置项 | [`settings-porting-notes.md`](settings-porting-notes.md) |
 | 加一个平台（iOS / 鸿蒙） | [`subsystems/app-platform-boundaries.md`](subsystems/app-platform-boundaries.md) |
 | 接一个新的只读投影面（能力位 + 面板可见性 + 投影解码） | [`subsystems/agent-team.md`](subsystems/agent-team.md) 是最新的一份样板 |
-| 加一个宿主写方法（方法表 + 契约行 + 金样 + 两侧解码） | 同上，`team.setEnabled` 是从头到尾的完整一例 || 发版 / 签名 | [`cookbook/release.md`](cookbook/release.md) |
+| 加一个宿主写方法（方法表 + 契约行 + 金样 + 两侧解码） | 同上，`team.setEnabled` 是从头到尾的完整一例 |
+| 发版 / 签名 | [`cookbook/release.md`](cookbook/release.md) |
 | 搞清楚某个古怪写法为什么这样 | 仓库根的 `.agents/notes/`（因果），不是 `docs/`（现状） |
 
 ## 连不上时按顺序查

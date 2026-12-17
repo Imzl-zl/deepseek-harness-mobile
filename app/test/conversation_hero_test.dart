@@ -503,7 +503,14 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.byType(ConversationHero), findsNothing);
-      expect(find.text('已断开'), findsOneWidget);
+      // 空态头条说连接（顶栏副标说的是同一句，所以按空态锚点取）。
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey<String>('chat-empty-state')),
+          matching: find.text('已断开'),
+        ),
+        findsOneWidget,
+      );
     });
 
     testWidgets('拿不到预设目录：模式 chip 是占位态，不编一个默认名', (tester) async {

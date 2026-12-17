@@ -51,11 +51,9 @@ export const OPTIONAL_SERVICES = [
   // （能力位看 `userQuestions`），缺了只是提问应答回 not-pending。
   'agents',
   'sessionProjections',
-  // 模型面（`dsh/models.ts`）：0.3 起 `modelController` 发目录，rc5 走
-  // `sessionController.modelCatalog`；另外两个键用来读 `modelSelection` 投影。
-  // 这些键都**不**决定能力位 ——
+  // 模型面（`dsh/models.ts`）：DSH 0.3 起 `modelController` 发目录；
+  // `agents` 与 `sessionProjections` 用来读 `modelSelection` 投影。
   // 缺了只是 `session.modelCatalog` 不出现、`session.list` 的行里没有 `model` 字段。
-  'sessionController',
   'modelController',
   // 权限面（`dsh/permissions.ts`）：`permissionPresets` 发预设目录
   // （`@Remote('catalog')`），`commands` 跑 `/permission <档位>` 这条写路径，
@@ -101,6 +99,10 @@ export const OPTIONAL_SERVICES = [
   // `packages/typert/protocol/src/types.ts:782-825`）—— 两个都在才挂，见 `filesAvailable`。
   'workspaceFiles',
   'typert',
+  // 图片附件面（`dsh/attachments.ts`，契约 §5.7 的 `attachment.read`）：`attachments` 是
+  // `LocalAttachmentStore` 注册的服务（`packages/attachment/attachment-local/src/index.ts:159-160`，
+  // 服务键在 `attachment/src/index.ts:79`）。缺了就不挂 `attachment.read`、`caps.attachments` 为 false。
+  'attachments',
   // 改动面（`dsh/changes.ts`，契约 §5.7 的 `file.changes`）：`workspaceChanges` 是
   // `packages/deliverables/workspace-changes/src/index.ts:120` 注册的服务
   // （类型 `src/types.ts:110-114`）。它只在 `bundle/web-app` 里挂
@@ -161,6 +163,11 @@ export interface Caps {
    * 那是同一台电脑上另一类动作，不靠一个 bool 张冠李戴。
    */
   plugins: boolean
+  /**
+   * 图片附件读取面（`attachment.read`）：宿主 `attachments` 服务在不在。
+   * 手机据此决定要不要请求会话里的图片附件预览。
+   */
+  attachments?: boolean
   /**
    * 工作区文件面（目录清单 + 文本分页读）。
    *
@@ -258,6 +265,14 @@ export function filesAvailable(ctx: Context): boolean {
 }
 
 /**
+ * 图片附件面能不能挂（`attachment.read`）。一个服务键：`attachments`
+ * （`LocalAttachmentStore` 的 `super(ctx, 'attachments')`，`attachment/src/index.ts:79`）。
+ */
+export function attachmentsAvailable(ctx: Context): boolean {
+  return present(ctx, 'attachments')
+}
+
+/**
  * 改动面能不能挂（`file.changes`）。
  *
  * 一个服务键：`workspaceChanges`（`workspace-changes/src/index.ts:120`）。
@@ -305,6 +320,7 @@ export function readCaps(
     subagents: present(ctx, 'subagents'),
     references: referencesAvailable(ctx),
     plugins: pluginsAvailable(ctx),
+    attachments: attachmentsAvailable(ctx),
     files: filesAvailable(ctx),
     changes: changesAvailable(ctx),
     team: teamAvailable(ctx),

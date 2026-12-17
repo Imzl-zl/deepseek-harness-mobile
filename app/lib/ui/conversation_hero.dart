@@ -70,7 +70,7 @@ class HeroHeadline extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
         // `.headline { column-gap: 10px }`（`HeroShell.module.css:35`）。
-        DshIcon('fishLogo', size: kHeroFishWidth, color: c.labelPrimary),
+        DshIcon('fishLogo', size: kHeroFishWidth, color: c.accentBlue),
         const SizedBox(width: 10),
         Flexible(
           child: Row(
@@ -116,26 +116,23 @@ class HeroPreviewBadge extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.dshColors;
     return Container(
-      // `.previewBadge { margin-top: 2px }`（`:64`）—— 上标让它骑在标题右上。
       margin: const EdgeInsets.only(top: 2),
-      padding: const EdgeInsets.fromLTRB(7, 1, 7, 1),
+      padding: const EdgeInsets.fromLTRB(8, 2, 8, 2),
       decoration: BoxDecoration(
-        color: c.stateBusinessTertiary,
+        color: c.brandSoft,
         shape: BoxShape.rectangle,
         borderRadius: BorderRadius.circular(999),
-        border: Border.all(color: c.hover, width: 0.5),
       ),
       child: Text(
         // `locales.ts:78` 的 `hero.preview`，**无条件渲染**（`EmptyHero.tsx:155`）。
         '预览版',
         style: TextStyle(
-          // `font-family: var(--ds-font-family-code)`（`:71`）—— 等宽是刻意的。
           fontFamily: 'SF Mono',
           fontFamilyFallback: dshMonoFallback,
-          fontSize: 12,
-          height: 18 / 12,
-          fontWeight: FontWeight.w500,
-          color: c.labelPrimaryBluish,
+          fontSize: 11.5,
+          height: 16 / 11.5,
+          fontWeight: FontWeight.w600,
+          color: c.brandInk,
         ),
       ),
     );
@@ -176,34 +173,36 @@ class HeroChip extends StatelessWidget {
       message: tooltip ?? text,
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(DshRadius.sm),
+        borderRadius: BorderRadius.circular(999),
         child: Container(
-          // DSH 的 28px 换成可点下限，见文件头的差异表。
           height: kHeroChipHeight,
-          // `padding: 0 8px`（`HeroShell.module.css:158`）。
-          padding: const EdgeInsets.symmetric(horizontal: 8),
+          padding: const EdgeInsets.symmetric(horizontal: 14),
           alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: c.layer1,
+            borderRadius: BorderRadius.circular(999),
+            border: Border.all(color: c.borderL2, width: 0.8),
+            boxShadow: c.cardShadows,
+          ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              DshIcon(icon, size: 16, color: c.labelPrimary),
-              // `gap: 4px`（`:155`）。
-              const SizedBox(width: 4),
-              // 长名字省略，不许把 chevron 顶出去（`:185-190` 的 ellipsis）。
+              DshIcon(icon, size: 16, color: c.accentBlue),
+              const SizedBox(width: 6),
               Flexible(
                 child: Text(
                   text,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    fontSize: 13,
-                    height: 20 / 13,
+                    fontSize: 13.5,
+                    height: 20 / 13.5,
                     fontWeight: FontWeight.w500,
                     color: c.labelPrimary,
                   ),
                 ),
               ),
-              const SizedBox(width: 4),
+              const SizedBox(width: 5),
               DshIcon('chevronDown', size: 12, color: c.labelCaption),
             ],
           ),

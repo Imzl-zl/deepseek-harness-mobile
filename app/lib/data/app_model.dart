@@ -76,6 +76,7 @@ import '../model/usage_summary.dart';
 import '../model/workspace.dart';
 import '../model/workspace_files.dart';
 import 'app_services.dart';
+import 'attachment_images.dart';
 import 'device_prefs.dart';
 import 'endpoint_book.dart';
 import 'file_preview.dart';
@@ -308,18 +309,17 @@ class AppModel extends ChangeNotifier implements HostStateTarget {
   /// 通道客户端（连接 / 订阅 / 写操作的唯一 owner）。
   final SyncClient client;
 
+  /// 会话图片附件的按需缓存（`attachment.read`）。
+  late final AttachmentImageCache attachmentImages = AttachmentImageCache(
+    hostRpcOf(client).reads,
+  );
+
   /// 偏好缝（`meta` 表的窄接口）；`null` = 不落盘（测试 / 未装配）。
   final PreferenceStore? _prefs;
 
-  /// 宿主侧只读目录面（模型 / 权限 / Agent 预设）。
-  ///
-  /// 三类目录同形（一次只读请求 → 解析 → 缓存 → getter），收窄计划的**第一簇**
-  /// （`.agents/notes/proposed/2026-10-27-appmodel-narrowing.md`）。
-  /// 这里只建一次；`onChange` 走守卫过的 `notifyListeners`。
-  /// 条目列表的派生表（改动清单 / 每轮产出 / 收口助手 / 提及表）。
-  ///
-  /// 只依赖条目列表，所以能纯 Dart 构造；收窄计划第二簇
-  /// （`.agents/notes/proposed/2026-10-27-appmodel-narrowing.md`）。
+  /// 宿主侧只读目录面（模型 / 权限 / Agent 预设），收窄计划第一簇：
+  /// 三类目录同形（请求 → 解析 → 缓存 → getter），只建一次；`onChange` 走守卫过的 notify。
+  /// 条目列表派生表（改动清单 / 每轮产出 / 收口助手 / 提及表）只依赖条目列表，可纯 Dart 构造。
   late final ItemDerivations _derivations = ItemDerivations(() => items);
 
   late final HostCatalogs _catalogs = HostCatalogs(
@@ -1497,15 +1497,14 @@ class AppModel extends ChangeNotifier implements HostStateTarget {
     await _uiState?.setView(sid, viewId);
   }
 
-  /// 抽屉里一个组（工作区）的展开态；`null` = 没记过，UI 按"展开"处理。
-  ///
-  /// 键是 `workspaceId`（或非真工作区分组的 `label`），**不是显示标题** ——
-  /// 桌面也是按工作区身份记（`ui-workspace/src/client/stores.ts:25-26`）。
+  /// 工作区组展开态（键为 `workspaceId` 或分组 `label`）；`null` 按展开处理。
   bool? drawerExpandedOf(String groupKey) =>
       _uiState?.drawerExpandedOf(groupKey);
 
   Future<void> setWorkspaceExpanded(String groupKey, bool expanded) async {
-    await _uiState?.setWorkspaceExpanded(groupKey, expanded);
+    final pending = _uiState?.setWorkspaceExpanded(groupKey, expanded);
+    if (!_disposed) notifyListeners();
+    await pending;
   }
 
   /// 一个会话的草稿正文（**旁路**：不进 `notifyListeners`）。
@@ -2171,10 +2170,7 @@ class AppModel extends ChangeNotifier implements HostStateTarget {
   @override
   Future<void> refreshRepoInfo() async {
     try {
-      // 形状（`{protocol, caps, aliasVersion, methods, dshVersion?, hostName?, commands?}`）在
-      // `wire/rpc/repo.dart`：手机只消费四个键（三个能力位 + commands + dshVersion）
-      // 外加 `hostName`（电脑自报的名字，只供展示），
-      // `protocol` / `aliasVersion` / `methods` 不声明（前者在帧头 `v` 里校验）。
+      // 形状在 `wire/rpc/repo.dart`；`protocol` / `aliasVersion` / `methods` 不消费。
       final reply = await _reads.repoInfo();
       // 没变 ⇒ 什么都不做（版本 / 能力位是进程级事实，一次会话里不会变）。
       if (reply.notModified) return;
@@ -4826,6 +4822,22 @@ class AppModel extends ChangeNotifier implements HostStateTarget {
         // 收帧路径上的回调不该被一个网络往返挡住。
         _refreshProjectionsOnce(sid);
       }
+      // **一步的助手消息落库 = 统计变了**：`assistant/message` 是 `sessionStats`
+      // （llmMs / TTFT / decode）、`tokenUsage`（四桶）与 `contextPressure`
+      // （窗口 / 压入量）三份投影**共同**的 fold 事件
+      // （`session-stats/src/projection.ts:139-159`、
+      // `token-meter/src/usage-projection.ts:116-142,172-201`）。
+      //
+      // 原来只在 `turn/end` 重读：一个跑二十分钟的轮次里这三项**一直是空的**，
+      // 统计行看起来像坏了（真机上就是"长时间无统计"）。宿主那边的投影是每步
+      // 都变的（`apply` 里 `assistant/message` 就返回新状态），手机这条通道只有
+      // 冷读，所以要在这里补一次读 —— 这是**补通道**，不是替宿主做决定。
+      //
+      // 合并闸仍是 `_refreshProjectionsOnce`（同一会话在飞不并发、攒一次），
+      // 所以一步一次不会打出一串往返；只读当前会话（`_projections` 只装它那一包）。
+      if (assistantPersisted && sid == _currentSid) {
+        _refreshProjectionsOnce(sid);
+      }
       // **回合结束 = 时间轴变了**：`trajectory` 投影的 `endTime` / `durationMs`
       // 正是 `turn/end` 折出来的（连接器 `src/dsh/trajectory.ts`）。不重读的话
       // 这一轮的段会永远停在"还在跑"，用量也就永远没有 —— 真机上是
@@ -5162,6 +5174,7 @@ class AppModel extends ChangeNotifier implements HostStateTarget {
     unawaited(_hostStateSub?.cancel());
     // 待发的快照重取一并作废：宿主都释放了，那些请求没有落点。
     _hostState.dropPending();
+    attachmentImages.dispose();
     _liveTail.dispose();
     for (final sub in _deltaSubs.values) {
       unawaited(sub.cancel());

@@ -1,29 +1,9 @@
-/// 字号的值域：**正文基准范围**与**App 内的四档倍率**。
+/// App 内的字号倍率档位，乘在系统 `TextScaler` 上。
 ///
-/// ## 为什么在 `core/`（而不是 `model/preferences.dart` 或 `theme/`）
-///
-/// 这几个数被**三层同时读**，而它们必须只有一个拼写处：
-///
-/// | 读者 | 读来做什么 |
-/// |---|---|
-/// | `theme/dsh_type.dart` | 字号换算的下界 / 上界 / 默认值 |
-/// | `data/app_model.dart` | 读盘时把档位下标 clamp 进合法区间 |
-/// | `ui/settings_page.dart` | 设置行的四档名字与百分比标签 |
-///
-/// `theme/` 依赖 `package:flutter/widgets.dart`，而 `data/` 不许 import widgets
-/// （`app-platform-boundaries.md` 的 `core-no-platform-import`）⇒ 两边都不能当对方的家。
-/// `core/` 是唯一同时被它们依赖、又零平台依赖的一层，所以值域住这里；
-/// **文案与档位一一对应，分开就会漂移**（`type_scale_test.dart` 钉着长度相等），所以名字也一起放。
-///
-/// 倍率而不是 px 的三条理由（两层字号相乘、等比不改变对比关系、与 `TextScaler` 同一条机制）
-/// 见 `.agents/notes/implemented/2026-10-22-type-scale-two-layers.md`。
+/// 三档文字角色基准在 `theme/dsh_type.dart`；这里唯一管理的事实是四档全局倍率，
+/// 保证系统字号与 App 倍率只由 `MediaQuery.textScaler` 同比组合。
+/// 两层缩放的取舍见 `.agents/notes/implemented/2026-10-22-type-scale-two-layers.md`。
 library;
-
-/// 正文基准字号的范围与默认值 —— 照 DSH 的 `fontSize` 设置
-/// （`packages/client/ui-theme/src/theme-settings.ts:24-30`：整数 10–22、默认 14）。
-const int kContentFontSizeMin = 10;
-const int kContentFontSizeMax = 22;
-const int kContentFontSizeDefault = 14;
 
 /// **界面字号**档位（App 内的倍率，叠在系统字号之上）。
 ///

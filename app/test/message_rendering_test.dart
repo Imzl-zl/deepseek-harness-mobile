@@ -169,7 +169,7 @@ void main() {
       expect(item.text, '好的，我来看看。');
       expect(item.reasoning, '先看工作区。');
     });
-    test('用户消息的图片块只计数不渲染', () {
+    test('用户消息的坏图片引用不崩：仍计数但不进 images', () {
       final item =
           projectEvent(
                 type: 'user/message',
@@ -188,6 +188,7 @@ void main() {
               as MessageItem;
       expect(item.text, '看这两张图');
       expect(item.attachmentCount, 1);
+      expect(item.images, isEmpty, reason: '缺 attachment 字段的坏引用不编造图片');
     });
 
     test('tool/result：输出进明细，metadata.diffs 折成 +N/−M', () {

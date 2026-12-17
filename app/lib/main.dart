@@ -69,6 +69,7 @@ import 'platform/wallpaper_store.dart';
 import 'platform/websocket_transport.dart';
 import 'theme/dsh_colors.dart';
 import 'theme/dsh_theme.dart';
+import 'ui/app_home_host.dart';
 import 'ui/archive_sheet.dart';
 import 'ui/chat_page.dart';
 import 'ui/connection_actions_sheet.dart';
@@ -361,7 +362,7 @@ class _DshMobileAppState extends State<DshMobileApp>
   /// 从相册挑一张图做壁纸（另存一份到 App 私有目录，**不引用相册路径**）。
   ///
   /// Note: 壁纸与透明度整套的取舍见
-  /// `.agents/notes/implemented/2026-10-31-wallpaper-and-surface-alpha.md`。
+  /// `.agents/notes/archived/2026-10-31-wallpaper-and-surface-alpha.md`。
   /// 这里多做两件事的理由:① 落盘前真解码一次（坏图不写）；② 设完时若透明度还是
   /// `0`（表面实心 = 壁纸被整张盖住），给一个看得见的初始值 `kTransparencyOnWallpaper`
   /// —— 只当初始值，用户随时能调回 0。
@@ -554,13 +555,16 @@ class _DshMobileAppState extends State<DshMobileApp>
   ///
   /// 主动进来时**没有"为什么"**，所以把横幅清掉 —— 留着上一次的原因会让人
   /// 以为"我刚又被拒了一次"。
-  void _openPairing() {
+  void _openPairing({String? notice}) {
     // 直接进配对页（凭据还在）：现算旧配对标识。被清掉之后进来的走快照。
     setState(() {
       _pairing = true;
-      _pairingNotice = null;
+      _pairingNotice = notice;
     });
   }
+
+  static const String _scanDirectNotice =
+      '换 WiFi 扫码直连：扫这台电脑新出的二维码，会保留当前配对并更新局域网地址；扫另一台电脑则新增/切换。';
 
   void _closePairing() => setState(() => _pairing = false);
 
@@ -580,7 +584,11 @@ class _DshMobileAppState extends State<DshMobileApp>
     // **种子上就盖归属**（`hostId` = 配对钉死的电脑公钥）：端点的身份是
     // `hostId|url`（`core/endpoint.dart` 的 `endpointIdOf`），不带归属的话
     // 连接器第一次自报同一条地址会认不出"这是同一条"而追加出重复项。
-    final endpoints = pairingEndpoints(result.offer);
+    final sameHost = previousHost == result.offer.pcSignPubHex;
+    final endpoints = pairingEndpointsForPair(
+      result.offer,
+      previous: sameHost ? (_credentials?.endpoints ?? const []) : const [],
+    );
     final credentials = PairedCredentials(
       relayUrl: result.offer.relayUrl,
       endpoints: endpoints,
@@ -984,140 +992,110 @@ class _DshMobileAppState extends State<DshMobileApp>
     // 流式输出一秒几十次通知，不合并就等于每秒重算几十遍。
     return FrameCoalescedBuilder(
       listenable: app,
-      builder: (context, _) => ChatPage(
-        key: _chatKey,
+      builder: (context, _) => AppHomeHost(
+        chatKey: _chatKey,
         app: app,
         paired: _credentials != null,
-        onConnect: _openPairing,
-        // 连接操作 sheet 的「重新配对」（清凭据、回配对页）与「断开连接」。
-        // **断开只断链**：凭据留着，用户随时点「重新连接」回来 —— 清凭据是
-        // 「重新配对」的事，一个动作不该顺手把配对抹了（误触代价太大）。
+        hosts: _pairedHosts,
+        currentHostId: _credentials?.pcSignPubHex,
+        sections: _drawerSections(app),
+        connection: DrawerConnection(
+          name: _credentials == null ? '未配对' : (app.hostName ?? '我的电脑'),
+          detail: _credentials == null
+              ? '还没连电脑 · 点这里去配对'
+              : _connectionDetail(app.connection, app.activeEndpoint),
+          platform: _credentials == null ? '' : 'DSH',
+          online: app.connection == ConnectionStateView.serving,
+        ),
+        footItems: [
+          DrawerFootItem(
+            icon: 'folderClose',
+            label: '文件',
+            onTap: () => _openFiles(app),
+          ),
+          DrawerFootItem(
+            icon: 'archive',
+            label: '归档',
+            onTap: () => unawaited(_openArchive()),
+          ),
+          DrawerFootItem(
+            icon: 'gauge',
+            label: '用量',
+            onTap: () => _openUsage(app),
+          ),
+          DrawerFootItem(
+            icon: 'cordisPlugin',
+            label: '插件',
+            onTap: () => _openPlugins(app),
+          ),
+          DrawerFootItem(
+            icon: 'settings',
+            label: '设置',
+            onTap: () => _openSettings(app),
+          ),
+        ],
+        theme: _theme,
+        hasWallpaper: _wallpaper != null,
+        hostSwitch: _hostSwitchSeam,
+        onConnect: () => _openPairing(),
+        onScanDirect: _credentials == null
+            ? null
+            : () => _openPairing(notice: _scanDirectNotice),
         onRePair: _repair,
         onDisconnect: () => unawaited(app.disconnectLink()),
-        hostSwitch: _hostSwitchSeam,
-        onOpenDrawer: () => _chatKey.currentState?.openDrawer(),
+        onSwitchHost: (hostId) => unawaited(_switchTo(hostId)),
+        onOpenHostPicker: () => unawaited(_openHostPicker()),
         onNewSession: _newSession,
-        // 主界面上的内联会话列表：与抽屉走**同一条**通路（`openSession`），
-        // 免得两处各写一份"点了之后怎么办"。
-        onOpenSession: (session) => unawaited(app.openSession(session.sid)),
-        drawer: SessionDrawer(
-          sections: _drawerSections(app),
-          connection: DrawerConnection(
-            name: _credentials == null ? '未配对' : '我的电脑',
-            detail: _credentials == null
-                ? '还没连电脑 · 点这里去配对'
-                : _connectionDetail(app.connection, app.activeEndpoint),
-            platform: _credentials == null ? '' : 'DSH',
-            online: app.connection == ConnectionStateView.serving,
-          ),
-          footItems: [
-            // **文件**：工作区目录浏览 + 文本预览（`file.list` / `file.read`，
-            // 契约 §5.7）。只做"看"—— 二进制由宿主拒，`readBytes` / `changes` 不接。
-            DrawerFootItem(
-              icon: 'folderClose',
-              label: '文件',
-              onTap: () => _openFiles(app),
-            ),
-            DrawerFootItem(
-              icon: 'archive',
-              label: '归档',
-              onTap: () => unawaited(_openArchive()),
-            ),
-            // **用量**（2026-10-19 用户原话：「用量在侧滑窗口菜单单独页面啊，
-            // 这不是显眼，因为这个挺常用的，你藏太深了」；次日又追一条
-            // 「用量应该在设置前面吧？」）。
-            //
-            // 所以它是抽屉底栏的一枚、**排在设置之前**：常用功能不该埋在
-            // 不常改的偏好后面。点开是独立一页（`ui/usage_page.dart`：
-            // 总量 + 按项目 + 按会话）。
-            DrawerFootItem(
-              icon: 'gauge',
-              label: '用量',
-              onTap: () => _openUsage(app),
-            ),
-            // **插件**（清单 + 行级启停，契约 §5.7）。排在设置之前：它答的是
-            // "这台电脑上装了什么"，比偏好更常被点开；安装 / 卸载 / 升级不在这里
-            // （改的是 profile 的依赖与锁文件，手机上做不了）。
-            DrawerFootItem(
-              icon: 'cordisPlugin',
-              label: '插件',
-              onTap: () => _openPlugins(app),
-            ),
-            DrawerFootItem(
-              icon: 'settings',
-              label: '设置',
-              onTap: () => _openSettings(app),
-            ),
-          ],
-          onNewSession: _newSession,
-          // 折叠态**不属于抽屉 widget**：关一次抽屉/重启都要还在，
-          // 而键是工作区身份（`ui/session_drawer.dart` 的注释与
-          // `ui_state_test` 各钉一条）。
-          expandedOf: app.drawerExpandedOf,
-          onExpandedChanged: (groupKey, expanded) =>
-              unawaited(app.setWorkspaceExpanded(groupKey, expanded)),
-          // 搜索框（2026-10-27 之前这个回调没人传 —— 打字完全没反应）：
-          // 过滤在装配层，与"哪些会话可见"用同一份可见集。
-          onSearch: (value) {
-            if (value == _drawerQuery) return;
-            setState(() => _drawerQuery = value);
-            // **搜索是全量动作**：过滤在本层按 `app.sessions` 做，而分页之后它只是
-            // 已加载的一段 —— 只在 50 行里搜会把后面的会话判成"不存在"
-            //（见 `AppModel.ensureFullSessionRows` 的四条判据）。
-            if (value.trim().isNotEmpty && app.hasMoreSessions) {
-              unawaited(app.ensureFullSessionRows());
-            }
-          },
-          // 「展开其余 N 个会话」：这一组不再按 watermark 裁（只活这次抽屉）。
-          onRevealMore: (section) =>
-              setState(() => _revealedGroups.add(SessionDrawer.keyOf(section))),
-          // 分页：抽屉与首页看的是同一份 `app.sessions`，两处都能往下翻
-          //（契约 §5.7 的 `hasMore`；一页多少行见 `data/app_model.dart` 的 `kSessionRowPageSize`）。
-          hasMore: app.hasMoreSessions,
-          onLoadMore: app.hasMoreSessions
-              ? () => unawaited(app.loadMoreSessionRows())
-              : null,
-          onOpenSession: (session) {
+        onNewSessionInWorkspace: (wsId) =>
+            unawaited(_newSessionInWorkspace(wsId)),
+        onOpenSession: (sid) => unawaited(app.openSession(sid)),
+        onArchive: (session) => unawaited(_archiveFromDrawer(session)),
+        onPin: (session) => unawaited(_pinFromDrawer(app, session, true)),
+        onUnpin: (session) => unawaited(_pinFromDrawer(app, session, false)),
+        onMove: (session, beforeSid) =>
+            unawaited(_moveFromDrawer(app, session, beforeSid)),
+        onMoveWorkspace: (wsId, beforeWsId) =>
+            unawaited(_moveWorkspaceFromDrawer(app, wsId, beforeWsId)),
+        onRenameWorkspace: (workspaceId, title) async {
+          final ok = await app.renameWorkspace(workspaceId, title);
+          if (!ok && mounted) _showActionFailure(app);
+          return ok;
+        },
+        onDeleteWorkspace: (workspaceId) async {
+          final ok = await app.deleteWorkspace(workspaceId);
+          if (!ok && mounted) _showActionFailure(app);
+          return ok;
+        },
+        onSearch: (value) {
+          if (value == _drawerQuery) return;
+          setState(() => _drawerQuery = value);
+          if (value.trim().isNotEmpty && app.hasMoreSessions) {
+            unawaited(app.ensureFullSessionRows());
+          }
+        },
+        expandedOf: app.drawerExpandedOf,
+        onExpandedChanged: (groupKey, expanded) =>
+            unawaited(app.setWorkspaceExpanded(groupKey, expanded)),
+        onRevealMore: (section) =>
+            setState(() => _revealedGroups.add(SessionDrawer.keyOf(section))),
+        onLoadMore: app.hasMoreSessions
+            ? () => unawaited(app.loadMoreSessionRows())
+            : null,
+        onDrawerCloseTap: () {
+          if (_credentials == null) {
             _closeDrawer();
-            unawaited(app.openSession(session.sid));
-          },
-          // 行动作（长按菜单）。`workspace.archive` 是 2026-10-16 接上的；
-          // 置顶 / 重排是 2026-10-21 接的，三个都是 Web 侧栏已有的 Host 方法。
-          onArchive: (session) => unawaited(_archiveFromDrawer(session)),
-          onPin: (session) => unawaited(_pinFromDrawer(app, session, true)),
-          onUnpin: (session) => unawaited(_pinFromDrawer(app, session, false)),
-          onMove: (session, beforeSid) =>
-              unawaited(_moveFromDrawer(app, session, beforeSid)),
-          onMoveWorkspace: (workspaceId, beforeWorkspaceId) => unawaited(
-            _moveWorkspaceFromDrawer(app, workspaceId, beforeWorkspaceId),
-          ),
-          // 工作区行的「＋」：在**这一组**里新建会话（与顶部那个全局新建是
-          // 两条：那个落到"最近的工作区"，这条落到用户点的这一组）。
-          onNewSessionInWorkspace: (workspaceId) =>
-              unawaited(_newSessionInWorkspace(workspaceId)),
-          onRenameWorkspace: (workspaceId, title) async {
-            final ok = await app.renameWorkspace(workspaceId, title);
-            // 失败要让用户看到**宿主的原话**：空标题是 `gateway/bad-request`、
-            // 重名是 `workspace/name-conflict` —— 都在 `ERROR_TABLE` 里，
-            // 所以 `_showActionFailure` 打出来的是可读的原因而不是 `internal`。
-            if (!ok && mounted) _showActionFailure(app);
-            return ok;
-          },
-          onDeleteWorkspace: (workspaceId) async {
-            final ok = await app.deleteWorkspace(workspaceId);
-            if (!ok && mounted) _showActionFailure(app);
-            return ok;
-          },
-          // 点连接状态行 → 已配对时给"重新配对 / 断开"的选择，没配对上配对页。
-          onClose: () {
-            if (_credentials == null) {
-              _closeDrawer();
-              _openPairing();
-              return;
-            }
-            unawaited(_showConnectionSheet());
-          },
-        ),
+            _openPairing();
+            return;
+          }
+          unawaited(_showConnectionSheet());
+        },
+        onThemeMode: setThemeMode,
+        onTransparency: setTransparency,
+        onPickWallpaper: _pickWallpaper,
+        onClearWallpaper: _clearWallpaper,
+        onOpenUsage: () => _openUsage(app),
+        onOpenPlugins: () => _openPlugins(app),
+        onOpenArchive: () => unawaited(_openArchive()),
       ),
     );
   }
@@ -1130,11 +1108,15 @@ class _DshMobileAppState extends State<DshMobileApp>
   /// 从设置页返回时抽屉还开着。机制与完整时序见 `ChatPageState.closeDrawer`。
   void _closeDrawer() => _chatKey.currentState?.closeDrawer();
 
-  /// 从抽屉里 push 一个全屏页（收抽屉 + 收输入法都在 `ChatPageState.openFromDrawer`）。
+  /// 从抽屉或一级 Tab push 一个全屏页（在对话页内时先收抽屉与输入法，在一级 Tab 时直接走根 Navigator）。
   void _openFromDrawer(WidgetBuilder builder) {
+    final route = MaterialPageRoute<void>(builder: builder);
     final chat = _chatKey.currentState;
-    if (chat == null) return;
-    unawaited(chat.openFromDrawer(MaterialPageRoute<void>(builder: builder)));
+    if (chat != null) {
+      unawaited(chat.openFromDrawer(route));
+      return;
+    }
+    unawaited(navigatorKey.currentState?.push(route));
   }
 
   /// 打开设置页（抽屉底栏「设置」）。
@@ -1156,6 +1138,9 @@ class _DshMobileAppState extends State<DshMobileApp>
         hasWallpaper: _wallpaper != null,
         onPickWallpaper: _pickWallpaper,
         onClearWallpaper: _clearWallpaper,
+        onScanDirect: _credentials == null
+            ? null
+            : () => _openPairing(notice: _scanDirectNotice),
       ),
     );
   }
@@ -1316,9 +1301,20 @@ class _DshMobileAppState extends State<DshMobileApp>
       // **添加电脑**：同一个 `_openPairing` —— 它只把配对页推到前面，**不动凭据**。
       // 没配对时不给这一行（那时"连电脑"就是它本身）。
       onAddHost: _credentials == null ? null : _openPairing,
+      onScanDirect: _credentials == null
+          ? null
+          : () => _openPairing(notice: _scanDirectNotice),
       onRePair: _repair,
       // 连接方式（策略 + 地址）在同一页：与聊天页顶栏那个入口同一份实现。
-      onOpenMode: () => unawaited(openConnectionModePage(_navContext, app)),
+      onOpenMode: () => unawaited(
+        openConnectionModePage(
+          _navContext,
+          app,
+          onScanDirect: _credentials == null
+              ? null
+              : () => _openPairing(notice: _scanDirectNotice),
+        ),
+      ),
       routePolicyLabel: app.routePolicy.label,
       // 断开连接：**只断链，不动凭据**（清凭据是「重新配对」的事，藏在设置里）。
       onDisconnect: () => unawaited(app.disconnectLink()),

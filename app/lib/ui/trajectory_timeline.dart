@@ -42,8 +42,11 @@ import '../theme/dsh_colors.dart';
 /// 单段最小可见宽度（逻辑像素）。比这窄的段看不出来，也点不着。
 const double kTimelineMinSegmentWidth = 3;
 
-/// 一条泳道的高度。
-const double kTimelineLaneHeight = 6;
+/// 一条泳道的高度（Phase 3 规格：10dp，避免细段在触屏上不可读/不可点）。
+///
+/// Note: 轨迹视觉升级的取舍见
+/// `.agents/notes/implemented/2026-12-15-mobile-ui-phase3-trajectory-legend.md`。
+const double kTimelineLaneHeight = 10;
 
 /// 泳道之间的间距。
 const double kTimelineLaneGap = 3;

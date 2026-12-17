@@ -43,25 +43,22 @@ class MainActivity : FlutterActivity() {
     private val appUpdateChannelName = "dsh/app-update"
 
     /**
-     * 单张图片**原样通过**的字节阈值。
-     *
-     * **算出来的，不是估的**：契约 §40 / `connector/src/transport/codec.ts:53,77`
-     * 规定**单帧上限 8 MiB**（超了接收侧 `protocol/bad-frame` **并关闭连接**）。
-     * 二进制载荷在线上要过两次 1.33 倍膨胀（JSON 的 base64 + `box` 的 base64url），
-     * 一帧 ≈ **1.78 ×** 原始字节。
-     *
-     * 而**一条消息的所有图片合起来只占一帧**，所以单张的阈值必须远小于
-     * 整条消息的预算（3 MiB）：取 **1.5 MiB** —— 这样压过的图 ≤1 MiB，
-     * 一条消息能放几张（Dart 侧 `fitsMessageBudget` 按合计放行）。
-     * 单张给 3 MiB 是 2026-10-20 自查前的错：两张就 6 MiB ≈ 10.7 MB 的帧。
+     * 选图后**原样通过**的字节阈值（≤ 300 KiB 的小图保留原始格式与动图/透明）。
+     * 超出的照片/截图重编码到 [TARGET_IMAGE_BYTES]（典型 3–8 MB 手机照片压到 ~350 KiB）。
      */
-    private val MAX_RAW_IMAGE_BYTES = 1536 * 1024
+    private val PASSTHROUGH_IMAGE_BYTES = 300 * 1024
 
-    /** 重编码时的最长边。按"主流视觉模型按 ~1.5k 像素切块"取。 */
+    /** 重编码时的最长边（主流视觉模型按 ~1.5k 切块；1600 足够清晰且显著省流量）。 */
     private val MAX_IMAGE_EDGE = 1600
 
-    /** 重编码目标字节（1 MiB × 1.78 ≈ 1.8 MiB/张，3 张 ≈ 5.3 MiB，仍在一帧之内）。 */
-    private val TARGET_IMAGE_BYTES = 1024 * 1024
+    /** 重编码目标字节（~384 KiB × 1.78 ≈ 684 KiB/张，3 张 ≈ 2 MiB，仍在一帧 8 MiB 之内）。 */
+    private val TARGET_IMAGE_BYTES = 384 * 1024
+
+    /**
+     * 单张图在通道层的**硬上限**（压完仍超它才拒收）：3 MiB 合计预算 × 1.78 ≈ 5.3 MiB < 8 MiB。
+     * 压不下来的异常图不能发出去撞断整条连接。
+     */
+    private val MAX_TRANSPORT_IMAGE_BYTES = 1536 * 1024
 
     /** 选图（相册）请求的 requestCode。 */
     private val pickGalleryRequest = 4711
@@ -95,6 +92,10 @@ class MainActivity : FlutterActivity() {
         super.configureFlutterEngine(flutterEngine)
         registerGestureExclusion(flutterEngine)
         registerPhotoPicker(flutterEngine)
+        flutterEngine.platformViewsController.registry.registerViewFactory(
+            "dsh-html-view",
+            DshHtmlViewFactory(),
+        )
         registerNotifications(flutterEngine)
         registerAppUpdate(flutterEngine)
     }
@@ -532,41 +533,27 @@ class MainActivity : FlutterActivity() {
     private class ImageTooLarge(message: String) : Exception(message)
 
     /**
-     * 把一张图压到"整帧塞得进 8 MiB"的尺寸。
+     * 把一张图压到"整帧塞得进 8 MiB"的尺寸并省流量（两端压缩的**手机发送端**）。
      *
-     * ## 为什么必须压（这是算出来的，不是保险起见）
+     * 1. 原始 ≤ [PASSTHROUGH_IMAGE_BYTES]（300 KiB）原样过：保留小 PNG 透明与原 GIF 动画；
+     * 2. 超过阈值的图（典型手机拍照 3–8 MB / 高分截图）按长边 1600 缩放，透明/PNG 走 WebP
+     *    （API 30+ `WEBP_LOSSY`，保留透明），其余走 JPEG；先降质量再降尺寸，压到
+     *    [TARGET_IMAGE_BYTES]（~384 KiB）附近；
+     * 3. 仍然超过 [MAX_TRANSPORT_IMAGE_BYTES] 才判失败（宁可拒一张图，也不发出去撞断连接）。
      *
-     * 契约 §40 与 `connector/src/transport/codec.ts:53,77`：**单帧上限 8 MiB**，
-     * 超了发送侧不得发出、接收侧收下即 `protocol/bad-frame` **并关闭连接**。
+     * 电脑侧展示用的压缩在 `connector/src/dsh/attachments.ts`（走宿主 `readImageRequest`），
+     * 两端各自省各自的链路。
      *
-     * 而图片在线上要过**两次** 1.33 倍膨胀：
-     * 原始字节 `N` → JSON 里的 base64 `1.33N` → 密文 ≈ `1.33N`
-     * → `box` 的 base64url（`协议 §132`：`base64url(密文 ‖ 16 字节 tag)`）
-     * **再乘 1.33** ⇒ **一帧 ≈ 1.78N**。
-     *
-     * 所以 `N = 5 MB` 的手机照片 ≈ **8.9 MB 的帧** —— 直接把连接打断。
-     * 单张阈值取 1.5 MiB（见 [MAX_RAW_IMAGE_BYTES]），**整条消息的合计**
-     * 由 Dart 侧的 `fitsMessageBudget` 守在 3 MiB。
-     *
-     * ## 小图原样过
-     *
-     * 只有超阈值才重编码：那样 PNG 的透明与 GIF 的动画都保住了
-     * （重编码只能出 JPEG，会丢透明）。
-     *
-     * **尺寸目标**不是 DSH 的 `maxImageDimension`（那是部署解析的、手机不知道），
-     * 而是"能塞进我们自己的帧"这个**已知**约束；1600 像素的最长边另按
-     * "主流视觉模型按 ~1.5k 切块"取，属于我们自己的选择，不是猜 DSH 的限额。
+     * Note: 取舍见 `.agents/notes/implemented/2026-12-17-image-and-html-preview.md`。
      */
     private fun encodeForTransport(
         raw: ByteArray,
         declared: String,
     ): Pair<ByteArray, String> {
-        if (raw.size <= MAX_RAW_IMAGE_BYTES) return raw to declared
-        // 只读图片头拿尺寸，不分配像素。
+        if (raw.size <= PASSTHROUGH_IMAGE_BYTES) return raw to declared
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(raw, 0, raw.size, bounds)
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
-            // 解不了（HEIC 之类）却又超大：**如实报错**，绝不发一个超限的帧。
             throw ImageTooLarge("这张图 ${raw.size / 1024} KB，太大且这台设备压不了")
         }
         var sample = 1
@@ -579,28 +566,28 @@ class MainActivity : FlutterActivity() {
             raw.size,
             BitmapFactory.Options().apply { inSampleSize = sample },
         ) ?: throw ImageTooLarge("这张图压不了（解码失败）")
-
+        // PNG/WebP 可能带透明：重编码走 WebP 保留 alpha；其余走 JPEG。
+        val useWebp = declared == "image/png" || declared == "image/webp"
+        val outType = if (useWebp) "image/webp" else "image/jpeg"
         var edge = MAX_IMAGE_EDGE
-        var quality = 85
-        var out = compressJpeg(scaleDown(decoded, edge), quality)
+        var quality = 82
+        var out = compress(scaleDown(decoded, edge), useWebp, quality)
         while (out.size > TARGET_IMAGE_BYTES) {
-            if (quality > 45) {
-                quality -= 20
+            if (quality > 50) {
+                quality -= 15
             } else if (edge > 640) {
                 edge = edge * 3 / 4
                 quality = 75
             } else {
                 break
             }
-            out = compressJpeg(scaleDown(decoded, edge), quality)
+            out = compress(scaleDown(decoded, edge), useWebp, quality)
         }
-        // 循环里反复用 `decoded` 做源，所以到这里才回收（`createScaledBitmap`
-        // 可能返回同一个对象，判一下再 recycle）。
         decoded.recycle()
-        if (out.size > MAX_RAW_IMAGE_BYTES) {
+        if (out.size > MAX_TRANSPORT_IMAGE_BYTES) {
             throw ImageTooLarge("这张图压到 ${out.size / 1024} KB 仍然太大")
         }
-        return out to "image/jpeg"
+        return out to outType
     }
 
     /** 最长边缩到 [edge] 以内（已经更小就原样回）。 */
@@ -613,9 +600,15 @@ class MainActivity : FlutterActivity() {
         return Bitmap.createScaledBitmap(bitmap, width, height, true)
     }
 
-    private fun compressJpeg(bitmap: Bitmap, quality: Int): ByteArray {
+    @Suppress("DEPRECATION")
+    private fun compress(bitmap: Bitmap, useWebp: Boolean, quality: Int): ByteArray {
         val stream = ByteArrayOutputStream()
-        bitmap.compress(Bitmap.CompressFormat.JPEG, quality, stream)
+        val format = when {
+            !useWebp -> Bitmap.CompressFormat.JPEG
+            Build.VERSION.SDK_INT >= 30 -> Bitmap.CompressFormat.WEBP_LOSSY
+            else -> Bitmap.CompressFormat.WEBP
+        }
+        bitmap.compress(format, quality, stream)
         return stream.toByteArray()
     }
 

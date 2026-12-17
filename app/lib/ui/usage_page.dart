@@ -1,27 +1,7 @@
-/// 用量页（独立一页，不再是设置页里的一组）。
+/// 用量页（独立一页，数据由 `usage.summary` 聚合，契约 §5.7）。
 ///
-/// ## 为什么独立成页
-///
-/// 用户 2026-10-19 原话：「用量你最好也是做成一个页面的，你看 D:\sudy\github\rikkahub
-/// 你这样信息量不多，单页面的话信息量可以做很多，总量，单个项目使用量是吧」。
-///
-/// DSH 没有跨会话汇总接口（`tokenUsage` 投影是单会话的，见
-/// `model/usage_summary.dart` 的文件头），所以数据由**本插件的
-/// `usage.summary`** 聚合（契约 §5.7）；这一页只负责把它显示得像一份账。
-///
-/// ## 一页放什么（按"从总到分"排）
-///
-/// 1. **总量**（最大的那个数字）+ 会话数 + "子智能体不计入"的说明；
-/// 2. **按项目**（工作区目录）—— 每行：项目名 · 用量 · 几个会话，
-///.expanded 时列出该项目下的会话（标题 + 用量）；
-/// 3. **没有 `byProject` 时**（老连接器）退回扁平的会话榜。
-///
-/// ## 有意偏离 DSH
-///
-/// DSH Web 只有**统计条**（`ui-chat/src/client/chat/StatsPills.tsx`，单会话的
-/// 轮次/步数/耗时），没有独立统计页。这一页是我们自己的形态，
-/// 但**每个数字仍来自 DSH 的持久真值**（`tokenUsage` 投影经插件聚合），
-/// 不是本地记账 —— 本地记账只覆盖插件在线期间，给出的数字像总量其实不是。
+/// 按从总到分排：总量 + 分项构成 + 近期活动热力图 + 按项目默认折叠列表（老连接器退回扁平会话榜）。
+/// 有意偏离 DSH Web：每个数字仍来自 DSH 持久 `tokenUsage` 真值，非本地记账。
 library;
 
 import 'dart:async';
@@ -102,7 +82,7 @@ class _UsagePageHostState extends State<UsagePageHost> {
 
 /// 用量页。数据由调用方拉好传进来（**这一页不自己发请求**）——
 /// 与设置页同一约定：拉取是 `AppModel` 的事，页面只显示。
-class UsagePage extends StatelessWidget {
+class UsagePage extends StatefulWidget {
   const UsagePage({
     super.key,
     this.summary,
@@ -156,14 +136,29 @@ class UsagePage extends StatelessWidget {
   final VoidCallback? onRetryDays;
 
   @override
+  State<UsagePage> createState() => _UsagePageState();
+}
+
+class _UsagePageState extends State<UsagePage> {
+  /// 已展开的项目路径集合；**默认全部折叠**，且状态由页面持有，
+  /// 避免 `ListView` 滑出视口卸载子项后重进视口被重置为展开。
+  final Set<String> _openProjects = <String>{};
+
+  void _toggleProject(String path) {
+    setState(() {
+      if (!_openProjects.remove(path)) _openProjects.add(path);
+    });
+  }
+
+  @override
   Widget build(BuildContext context) {
     final c = context.dshColors;
-    final data = summary;
+    final data = widget.summary;
     return Scaffold(
-      backgroundColor: c.bgBase,
-      appBar: AppBar(title: const Text('用量'), backgroundColor: c.layer1),
+      backgroundColor: c.sidebar,
+      appBar: AppBar(title: const Text('用量'), backgroundColor: c.sidebar),
       body: data == null
-          ? _EmptyUsage(failure: failure, loading: loading)
+          ? _EmptyUsage(failure: widget.failure, loading: widget.loading)
           // **真的没有用量**（0 个有数据的会话）：说一句人话，不摆一张 0 卡。
           : data.grandTotalTokens == 0 && data.bySession.isEmpty
           ? const _EmptyUsage()
@@ -181,14 +176,14 @@ class UsagePage extends StatelessWidget {
                 _ActivityCard(
                   // **老连接器把 `byDay` 放在总量应答里**（那版没有 `days`），
                   // 新连接器只在带 `days` 的那次里给 —— 两边都认，界面不用分叉。
-                  days: days.isEmpty ? data.byDay : days,
-                  window: daysWindow,
-                  loading: daysLoading,
-                  progress: daysProgress,
-                  failed: daysFailed,
-                  failure: daysFailure,
-                  onSelectWindow: onSelectWindow,
-                  onRetry: onRetryDays,
+                  days: widget.days.isEmpty ? data.byDay : widget.days,
+                  window: widget.daysWindow,
+                  loading: widget.daysLoading,
+                  progress: widget.daysProgress,
+                  failed: widget.daysFailed,
+                  failure: widget.daysFailure,
+                  onSelectWindow: widget.onSelectWindow,
+                  onRetry: widget.onRetryDays,
                 ),
                 const SizedBox(height: 24),
                 ..._projectSections(context, data),
@@ -207,9 +202,9 @@ class UsagePage extends StatelessWidget {
           _SessionRow(
             entry: entry,
             totalTokens: data.grandTotalTokens,
-            onTap: onOpenSession == null
+            onTap: widget.onOpenSession == null
                 ? null
-                : () => onOpenSession!(entry.sid),
+                : () => widget.onOpenSession!(entry.sid),
           ),
       ];
     }
@@ -218,7 +213,9 @@ class UsagePage extends StatelessWidget {
         _ProjectSection(
           group: group,
           totalTokens: data.grandTotalTokens,
-          onOpenSession: onOpenSession,
+          open: _openProjects.contains(group.project.path),
+          onToggle: () => _toggleProject(group.project.path),
+          onOpenSession: widget.onOpenSession,
         ),
         const SizedBox(height: 12),
       ],
@@ -240,18 +237,15 @@ class _TotalCard extends StatelessWidget {
       decoration: BoxDecoration(
         color: c.layer1,
         borderRadius: BorderRadius.circular(DshRadius.lg),
+        border: Border.all(color: c.borderL2, width: 0.7),
+        boxShadow: c.cardShadows,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text('这台电脑一共', style: TextStyle(fontSize: 12, color: c.labelCaption)),
           const SizedBox(height: 6),
-          // **同一个格式化函数**（`formatTokenCount`）—— 总量与单会话统计条
-          // 上的那个数字必须长得一样，否则用户会以为两个口径。
-          //
-          // 数字与单位分成两个 `Text` 而不是 `RichText`：一个数字就是一个
-          // 可被 `find.text` 命中的 widget（测试要断言它），
-          // 而 `RichText` 里的 TextSpan 找不到。
+          // 数字与单位分成两个 Text（便于测试断言）。
           Row(
             crossAxisAlignment: CrossAxisAlignment.baseline,
             textBaseline: TextBaseline.alphabetic,
@@ -881,6 +875,8 @@ class _HeatmapCardState extends State<_HeatmapCard> {
       decoration: BoxDecoration(
         color: c.layer1,
         borderRadius: BorderRadius.circular(DshRadius.lg),
+        border: Border.all(color: c.borderL2, width: 0.7),
+        boxShadow: c.cardShadows,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1448,52 +1444,46 @@ class _ProjectHeader extends StatelessWidget {
   }
 }
 
-/// 一个项目段：**头可点、身子可折**（用户 2026-10-24 原话「用量页不可折叠」）。
-///
-/// 默认**展开**：折叠是省屏的手段，不该把信息默认藏起来。
-class _ProjectSection extends StatefulWidget {
+/// 一个项目段：**头可点、身子可折**，默认收起；展开态由 `_UsagePageState` 持有。
+class _ProjectSection extends StatelessWidget {
   const _ProjectSection({
     required this.group,
     required this.totalTokens,
+    required this.open,
+    required this.onToggle,
     this.onOpenSession,
   });
 
   final ({UsageProject project, List<UsageEntry> entries}) group;
   final int totalTokens;
+  final bool open;
+  final VoidCallback onToggle;
   final void Function(String sid)? onOpenSession;
 
   @override
-  State<_ProjectSection> createState() => _ProjectSectionState();
-}
-
-class _ProjectSectionState extends State<_ProjectSection> {
-  bool _open = true;
-
-  @override
   Widget build(BuildContext context) {
-    final ids = {for (final entry in widget.group.entries) entry.sid};
+    final ids = {for (final entry in group.entries) entry.sid};
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // 键里带项目路径：热力图/卡片变化导致的整页重建不该把折叠态带丢。
         KeyedSubtree(
-          key: ValueKey<String>('usage-project-${widget.group.project.path}'),
+          key: ValueKey<String>('usage-project-${group.project.path}'),
           child: _ProjectHeader(
-            group: widget.group,
-            totalTokens: widget.totalTokens,
-            open: _open,
-            onTap: () => setState(() => _open = !_open),
+            group: group,
+            totalTokens: totalTokens,
+            open: open,
+            onTap: onToggle,
           ),
         ),
-        if (_open)
-          for (final entry in widget.group.entries)
+        if (open)
+          for (final entry in group.entries)
             if (ids.contains(entry.sid))
               _SessionRow(
                 entry: entry,
-                totalTokens: widget.group.project.tokens,
-                onTap: widget.onOpenSession == null
+                totalTokens: group.project.tokens,
+                onTap: onOpenSession == null
                     ? null
-                    : () => widget.onOpenSession!(entry.sid),
+                    : () => onOpenSession!(entry.sid),
               ),
       ],
     );

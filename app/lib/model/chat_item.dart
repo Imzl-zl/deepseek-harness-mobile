@@ -1,7 +1,5 @@
 /// 领域模型（`docs/subsystems/app-platform-boundaries.md` §1 的 `model/`）。
 ///
-/// ## 这一层是干什么的
-///
 /// **UI 只认识这里的东西**，不认识帧、不认识 JSON、不认识 `itemId` 的推导规则。
 /// 它是 `core/`（协议实现）与 `ui/`（逐屏）之间的**翻译层**：
 ///
@@ -12,17 +10,15 @@
 /// ```
 ///
 /// ## 为什么投影在 model 层，而不是在 UI 里
-///
-/// `core/` 只负责"这一条属于哪个 itemId"（`itemIdOf`，契约 §5.2），
-/// **不认识 `type` 的语义**（那是 DSH 的事件分类，会随上游演进）。
-/// 把"哪种事件渲染成什么样"放在 UI 里的话，每一屏都要各自认识一遍事件类型 ——
-/// 而它们迟早会不一致（同一个 `tool/call` 在对话页与轨迹页显示成两种东西）。
-///
+/// `core/` 只负责"这一条属于哪个 itemId"（`itemIdOf`，契约 §5.2），**不认识 `type` 的语义**
+/// （那是 DSH 的事件分类，会随上游演进）。把"哪种事件渲染成什么样"放在 UI 里，每一屏都要各自
+/// 认识一遍事件类型 —— 它们迟早会不一致（同一个 `tool/call` 在对话页与轨迹页显示成两种东西）。
 /// 所以：**事件 → 条目的投影只在这一处**，UI 只读投影结果。
 library;
 
 import '../core/endpoint.dart';
 import '../core/job.dart' show SubagentRow;
+import 'image_attachment.dart';
 import 'session_stats.dart' show TokenUsage, formatTokenCount;
 import 'subagent.dart' show SubagentTiming;
 import 'tool_view.dart';
@@ -52,44 +48,27 @@ sealed class ChatItem {
   /// 这条条目属于**第几轮**（DSH 的 `turn` 号）；`null` = 没归属（会话级事件、
   /// 或这一屏里还没读到 `turn/start`）。
   ///
-  /// ## 为什么放在基类
-  ///
-  /// 会话流的**分组单位是轮**（`docs/subsystems/turn-groups.md`）：一个轮组要
-  /// 把用户那句话、思考、工具卡、正文、收口行收在一起，而它们的事件类型不同。
-  /// 只在某几个条目类型上带轮号，分组就得靠"位置推测"—— 那是第二个真值。
-  ///
-  /// ## 值从哪来（**不是猜的**）
-  ///
-  /// 事件里自带的就用它（`turn/start` / `assistant/message` / `tool/call` /
-  /// `tool/result` / `system/message` 的 `data.turn`）；不带的那几种
-  /// （`user/message` / `command/*` / `llm/retry` / `compaction/*`）由
-  /// `AppModel` 按"最近一次 `turn/start`"归属 —— 真机日志的次序是
-  /// `turn/start` → `step/start` → `user/message`（`session-4f50055e…`：93 → 95 → 96），
-  /// 所以用户那句话属于**它前面那个** `turn/start`。
+  /// **为什么放在基类**：会话流的分组单位是轮（`docs/subsystems/turn-groups.md`），
+  /// 轮组要把用户那句话、思考、工具卡、正文、收口行收在一起；只给某几类带轮号，
+  /// 分组就得靠"位置推测"（第二个真值）。
+  /// **值从哪来**：事件里自带的就用它（`turn/start` / `assistant/message` / `tool/call` /
+  /// `tool/result` / `system/message` 的 `data.turn`）；不带的那几种由 `AppModel`
+  /// 按"最近一次 `turn/start`"归属（真机次序 `turn/start` → `step/start` → `user/message`，
+  /// 所以用户那句话属于**它前面那个** `turn/start`）。
   final int? turn;
 }
 
 /// 一次请求的 token 用量（`assistant/message` 的 `data.usage`）。
 ///
 /// ## 形状来自真日志，不是推断
-///
-/// 从 `~/.dsh/sessions/**/session.v4.jsonl.zstd` 解出的一条实测样本：
-///
-/// ```json
-/// {"inputTokens": 66352, "outputTokens": 110,
-///  "totalTokens": 94408, "cacheReadTokens": 27946}
-/// ```
-///
-/// 且它**确实挂在 `assistant/message.data.usage` 上**（真日志 8634 条），
-/// 这正是 DSH 折 turn 用量的入口
+/// 从 `~/.dsh/sessions/**/session.v4.jsonl.zstd` 解出的实测样本：
+/// `{"inputTokens": 66352, "outputTokens": 110, "totalTokens": 94408, "cacheReadTokens": 27946}`。
+/// 它确实挂在 `assistant/message.data.usage` 上（真日志 8634 条），正是 DSH 折 turn 用量的入口
 /// （`packages/llm/token-meter/src/turn-usage.ts:246` 的 `event.data.usage`）。
-///
 /// ## `inputTokens` 是**未缓存**输入
-///
 /// 由上面那组数验算：`totalTokens − outputTokens = 94408 − 110 = 94298`，
 /// 而 `inputTokens + cacheReadTokens = 66352 + 27946 = 94298` ✓。
-/// DSH 的 `aggregateAttempts` 也把它叫 `uncachedInputTokens`
-/// （`turn-usage.ts:150-151`）。
+/// DSH 的 `aggregateAttempts` 也把它叫 `uncachedInputTokens`（`turn-usage.ts:150-151`）。
 class TurnTokenUsage {
   const TurnTokenUsage({
     required this.inputTokens,
@@ -160,6 +139,7 @@ class MessageItem extends ChatItem {
     required this.role,
     required this.text,
     this.attachmentCount = 0,
+    this.images = const <ImageAttachmentRef>[],
     this.steering = false,
     this.reasoning = '',
     this.systemLabel,
@@ -175,10 +155,11 @@ class MessageItem extends ChatItem {
   /// （`app-channel-client.md` §2.2：以持久为准，避免"流式与最终文本不一致"）。
   final String text;
 
-  /// 附件个数（图片 + 文件块）。**只计数不渲染** —— 手机这一版不给会话消息
-  /// 传附件（读附件要 `session/attachment`，本期未接），但"这条带了 2 张图"
-  /// 这个事实要说出来，否则用户以为附件丢了。
+  /// 附件个数（图片 + 文件块）。
   final int attachmentCount;
+
+  /// 图片块引用（用户 / 助手消息的图片；按内容块顺序）。
+  final List<ImageAttachmentRef> images;
 
   /// 这是一条**插话**（轮次跑到一半从 next-step 收件箱插进去的用户消息）。
   ///
@@ -696,6 +677,7 @@ class ToolCallItem extends ChatItem {
     this.view,
     this.diffStat,
     this.changedPath,
+    this.images = const <ImageAttachmentRef>[],
   });
 
   /// 工具名（如 `Read` / `Bash`）。
@@ -732,6 +714,9 @@ class ToolCallItem extends ChatItem {
   ///
   /// **只存路径，不存 `arguments`**：`write` 的参数里是整个文件内容。
   final String? changedPath;
+
+  /// 工具结果里的图片块引用（如 `read_image` / 浏览器截图；按块顺序）。
+  final List<ImageAttachmentRef> images;
 }
 
 /// 工具调用的状态。

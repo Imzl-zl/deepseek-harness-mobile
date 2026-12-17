@@ -44,6 +44,7 @@ export const CAPS = {
   subagents: false,
   references: false,
   plugins: false,
+  attachments: true,
   files: false,
   changes: false,
   settings: false,
@@ -412,6 +413,15 @@ export function fixtureHandlers(
       }),
     },
     // 工作区文件面：一份确定的目录清单 + 一页文本（形状照 app 侧 `fromWire` 的必填项）。
+    attachments: {
+      read: async () => ({
+        mediaType: 'image/webp',
+        data: Buffer.from([1, 2, 3]).toString('base64'),
+        bytes: 3,
+        width: 16,
+        height: 16,
+      }),
+    },
     files: {
       list: async (sid: string, path: string) => ({
         path,

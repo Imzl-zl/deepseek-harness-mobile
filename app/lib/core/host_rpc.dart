@@ -36,6 +36,8 @@ import '../model/changes.dart' show ChangesSummary;
 import '../model/chat_item.dart' show ModelRef;
 import '../model/command.dart' show CommandOutcome;
 import '../model/file_diff.dart' show FileDiff;
+import '../model/image_attachment.dart'
+    show AttachmentImage, ImageAttachmentRef, ImageProfile;
 import '../model/mention.dart' show AtCandidate;
 import '../model/model_catalog.dart' show ModelCatalog;
 import '../model/permission.dart' show PermissionCatalog;
@@ -97,6 +99,14 @@ abstract interface class HostReads {
   ///
   /// **没有摘要三态**：两侧都读不出才回 `null`，一侧坏了就那一侧空表。
   Future<PluginInventory?> plugins();
+
+  /// 读一张会话图片附件的压缩显示版本（`attachment.read`）。
+  ///
+  /// [profile] 默认 `preview`（全屏查看）；消息流里的缩略图走 `thumb`。
+  Future<AttachmentImage?> attachmentImage({
+    required ImageAttachmentRef attachment,
+    ImageProfile profile = ImageProfile.preview,
+  });
 
   /// 列一个目录（`file.list`；[path] 空串 = 工作区根）。
   Future<FileListing?> fileListing({required String sid, required String path});

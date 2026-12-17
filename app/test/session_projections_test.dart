@@ -29,6 +29,15 @@ class _ProjClient extends FakeSyncClient {
   final Object? Function(String method, Map<String, Object?> params)? onCall;
   final List<String> called = [];
   final _jobs = StreamController<JobFrame>.broadcast();
+  final _sessions = <String, StreamController<SessionDelta>>{};
+
+  /// 往某个会话推一条**持久事件**（收帧路径的入口）。
+  void emit(String sid, SessionEvent event) => _sessions
+      .putIfAbsent(sid, () => StreamController<SessionDelta>.broadcast())
+      .add(SessionDelta(sid: sid, events: [event], transient: const {}));
+
+  /// 某个方法被调过几次。
+  int callsOf(String method) => called.where((name) => name == method).length;
 
   @override
   ConnectionState get state => ConnectionState.serving;
@@ -49,7 +58,9 @@ class _ProjClient extends FakeSyncClient {
   @override
   Future<void> unsubscribe(String sid) async {}
   @override
-  Stream<SessionDelta> sessionUpdates(String sid) => const Stream.empty();
+  Stream<SessionDelta> sessionUpdates(String sid) => _sessions
+      .putIfAbsent(sid, () => StreamController<SessionDelta>.broadcast())
+      .stream;
 
   @override
   Future<T> call<T>(
@@ -104,6 +115,72 @@ void main() {
 
     expect(client.called, contains('session.projections'));
     expect(app.projections, isNotNull);
+    app.dispose();
+  });
+
+  test('首轮 `assistant/message` 落库就重读投影（不等 turn/end）', () async {
+    // ## 这条守的是什么
+    //
+    // `sessionStats` / `tokenUsage` / `contextPressure` 三份投影**都在
+    // `assistant/message` 上 fold**（`session-stats/src/projection.ts:139-159`、
+    // `token-meter/src/usage-projection.ts:116-142`）。宿主那边投影每步都变，
+    // 而手机这条通道只有冷读：原来只在 `turn/end` 重读 —— 一个跑二十分钟的
+    // 轮次里统计行**一直是空的**（真机观感就是"长时间无统计"）。
+    //
+    // 取数必须发生在 `turn/end` **之前**：这一批里只有一步的助手消息。
+    final client = _ProjClient(
+      onCall: (m, p) => m == 'session.projections' ? _fullProjections() : null,
+    );
+    final app = AppModel(client: client);
+    await app.start();
+    await app.openSession('sid_A');
+    final afterOpen = client.callsOf('session.projections');
+
+    client.emit(
+      'sid_A',
+      const SessionEvent(
+        itemId: 'i:turn1:assistant',
+        type: 'assistant/message',
+        seq: 7,
+        time: 1000,
+        data: {'turn': 1, 'step': 1},
+      ),
+    );
+    // 收帧路径是异步的（流监听 + 投影重读），把队列推空。
+    await pumpEventQueue();
+
+    expect(
+      client.callsOf('session.projections'),
+      greaterThan(afterOpen),
+      reason: '一步的助手消息落库后必须重读投影（否则统计要等到整轮结束才出现）',
+    );
+    // 重读的是**当前会话**那一包（投影包没有会话字段，错会话就是显示别人的数）。
+    expect(app.tokenUsage, isNotNull);
+    app.dispose();
+  });
+
+  test('`turn/end` 仍然重读（两条路都在，不是换了个触发点）', () async {
+    final client = _ProjClient(
+      onCall: (m, p) => m == 'session.projections' ? _fullProjections() : null,
+    );
+    final app = AppModel(client: client);
+    await app.start();
+    await app.openSession('sid_A');
+    final afterOpen = client.callsOf('session.projections');
+
+    client.emit(
+      'sid_A',
+      const SessionEvent(
+        itemId: 'i:turn1:end',
+        type: 'turn/end',
+        seq: 9,
+        time: 2000,
+        data: {'turn': 1},
+      ),
+    );
+    await pumpEventQueue();
+
+    expect(client.callsOf('session.projections'), greaterThan(afterOpen));
     app.dispose();
   });
 

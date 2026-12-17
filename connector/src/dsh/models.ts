@@ -8,8 +8,7 @@
  * 与电脑侧真实状态毫无关系。DSH 原生就提供了两样东西，接它们比维护第二份真值可靠：
  *
  * 1. **模型目录**：DSH 0.3 起由 `modelController.catalog()`（Remote namespace
- *    `models`）提供；0.2.2 rc5 仍由 `sessionController.modelCatalog()` 提供。
- *    这里按服务是否存在选择入口，保持三个宿主版本共用一个手机协议：
+ *    `models`）提供：
  *    按 provider 分组的模型、每档 reasoning effort、以及部署默认值。
  *    它是**给浏览器生成选择器**用的，形状就是选择器要的形状。
  * 2. **`modelSelection` 投影**（`session-controller/src/model-selection-projection.ts`）：
@@ -73,11 +72,6 @@ interface SessionProjectionsService {
   ): { values: { modelSelection?: ModelSelectionProjectionView } }
 }
 
-/** rc5 的目录入口。0.3 的 SessionController 不再提供此方法。 */
-interface SessionControllerService {
-  modelCatalog?(): Promise<ModelCatalogView>
-}
-
 /** `agents` 注册表的读取面（`packages/core/agent/src/index.ts:566` 的 `get`）。 */
 interface AgentsRegistry {
   get(id: string): { session?: unknown } | undefined
@@ -110,8 +104,6 @@ export interface ModelFace {
  * 裸读 `ctx.sessionController` 在服务缺失时抛，见 `dsh/caps.ts` 的文件头）。
  */
 export function createModelFace(ctx: Context, deps: ModelFaceDeps): ModelFace {
-  const controllerOf = (): SessionControllerService | undefined =>
-    (ctx.get('sessionController') as SessionControllerService | undefined) ?? undefined
   const modelControllerOf = (): Pick<ModelController, 'catalog'> | undefined =>
     ctx.get('modelController') as Pick<ModelController, 'catalog'> | undefined
   const projectionsOf = (): SessionProjectionsService | undefined =>
@@ -122,13 +114,11 @@ export function createModelFace(ctx: Context, deps: ModelFaceDeps): ModelFace {
   return {
     async catalog() {
       const modelController = modelControllerOf()
-      // Note: 三版本入口选择与失败不回退，见 .agents/notes/implemented/2026-12-15-connector-three-host-versions.md。
+      if (modelController === undefined) return undefined
       try {
-        if (modelController !== undefined) return await modelController.catalog()
-        return await controllerOf()?.modelCatalog?.()
+        return await modelController.catalog()
       } catch {
-        // 宿主目录面本身负责隔离 provider 失败；若仍抛出，保持旧连接器的
-        // 展示降级语义，不把目录读取异常变成连接器崩溃，也不切回另一个 API。
+        // 宿主目录面本身负责隔离 provider 失败；若仍抛出，保持展示降级语义。
         return undefined
       }
     },

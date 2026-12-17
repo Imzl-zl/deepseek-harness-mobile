@@ -2,6 +2,11 @@
 
 Status: implemented
 
+> **被取代（2026-12-13，Phase 2）**：「统计条是三枚各自带表面的药丸」那一格已更新为
+> **一行居中纯文字**（无底色无边框），见
+> `.agents/notes/implemented/2026-12-13-mobile-ui-phase2-topbar-and-stats-line.md`。
+> 本篇的其余结论（底部包裹层不涂底色、dock 各自浮在壁纸上）仍然有效。本篇永久冻结。
+
 ## Problem
 
 2026-10-20 为了盖掉一条 `sidebar` 灰带，把**底部包裹层**与 `DshComposer` 的 band 都涂成

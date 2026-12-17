@@ -118,6 +118,20 @@ Widget _wrap(Widget child) => MaterialApp(
 );
 
 void main() {
+  test('轨迹泳道按 Phase 3 规格使用 10dp 高度', () {
+    expect(kTimelineLaneHeight, 10);
+  });
+
+  testWidgets('轨迹页顶部常驻模型 / 压缩 / 工具图例', (tester) async {
+    await tester.pumpWidget(_wrap(TrajectoryTab(turns: _turns())));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('trajectory-legend')), findsOneWidget);
+    expect(find.text('模型'), findsOneWidget);
+    expect(find.text('压缩'), findsOneWidget);
+    expect(find.text('工具'), findsOneWidget);
+  });
+
   testWidgets('一轮一行：轮次号 / 提问 / 结果 / 计数都在，且轮次升序', (tester) async {
     await tester.pumpWidget(_wrap(TrajectoryTab(turns: _turns())));
     await tester.pumpAndSettle();

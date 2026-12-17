@@ -30,6 +30,8 @@ import 'package:dsh_mobile/ui/edge_stick.dart';
 import 'package:dsh_mobile/ui/pairing_page.dart';
 import 'package:dsh_mobile/ui/session_drawer.dart';
 import 'package:dsh_mobile/ui/side_pane.dart';
+import 'package:dsh_mobile/ui/stats_line.dart';
+import 'package:dsh_mobile/ui/trajectory_page.dart';
 // **`hide ConnectionState`**：Flutter 的 `material.dart` 也导出 `ConnectionState`
 // （`AsyncSnapshot` 的 none/waiting/active/done），与我们的**连接状态机**同名
 // 但毫无关系。隐藏它，让本文件里 `ConnectionState` 只有一个意思。
@@ -219,15 +221,17 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // 顶栏的控件都在（这是聊天页，不是别的页）：☰ 左抽屉 + ● 连接状态点 + ⊕ 新建。
+      // 顶栏的控件都在（这是聊天页，不是别的页）：
+      // ☰ 左抽屉 + ● 连接状态点 + 面板胶囊 + ⊕ 新建。
       expect(
         find.descendant(
           of: find.byType(ChatAppBar),
           matching: find.byType(DshAppBarButton),
         ),
         findsNWidgets(2),
-        reason: '顶栏左侧 ☰ 与右侧 ⊕（图标就该在顶栏左侧 —— 用户 2026-10-16 纠正）',
+        reason: '☰ 与 ⊕ 两枚图标钮（面板入口已升级为清爽 DshPanelPillButton 胶囊）',
       );
+      expect(find.byType(DshPanelPillButton), findsOneWidget);
       expect(find.byTooltip('新建会话'), findsOneWidget);
       // 输入栏在（置灰但可见）。
       expect(find.byType(DshComposer), findsOneWidget);
@@ -306,8 +310,9 @@ void main() {
           matching: find.byType(DshAppBarButton),
         ),
         findsNWidgets(2),
-        reason: '顶栏只有 ☰ 与 ⊕',
+        reason: '顶栏图标钮为 ☰ 与 ⊕，右侧会话面板为 DshPanelPillButton 胶囊',
       );
+      expect(find.byType(DshPanelPillButton), findsOneWidget);
     });
 
     testWidgets('左缘上半屏往内划能开抽屉（顶栏不放入口之后它是主入口）', (tester) async {
@@ -1059,11 +1064,11 @@ void main() {
     });
   });
 
-  // 统计条三项：轮次/步数 + **输出速率**、用量 + 缓存命中、**上下文占用**。
-  // 后两项是 2026-10-15 真机对比 Web 截图后补的 —— 手机原来一个都没有
-  // （`decodeMs`/`decodeTokens`/`contextWindow` 三个字段根本没解析）。
-  group('统计条：三项都与 Web 同公式', () {
-    testWidgets('三条都从投影来：轮步 + tok/s、用量 + 缓存、上下文百分比', (tester) async {
+  // 统计行（Phase 2 起是输入卡下方**一行居中纯文字**）：速度 · 缓存命中 · 上下文占比。
+  // 三项都是 2026-10-15 真机对比 Web 截图后接上的 —— 手机原来一个都没有
+  // （`decodeMs` / `decodeTokens` / `contextWindow` 三个字段根本没解析）。
+  group('统计行：三项都与 Web 同公式', () {
+    testWidgets('三项都从投影来：tok/s、缓存命中、上下文占比（一行纯文字）', (tester) async {
       final app = AppModel(
         client: FakeClient(
           sessions: const [
@@ -1103,16 +1108,22 @@ void main() {
       await tester.pumpWidget(_wrap(app));
       await tester.pumpAndSettle();
 
-      // 轮次步数 + 输出速率（750 tok / 10 s = 75 tok/s，照 Web 的 decodeSpeed）。
-      // 文案逐字照 Web 的 `stats.counts` = `{turns} 轮 {steps} 步`（`locale.ts:77`）：
-      // **没有「第」、两个数之间没有 `·`** —— 电脑端显示的就是 `5 轮 73 步 · 77 tok/s`。
-      expect(find.text('3 轮 12 步 · 75 tok/s'), findsOneWidget);
-      // 用量 + 缓存命中（分母是计费输入，不含输出：40000 / 41500 ≈ 96%）。
-      // 文案与 Web 逐字一致：`{count} tok · 缓存命中 {percent}%`
-      // （`locale.ts:78` 的 `stats.cacheHit`；合计 = 41500 + 200 = 41700 → 41.7K）。
-      expect(find.text('41.7K tok · 缓存命中 96%'), findsOneWidget);
+      // 输出速率（750 tok / 10 s = 75 tok/s，照 Web 的 decodeSpeed）、
+      // 缓存命中（分母是计费输入，不含输出：40000 / 41500 ≈ 96%）、
       // 上下文占用（44000 / 128000 ≈ 34%）。
-      expect(find.text('34%'), findsOneWidget);
+      //
+      // **一行、三项、纯文字**：手机档不再显示轮次步数与 token 总量
+      // （那两项按设计基线 §3.3 只在平板上出现）。
+      expect(find.text('75 tok/s · 缓存命中 96% · 上下文 34%'), findsOneWidget);
+      expect(
+        // 只看**统计行自己**：整页里消息列表也有滚动容器，那不是这一条的对象。
+        find.descendant(
+          of: find.byType(DshStatsLine),
+          matching: find.byType(SingleChildScrollView),
+        ),
+        findsNothing,
+        reason: '旧形态靠横滑"滑得到"第三项；新形态必须一屏看全',
+      );
     });
 
     testWidgets('全零投影：统计条整条不显示（不出 `0 tok` / `0%`）', (tester) async {
@@ -1158,7 +1169,7 @@ void main() {
       await tester.pumpWidget(_wrap(app));
       await tester.pumpAndSettle();
 
-      for (final text in ['0 tok', '0%', '0 轮 0 步', '0 tok/s']) {
+      for (final text in ['0 tok', '0%', '0 轮 0 步', '0 tok/s', '缓存命中']) {
         expect(
           find.textContaining(text),
           findsNothing,
@@ -1166,21 +1177,21 @@ void main() {
         );
       }
       // 组件本身还在 widget 树里（它自己决定渲染什么），判据是**它没占高度**。
-      final bar = find.byType(DshStatsBar);
+      final bar = find.byType(DshStatsLine);
       if (bar.evaluate().isNotEmpty) {
         expect(
           tester.getSize(bar.first),
           Size.zero,
-          reason: '三条都空时整条收起（空条会白占一行高度）',
+          reason: '三项都空时整行收起（空行会白占一格底部预算）',
         );
       }
     });
 
-    testWidgets('统计条横滚不裁切：四位数也滑得到', (tester) async {
-      // 2026-10-17 真机反馈："数字变四位数那怎么办？"—— `Row` 布局在总宽超屏时
-      // 把第三项（上下文百分比）**整块裁掉**（release 里没有溢出条纹，只是看不见）。
-      // 现在是**单行 + 横向滚动**：读数一开始可能在视口外，但**滑得到**。
-      // 判据因此是两段：① 三项都在；② 左滑之后第三项真的进了视口。
+    testWidgets('320dp 窄屏：一行看全、不横滑、不裁切', (tester) async {
+      // 2026-10-17 真机反馈过一次"数字变四位数那怎么办"—— 旧形态（三枚药丸）
+      // 在总宽超屏时把第三项整块裁掉，后来靠横滚"滑得到"兜住。Phase 2 改成
+      // 一行纯文字（手机只留三项），判据回到**一次看全**：没有滚动容器、
+      // 文字整段落在屏内。
       await tester.binding.setSurfaceSize(const Size(320, 640));
       addTearDown(() => tester.binding.setSurfaceSize(null));
       final app = AppModel(
@@ -1222,31 +1233,27 @@ void main() {
       await tester.pumpWidget(_wrap(app));
       await tester.pumpAndSettle();
 
-      // 三项都必须在：370K tok 那一项很长，320px 上整条装不下。
-      expect(find.text('12 轮 345 步 · 75 tok/s'), findsOneWidget);
-      expect(find.text('370K tok · 缓存命中 66%'), findsOneWidget);
-      final last = find.text('34%');
-      expect(last, findsOneWidget);
+      // 三项都必须在，而且**一次看全**（320dp 也放得下：手机档只有三项）。
+      const line = '75 tok/s · 缓存命中 66% · 上下文 34%';
+      expect(find.text(line), findsOneWidget);
       expect(
-        tester.getTopLeft(last).dx,
-        greaterThanOrEqualTo(320),
-        reason: '三项合计宽于 320px，第三项一开始就在视口右边',
+        find.descendant(
+          of: find.byType(DshStatsLine),
+          matching: find.byType(SingleChildScrollView),
+        ),
+        findsNothing,
+        reason: '不许再靠横滑兜住第三项',
       );
-
-      // **滑得到**：这一条才是"没被裁掉"的判据（`Row` 时代它永远出不来）。
-      await tester.drag(find.byType(DshStatsBar), const Offset(-400, 0));
-      await tester.pumpAndSettle();
-      expect(
-        tester.getTopLeft(last).dx,
-        lessThan(320),
-        reason: '左滑之后第三项必须进入视口 —— 藏起来不等于滑不到',
-      );
+      final rect = tester.getRect(find.text(line));
+      expect(rect.left, greaterThanOrEqualTo(0));
+      expect(rect.right, lessThanOrEqualTo(320), reason: '整行都在屏内');
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('选中了会话：对话/轨迹两个 tab 都在', (tester) async {
-      // 守"没会话不显 tab"这条**不会砍过头**：选中了会话就要有两个
-      // （轨迹页有话说 —— 会话刚建、事件正在来）。
+    testWidgets('轨迹从**工作区检查器**进（聊天页不再常驻分段）', (tester) async {
+      // Phase 2 撤掉了顶部「对话 / 轨迹」分段条。这条用例守的是**不会砍过头**：
+      // 分段没了，轨迹必须仍然可达 —— 入口是右边那枚显式检查按钮 →
+      // 抽屉里的「轨迹」页签。没有它，那一页等于功能消失。
       final app = AppModel(
         client: FakeClient(
           sessions: const [
@@ -1265,8 +1272,20 @@ void main() {
       await tester.pumpWidget(_wrap(app));
       await tester.pumpAndSettle();
 
-      expect(find.text('对话'), findsOneWidget);
-      expect(find.text('轨迹'), findsOneWidget);
+      expect(find.byType(DshSegmented), findsNothing, reason: '聊天页没有常驻分段');
+      expect(find.text('对话'), findsNothing);
+
+      await tester.tap(find.byTooltip('会话面板'));
+      await tester.pumpAndSettle();
+      final tab = find.text('执行轨迹');
+      expect(tab, findsOneWidget, reason: '执行轨迹入口必须出现在统一会话面板右上角');
+      await tester.tap(tab);
+      await tester.pumpAndSettle();
+      expect(
+        find.byType(TrajectoryTabHost),
+        findsOneWidget,
+        reason: '点执行轨迹真的挂上轨迹那一屏',
+      );
     });
 
     testWidgets('投影读不到：三条整条不显示（不猜数字）', (tester) async {
@@ -1433,7 +1452,7 @@ void main() {
       expect(find.text('抽屉内容'), findsOneWidget);
     });
 
-    testWidgets('顶栏只有 ☰ 与 ⊕ 两个按钮（右边不加图标）', (tester) async {
+    testWidgets('顶栏按钮：☰ / 面板胶囊 / ⊕（面板胶囊一步开统一会话面板 Sheet）', (tester) async {
       await tester.pumpWidget(page());
       await tester.pumpAndSettle();
 
@@ -1442,11 +1461,10 @@ void main() {
         matching: find.byType(DshAppBarButton),
       );
       expect(buttons, findsNWidgets(2), reason: '☰ + ⊕');
-      expect(
-        find.byTooltip('打开右侧面板（文件 / 任务 / 子智能体）'),
-        findsNothing,
-        reason: '用户点名"右侧侧滑不加图标"',
-      );
+      expect(find.byType(DshPanelPillButton), findsOneWidget);
+      await tester.tap(find.byTooltip('会话面板'));
+      await tester.pumpAndSettle();
+      expect(find.text('会话面板'), findsOneWidget, reason: '点胶囊一步开统一会话面板 Sheet');
     });
 
     testWidgets('右缘拖一下开右抽屉；**棒棒在它开着时消失**', (tester) async {
@@ -1504,7 +1522,7 @@ void main() {
       ),
     );
 
-    testWidgets('长标题被限到 140px、13px/w500', (tester) async {
+    testWidgets('长标题被限到 140dp、13.5px/w500', (tester) async {
       const long = '手机端控制电脑DSH方案与顶栏布局';
       await tester.pumpWidget(bar(long * 6));
       await tester.pumpAndSettle();
@@ -1515,10 +1533,9 @@ void main() {
         lessThanOrEqualTo(kDshTitleMaxWidth + 0.5),
         reason: '标题上限 $kDshTitleMaxWidth（同 DSH `.crumb` 的形态，手机收窄一档）',
       );
-      // 字号与字重同源 `.crumb`（14px / w500），手机收窄一档到 13 ——
-      // 同一行还要放两枚计数 chip。
+      // 手机界面字号角色 13.5 / w500，与会话操作仍在同一行。
       final style = tester.widget<Text>(find.text(long * 6)).style;
-      expect(style?.fontSize, 13, reason: '同 `.crumb` 形态，手机收窄一档');
+      expect(style?.fontSize, 13.5, reason: '手机界面字号角色');
       expect(
         style?.fontWeight,
         FontWeight.w500,

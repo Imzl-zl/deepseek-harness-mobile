@@ -35,6 +35,7 @@ import '../theme/dsh_icons.dart';
 import '../theme/dsh_theme.dart';
 import '../theme/dsh_type.dart';
 import 'dsh_glass.dart';
+import 'image_gallery.dart';
 
 /// 待发送附件（`.attach-rail` 里的一项）。
 class PendingAttachment {
@@ -289,8 +290,8 @@ class DshComposer extends StatelessWidget {
       // 涂过 `bgBase`（2026-10-20，为了盖掉一条 `sidebar` 灰带）—— 那是"把灰带刷成
       // 页面色"，代价是壁纸在底部被一条整宽的实色条挡掉（2026-11-04 用户反馈：
       // "背景都上来了，做成悬浮的样式，不要一大块白色面板"）。灰带随底色一起消失。
-      // Note: 见 `.agents/notes/implemented/2026-11-04-floating-dock-over-wallpaper.md`。
-      padding: const EdgeInsets.fromLTRB(8, 6, 8, 6),
+      // Note: 见 `.agents/notes/archived/2026-11-04-floating-dock-over-wallpaper.md`。
+      padding: const EdgeInsets.fromLTRB(8, 4, 8, 4),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         // 候选面板与卡片**同宽**：DSH 的菜单是 `left:0; right:0` 贴着卡片边缘
@@ -315,313 +316,303 @@ class DshComposer extends StatelessWidget {
             enabled: enabled,
             panelMaxHeight: panelMaxHeight,
           ),
-          Container(
-            // `.composer { padding:6px 6px 6px 8px; border-radius:24px }`
-            padding: const EdgeInsets.fromLTRB(8, 6, 6, 6),
-            decoration: BoxDecoration(
-              // **`composer` 而不是 `layer1`**：DSH 用的是专用 token
-              // `--dsw-specific-input-major`（`InputBar.module.css:62`）。
-              // 亮色下它也是白 —— 所以"看得见"靠下面那层阴影，不是底色差。
-              color: c.composer,
-              borderRadius: BorderRadius.circular(24),
-              // **`elevation-soft`**（`gradient-shadow-text.css:33,38-39`）：
-              //   0 0 0 0.5px <border-l2>,
-              //   0 4px 16px rgba(0,0,0,0.03),
-              //   0 0 24px  rgba(0,0,0,0.03)
-              // 第一层是**发丝环**：DSH 的 `.card` 明确写 `border: 0`，并注释
-              // "描边由 elevation 发丝线画，不占布局"（`InputBar.module.css:55-63`）。
-              // 少这三层，白卡在白底上就是一块看不出来的白。
-              boxShadow: [
-                BoxShadow(color: c.borderL2, spreadRadius: 0.5),
-                const BoxShadow(
-                  color: Color(0x08000000),
-                  blurRadius: 16,
-                  offset: Offset(0, 4),
-                ),
-                const BoxShadow(color: Color(0x08000000), blurRadius: 24),
-              ],
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                // ---- 附件轨：**卡片内部最上方**（硬规则 1）----
-                if (attachments.isNotEmpty)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 6),
-                    child: Wrap(
-                      spacing: 6,
-                      runSpacing: 6,
-                      children: [
-                        for (final item in attachments)
-                          // **入场的淡入 + 微缩放**（2026-10-20）：选完图芯片会
-                          // 立刻出现在卡片里，硬蹦出来读作"闪了一下"。
-                          //
-                          // 用 `TweenAnimationBuilder` 而不是给每个芯片加
-                          // `AnimationController`：它自带"首次构建时跑一遍"，
-                          // 不需要为一次性的入场维持 7 个控制器。
-                          // 时长/曲线与发送键那次换形态同一个（160ms / easeOutCubic），
-                          // 两处动画节奏一致才不会显得杂。
-                          TweenAnimationBuilder<double>(
-                            tween: Tween<double>(begin: 0, end: 1),
-                            duration: const Duration(milliseconds: 160),
-                            curve: Curves.easeOutCubic,
-                            builder: (context, t, child) => Opacity(
-                              opacity: t,
-                              child: Transform.scale(
-                                scale: 0.92 + 0.08 * t,
-                                child: child,
+          DshGlass.lightweight(
+            borderRadius: BorderRadius.circular(DshRadius.composer),
+            highlight: false,
+            child: Container(
+              // 24dp 大圆角柔光悬浮白卡（深色为抬升黑曜石 + 柔阴影）。
+              padding: const EdgeInsets.fromLTRB(12, 6, 8, 5),
+              decoration: BoxDecoration(
+                color: c.composer,
+                borderRadius: BorderRadius.circular(DshRadius.composer),
+                border: Border.all(color: c.borderL2, width: 0.7),
+                boxShadow: c.composerShadows,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  // ---- 附件轨：**卡片内部最上方**（硬规则 1）----
+                  if (attachments.isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 6),
+                      child: Wrap(
+                        spacing: 6,
+                        runSpacing: 6,
+                        children: [
+                          for (final item in attachments)
+                            // **入场的淡入 + 微缩放**（2026-10-20）：选完图芯片会
+                            // 立刻出现在卡片里，硬蹦出来读作"闪了一下"。
+                            //
+                            // 用 `TweenAnimationBuilder` 而不是给每个芯片加
+                            // `AnimationController`：它自带"首次构建时跑一遍"，
+                            // 不需要为一次性的入场维持 7 个控制器。
+                            // 时长/曲线与发送键那次换形态同一个（160ms / easeOutCubic），
+                            // 两处动画节奏一致才不会显得杂。
+                            TweenAnimationBuilder<double>(
+                              tween: Tween<double>(begin: 0, end: 1),
+                              duration: const Duration(milliseconds: 160),
+                              curve: Curves.easeOutCubic,
+                              builder: (context, t, child) => Opacity(
+                                opacity: t,
+                                child: Transform.scale(
+                                  scale: 0.92 + 0.08 * t,
+                                  child: child,
+                                ),
+                              ),
+                              child: _AttachmentChip(
+                                item: item,
+                                onRemove: () => onRemoveAttachment(item),
                               ),
                             ),
-                            child: _AttachmentChip(
-                              item: item,
-                              onRemove: () => onRemoveAttachment(item),
+                        ],
+                      ),
+                    ),
+
+                  // ---- 文字行：**独占一行**（硬规则 2），禁用原生滚动条避免视觉割裂 ----
+                  ScrollConfiguration(
+                    behavior: ScrollConfiguration.of(
+                      context,
+                    ).copyWith(scrollbars: false),
+                    child: TextField(
+                      controller: controller,
+                      enabled: enabled,
+                      minLines: 1,
+                      maxLines: 6,
+                      style: TextStyle(
+                        fontSize: type.body,
+                        color: c.labelPrimary,
+                      ),
+                      decoration: InputDecoration(
+                        isDense: true,
+                        border: InputBorder.none,
+                        hintText: hintText,
+                        hintStyle: TextStyle(
+                          fontSize: type.body,
+                          color: c.labelTertiary,
+                        ),
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 4,
+                          vertical: 8,
+                        ),
+                      ),
+                      onSubmitted: (_) {
+                        if (canSend) onSend();
+                      },
+                    ),
+                  ),
+
+                  // ---- 控制行：左一组 / 右只有发送（硬规则 3）----
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Row(
+                          children: [
+                            // `＋`：38×38 圆钮。
+                            _RoundIconButton(
+                              icon: 'plus',
+                              tooltip: '添加文件或调用指令',
+                              onPressed: enabled ? onAttach : null,
                             ),
-                          ),
-                      ],
-                    ),
-                  ),
-
-                // ---- 文字行：**独占一行**（硬规则 2）----
-                TextField(
-                  controller: controller,
-                  enabled: enabled,
-                  minLines: 1,
-                  maxLines: 6,
-                  // 输入文字按**内容字号**缩放（DSH 的 `${…}` 正文档，
-                  // `--dsh-content-font-size`）—— 用户调大字号就是要看清自己打的字。
-                  style: TextStyle(fontSize: type.body, color: c.labelPrimary),
-                  decoration: InputDecoration(
-                    isDense: true,
-                    border: InputBorder.none,
-                    hintText: hintText,
-                    hintStyle: TextStyle(
-                      fontSize: type.body,
-                      color: c.labelTertiary,
-                    ),
-                    contentPadding: const EdgeInsets.symmetric(
-                      horizontal: 4,
-                      vertical: 8,
-                    ),
-                  ),
-                  onSubmitted: (_) {
-                    if (canSend) onSend();
-                  },
-                ),
-
-                // ---- 控制行：左一组 / 右只有发送（硬规则 3）----
-                Row(
-                  children: [
-                    Expanded(
-                      child: Row(
-                        children: [
-                          // `＋`：38×38 圆钮。
-                          _RoundIconButton(
-                            icon: 'plus',
-                            tooltip: '添加文件或调用指令',
-                            onPressed: enabled ? onAttach : null,
-                          ),
-                          const SizedBox(width: 6),
-                          // **权限 chip 在模型 chip 之前**（2026-10-19 用户原话：
-                          // 「模型和这个权限换一下位置」）。图标 34px 恒宽 ——
-                          // 硬规则 3 的后半句：长模型名不许把它挤走。
-                          _IconChip(
-                            key: const Key('composer-access'),
-                            icon: access.icon,
-                            tooltip: access.label,
-                            isWarn: access.warn,
-                            onPressed: enabled ? onPickAccess : null,
-                          ),
-                          const SizedBox(width: 6),
-                          // 模型 chip：**图标 + 模型名**，可压缩、上限 62%。
-                          //
-                          // 上限不能省：`Flexible` 只表示"可以被压"，不表示"最宽多少" ——
-                          // 没有上限时它会**吃满**左组剩余宽度（长模型名尤其明显），
-                          // 而原型 `#chipModel { max-width: 62% }` 是明确写了上限的。
-                          // 实测：`claude-opus · 高` 在 1080px 宽的屏上被拉成一整条，
-                          // 看起来像"模型是个很宽的选择器"，与胶囊形态不符。
-                          //
-                          // **图标 + 名字而不是裸名字**（照 rikkahub 的
-                          // `ModelSelectorButton(onlyIcon = true)`，`ChatInput.kt:309-313`）：
-                          // 真机上模型名是 `step-5-preview · max` 这种 20+ 字符的 id，
-                          // 光靠文字就把左组吃掉一半；加一枚图标让"这是模型选择器"
-                          // 在名字被省略号截掉之后仍然认得出。推理等级跟在名字后面
-                          // （`· max`），它是同一个选择的第二半。
-                          //
-                          // 图标取 `database`：DSH Web 的模型触发器用的就是它
-                          // （`ui-model-selection/src/client/ModelSelect.tsx:484` 的
-                          // `IconDataOutlineRegular`，抽取进我们图标集时叫 `database`）。
-                          // **不新造字形**：`verify-icons.cjs` 只放行集合内的 100 个。
-                          // **`Flexible(loose)` + `Align(widthFactor: 1.0)`**（2026-10-19）：
-                          // 单 `Flexible` 不够 —— `_Chip` 里的 `Container` 在 `0..X`
-                          // 约束下会取 **X**（Flutter 的 `Container` 有界时用 biggest），
-                          // 于是 chip 仍撑满、权限 chip 不动、"省宽度"没发生。
-                          // `Align(widthFactor: 1.0)` 让 Align 的宽 = 子的宽，
-                          // 而 `Flexible(loose)` 允许它小于分配宽 —— 两者一起才收缩。
-                          // 长名字仍被这里的 maxWidth 截断（约束没丢）。
-                          // 上限取**左组剩余空间的 62%**（不是整行的 62%）。
-                          //
-                          // 2026-10-19 权限挪到模型之前、等级分成独立一枚之后，
-                          // 左组固定件变成 `＋ 38 + 权限 34 + 等级 34` = 106px。
-                          // **再按整行的 62% 卡模型**，模型可用宽只剩
-                          // `62% − 106px`，长模型名会比改布局前更早被省略号截断
-                          // （实测：`deepseek-v4.1-flash-pro-preview-2026` 越过上限）——
-                          // 那不是"更克制"，是把名字挤没了。原型
-                          // `#chipModel { max-width: 62% }` 的口径是"占所在容器 62%"，
-                          // 所以按**剩余空间**取。
-                          Flexible(
-                            fit: FlexFit.loose,
-                            child: LayoutBuilder(
-                              builder: (context, constraints) => Align(
-                                alignment: Alignment.centerLeft,
-                                widthFactor: 1.0,
-                                child: ConstrainedBox(
-                                  // 测试用锚点：量"模型 chip 实际占多宽"
-                                  // （`composer_layout_test.dart` 的几何判据）。
-                                  key: const Key('composer-model-chip'),
-                                  constraints: BoxConstraints(
-                                    maxWidth: constraints.maxWidth * 0.62,
-                                  ),
-                                  child: _Chip(
-                                    onPressed: enabled && !modelBusy
-                                        ? onPickModel
-                                        : null,
-                                    child: Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        DshIcon(
-                                          'database',
-                                          size: 13,
-                                          color: c.labelSecondary,
-                                        ),
-                                        const SizedBox(width: 5),
-                                        // 模型名：**`Flexible(loose)` 而不是 tight**。
-                                        //
-                                        // 2026-10-19 实测三个形态（最小复现逐层量）：
-                                        // - `Flexible`（默认 tight）→ Text 被拉到
-                                        //   "Row 宽 − 其他子宽"，而 Row 在 `0..X` 下取 X，
-                                        //   chip 从 91.25 涨到 308.75（内容宽只要 271）；
-                                        // - 裸 `Text`（无 flexible）→ Text 收到 `0..X`
-                                        //   后取 X，chip 反而涨到 529（越过上限）；
-                                        // - `Flexible(loose)` → 内容窄时不撑满、内容宽时
-                                        //   压到上限，**两个诉求同时成立**。
-                                        Flexible(
-                                          fit: FlexFit.loose,
-                                          child: Text(
-                                            modelName,
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: TextStyle(
-                                              fontSize: 12,
-                                              fontWeight: FontWeight.w600,
-                                              color: c.labelPrimary,
+                            const SizedBox(width: 6),
+                            // **权限 chip 在模型 chip 之前**（2026-10-19 用户原话：
+                            // 「模型和这个权限换一下位置」）。图标 34px 恒宽 ——
+                            // 硬规则 3 的后半句：长模型名不许把它挤走。
+                            _IconChip(
+                              key: const Key('composer-access'),
+                              icon: access.icon,
+                              tooltip: access.label,
+                              isWarn: access.warn,
+                              onPressed: enabled ? onPickAccess : null,
+                            ),
+                            const SizedBox(width: 6),
+                            // 模型 chip：**图标 + 模型名**，可压缩、上限 62%。
+                            //
+                            // 上限不能省：`Flexible` 只表示"可以被压"，不表示"最宽多少" ——
+                            // 没有上限时它会**吃满**左组剩余宽度（长模型名尤其明显），
+                            // 而原型 `#chipModel { max-width: 62% }` 是明确写了上限的。
+                            // 实测：`claude-opus · 高` 在 1080px 宽的屏上被拉成一整条，
+                            // 看起来像"模型是个很宽的选择器"，与胶囊形态不符。
+                            //
+                            // **图标 + 名字而不是裸名字**（照 rikkahub 的
+                            // `ModelSelectorButton(onlyIcon = true)`，`ChatInput.kt:309-313`）：
+                            // 真机上模型名是 `step-5-preview · max` 这种 20+ 字符的 id，
+                            // 光靠文字就把左组吃掉一半；加一枚图标让"这是模型选择器"
+                            // 在名字被省略号截掉之后仍然认得出。推理等级跟在名字后面
+                            // （`· max`），它是同一个选择的第二半。
+                            //
+                            // 图标取 `database`：DSH Web 的模型触发器用的就是它
+                            // （`ui-model-selection/src/client/ModelSelect.tsx:484` 的
+                            // `IconDataOutlineRegular`，抽取进我们图标集时叫 `database`）。
+                            // **不新造字形**：`verify-icons.cjs` 只放行集合内的 100 个。
+                            // **`Flexible(loose)` + `Align(widthFactor: 1.0)`**（2026-10-19）：
+                            // 单 `Flexible` 不够 —— `_Chip` 里的 `Container` 在 `0..X`
+                            // 约束下会取 **X**（Flutter 的 `Container` 有界时用 biggest），
+                            // 于是 chip 仍撑满、权限 chip 不动、"省宽度"没发生。
+                            // `Align(widthFactor: 1.0)` 让 Align 的宽 = 子的宽，
+                            // 而 `Flexible(loose)` 允许它小于分配宽 —— 两者一起才收缩。
+                            // 长名字仍被这里的 maxWidth 截断（约束没丢）。
+                            // 上限取**左组剩余空间的 62%**（不是整行的 62%）。
+                            //
+                            // 2026-10-19 权限挪到模型之前、等级分成独立一枚之后，
+                            // 左组固定件变成 `＋ 38 + 权限 34 + 等级 34` = 106px。
+                            // **再按整行的 62% 卡模型**，模型可用宽只剩
+                            // `62% − 106px`，长模型名会比改布局前更早被省略号截断
+                            // （实测：`deepseek-v4.1-flash-pro-preview-2026` 越过上限）——
+                            // 那不是"更克制"，是把名字挤没了。原型
+                            // `#chipModel { max-width: 62% }` 的口径是"占所在容器 62%"，
+                            // 所以按**剩余空间**取。
+                            Flexible(
+                              fit: FlexFit.loose,
+                              child: LayoutBuilder(
+                                builder: (context, constraints) => Align(
+                                  alignment: Alignment.centerLeft,
+                                  widthFactor: 1.0,
+                                  child: ConstrainedBox(
+                                    // 测试用锚点：量"模型 chip 实际占多宽"
+                                    // （`composer_layout_test.dart` 的几何判据）。
+                                    key: const Key('composer-model-chip'),
+                                    constraints: BoxConstraints(
+                                      maxWidth: constraints.maxWidth * 0.62,
+                                    ),
+                                    child: _Chip(
+                                      onPressed: enabled && !modelBusy
+                                          ? onPickModel
+                                          : null,
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          DshIcon(
+                                            'database',
+                                            size: 13,
+                                            color: c.labelSecondary,
+                                          ),
+                                          const SizedBox(width: 5),
+                                          // 模型名：**`Flexible(loose)` 而不是 tight**。
+                                          //
+                                          // 2026-10-19 实测三个形态（最小复现逐层量）：
+                                          // - `Flexible`（默认 tight）→ Text 被拉到
+                                          //   "Row 宽 − 其他子宽"，而 Row 在 `0..X` 下取 X，
+                                          //   chip 从 91.25 涨到 308.75（内容宽只要 271）；
+                                          // - 裸 `Text`（无 flexible）→ Text 收到 `0..X`
+                                          //   后取 X，chip 反而涨到 529（越过上限）；
+                                          // - `Flexible(loose)` → 内容窄时不撑满、内容宽时
+                                          //   压到上限，**两个诉求同时成立**。
+                                          Flexible(
+                                            fit: FlexFit.loose,
+                                            child: Text(
+                                              modelName,
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: TextStyle(
+                                                fontSize: 12,
+                                                fontWeight: FontWeight.w600,
+                                                color: c.labelPrimary,
+                                              ),
                                             ),
                                           ),
-                                        ),
-                                        // 推理等级**不在这里**了：2026-10-19 起它是
-                                        // 独立的一枚 chip（见左组后面的那一枚）。
-                                        const SizedBox(width: 2),
-                                        // 切模型中：把下拉箭头换成进度，名字一起变淡 ——
-                                        // 这一格就是"正在换"的唯一可见证据。
-                                        if (modelBusy)
-                                          SizedBox(
-                                            width: 11,
-                                            height: 11,
-                                            child: CircularProgressIndicator(
-                                              strokeWidth: 1.6,
+                                          // 推理等级**不在这里**了：2026-10-19 起它是
+                                          // 独立的一枚 chip（见左组后面的那一枚）。
+                                          const SizedBox(width: 2),
+                                          // 切模型中：把下拉箭头换成进度，名字一起变淡 ——
+                                          // 这一格就是"正在换"的唯一可见证据。
+                                          if (modelBusy)
+                                            SizedBox(
+                                              width: 11,
+                                              height: 11,
+                                              child: CircularProgressIndicator(
+                                                strokeWidth: 1.6,
+                                                color: c.labelCaption,
+                                              ),
+                                            )
+                                          else
+                                            DshIcon(
+                                              'chevronDown',
+                                              size: 12,
                                               color: c.labelCaption,
                                             ),
-                                          )
-                                        else
-                                          DshIcon(
-                                            'chevronDown',
-                                            size: 12,
-                                            color: c.labelCaption,
-                                          ),
-                                      ],
+                                        ],
+                                      ),
                                     ),
                                   ),
                                 ),
                               ),
                             ),
-                          ),
-                          const SizedBox(width: 6),
-                          // **推理等级 chip**（2026-10-19 从模型名后面分出来，
-                          // 用户原话「模型选择，思考程度选择分开」）。
-                          //
-                          // **有等级才显示**（DSH Web 的 `effortLabel` 条件渲染）。
-                          //
-                          // **2026-10-31 改成带文字**：原来只有一枚 `slidersTwo` 图标，
-                          // 用户选了档位后看不出选的是哪个（"它显示的还是图标不是思考
-                          // 等级，我不确定选上没"）。模型名可以省（屏窄），等级只有
-                          // 一两个字，必须写出来 —— DSH Web 的 `effortLabel` 也是文字。
-                          if (reasoningLabel != null)
-                            _Chip(
-                              key: const Key('composer-reasoning'),
-                              onPressed: onPickReasoning,
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  DshIcon(
-                                    'slidersTwo',
-                                    size: 12,
-                                    color: c.labelSecondary,
-                                  ),
-                                  const SizedBox(width: 5),
-                                  Text(
-                                    reasoningLabel!,
-                                    style: TextStyle(
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w600,
+                            const SizedBox(width: 6),
+                            // **推理等级 chip**（2026-10-19 从模型名后面分出来，
+                            // 用户原话「模型选择，思考程度选择分开」）。
+                            //
+                            // **有等级才显示**（DSH Web 的 `effortLabel` 条件渲染）。
+                            //
+                            // **2026-10-31 改成带文字**：原来只有一枚 `slidersTwo` 图标，
+                            // 用户选了档位后看不出选的是哪个（"它显示的还是图标不是思考
+                            // 等级，我不确定选上没"）。模型名可以省（屏窄），等级只有
+                            // 一两个字，必须写出来 —— DSH Web 的 `effortLabel` 也是文字。
+                            if (reasoningLabel != null)
+                              _Chip(
+                                key: const Key('composer-reasoning'),
+                                onPressed: onPickReasoning,
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    DshIcon(
+                                      'slidersTwo',
+                                      size: 12,
                                       color: c.labelSecondary,
                                     ),
-                                  ),
-                                ],
+                                    const SizedBox(width: 5),
+                                    Text(
+                                      reasoningLabel!,
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w600,
+                                        color: c.labelSecondary,
+                                      ),
+                                    ),
+                                  ],
+                                ),
                               ),
-                            ),
-                          // **「忙时发送」图标已移除**（2026-10-19，用户原话
-                          // "输入框下的忙时发送行为没必要吧，设置中有，这个也不经常
-                          // 更换设置，占位置"）：它是**装完就不动的偏好**，而设置页
-                          // 「通用」里一直有同一选择（`settings_page.dart` 的发送模式行）。
-                          // 运行时要改也有出路：发送键在 running 且没草稿时是**停止**键，
-                          // 有草稿时 tooltip 直接说"排队发送 / 插话发送"——
-                          // 当前模式看得见，不必再占一颗 34px 的图标位。
-                        ],
+                            // **「忙时发送」图标已移除**（2026-10-19，用户原话
+                            // "输入框下的忙时发送行为没必要吧，设置中有，这个也不经常
+                            // 更换设置，占位置"）：它是**装完就不动的偏好**，而设置页
+                            // 「通用」里一直有同一选择（`settings_page.dart` 的发送模式行）。
+                            // 运行时要改也有出路：发送键在 running 且没草稿时是**停止**键，
+                            // 有草稿时 tooltip 直接说"排队发送 / 插话发送"——
+                            // 当前模式看得见，不必再占一颗 34px 的图标位。
+                          ],
+                        ),
                       ),
-                    ),
-                    const SizedBox(width: 6),
-                    // 右侧**只有**发送键（运行中且没草稿时它是**停止**键）。
-                    _SendButton(
-                      key: const Key('composer-primary'),
-                      // **停止键不受"空草稿"门限**：它的启用判据是"有没有停止出口"
-                      // （照 Web 的 `primaryDisabled = primaryStops ? stop === undefined
-                      // : empty || disabled || …`，`InputBar.tsx:325`）——
-                      // 否则运行中正想停的时候，那颗键永远是灰的。
-                      enabled: stops || canSend,
-                      sending: sending,
-                      stops: stops,
-                      // tooltip 里带当前发送模式（排队 / 插话）：**模式只在设置页改**，
-                      // 而行控区那颗图标已移除（2026-10-19，用户原话"设置中有，
-                      // 不经常更换，占位置"）。长按/无障碍时用户仍要知道这句话会怎样，
-                      // 而 tooltip 是它唯一的出口。
-                      tooltip: stops
-                          ? '停止'
-                          : running
-                          ? (sendMode == SendMode.steer ? '插话发送' : '排队发送')
-                          : '发送',
-                      onPressed: stops ? (onStop ?? onSend) : onSend,
-                    ),
-                  ],
-                ),
-              ],
+                      const SizedBox(width: 6),
+                      // 右侧**只有**发送键（运行中且没草稿时它是**停止**键）。
+                      _SendButton(
+                        key: const Key('composer-primary'),
+                        // **停止键不受"空草稿"门限**：它的启用判据是"有没有停止出口"
+                        // （照 Web 的 `primaryDisabled = primaryStops ? stop === undefined
+                        // : empty || disabled || …`，`InputBar.tsx:325`）——
+                        // 否则运行中正想停的时候，那颗键永远是灰的。
+                        enabled: stops || canSend,
+                        sending: sending,
+                        stops: stops,
+                        // tooltip 里带当前发送模式（排队 / 插话）：**模式只在设置页改**，
+                        // 而行控区那颗图标已移除（2026-10-19，用户原话"设置中有，
+                        // 不经常更换，占位置"）。长按/无障碍时用户仍要知道这句话会怎样，
+                        // 而 tooltip 是它唯一的出口。
+                        tooltip: stops
+                            ? '停止'
+                            : running
+                            ? (sendMode == SendMode.steer ? '插话发送' : '排队发送')
+                            : '发送',
+                        onPressed: stops ? (onStop ?? onSend) : onSend,
+                      ),
+                    ],
+                  ),
+                ],
+              ),
             ),
           ),
         ],
       ),
     );
-    // **毛玻璃只贴在输入栏这一条**：会话内容从它后面滚过去，模糊才有对象。
-    // 判据就一条 —— 表面色是不是半透明（透明度 > 0）；
-    // 不透明时模糊一块纯色是白花 GPU（见 `ui/dsh_glass.dart`）。
-    return c.bgBase.a < 1 ? DshGlass(child: band) : band;
+    return band;
   }
 }
 
@@ -644,7 +635,10 @@ class _AttachmentChip extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          DshIcon(item.icon, size: 13, color: c.labelSecondary),
+          if (item.image case final image?)
+            DraftImageThumb(base64Data: image.data)
+          else
+            DshIcon(item.icon, size: 13, color: c.labelSecondary),
           const SizedBox(width: 6),
           ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 140),
@@ -661,10 +655,13 @@ class _AttachmentChip extends StatelessWidget {
             label: '移除附件 ${item.name}',
             button: true,
             child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
               onTap: onRemove,
-              child: Padding(
-                padding: const EdgeInsets.all(2),
-                child: DshIcon('closeFill', size: 12, color: c.labelTertiary),
+              child: SizedBox.square(
+                dimension: 44,
+                child: Center(
+                  child: DshIcon('closeFill', size: 12, color: c.labelTertiary),
+                ),
               ),
             ),
           ),
@@ -674,7 +671,7 @@ class _AttachmentChip extends StatelessWidget {
   }
 }
 
-/// 38×38 圆钮（`.ctools > .ib`）。
+/// 44×44dp 图标命中区（视觉图标与圆钮保持轻量）。
 class _RoundIconButton extends StatelessWidget {
   const _RoundIconButton({
     required this.icon,
@@ -690,8 +687,8 @@ class _RoundIconButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.dshColors;
     final button = SizedBox(
-      width: 38,
-      height: 38,
+      width: 44,
+      height: 44,
       child: Material(
         color: Colors.transparent,
         shape: const CircleBorder(),
@@ -743,29 +740,26 @@ class _Chip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final c = context.dshColors;
-    return GestureDetector(
-      onTap: onPressed,
-      // **这个 `Container` 不带 `constraints`**（2026-10-19 实测）：
-      // `BoxConstraints(minHeight: 32)` 的宽度方向是 `0..Infinity`，
-      // Container 收到 `0..上层maxWidth` 时自己的宽会取 **maxWidth** ——
-      // 最小复现里加一层带 minHeight 的 Container，chip 从 91.3 变 496.0。
-      // `min-height: 32` 改由 padding 的纵向值 + 文字行高自然达到
-      // （12px 字号 × 1.2 + 上下 padding ≈ 30，接近 32；真要精确就把
-      // minHeight 加到**调用方**那层 ConstrainedBox 上 —— 那里已有 maxWidth，
-      // 加 minHeight 不影响宽度）。
-      child: Container(
-        // **不要 `alignment`**（2026-10-19 实测，最后一处）：
-        // `Container(alignment: …)` 会让 Container **撑满父宽**再把 child 对准到
-        // 边界（探针：同结构加 `alignment` 从 398 变 496）。chip 里的内容
-        // 本来就该按内容宽排（`Row(mainAxisSize.min)`），垂直居中由
-        // `ConstrainedBox(minHeight)` + Row 的 `crossAxisAlignment` 负责。
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-        decoration: BoxDecoration(
-          color: c.layer2,
-          borderRadius: BorderRadius.circular(16),
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onPressed,
+        // 不在模型 chip 的有限 maxWidth 约束下使用扩展型 Container：
+        // Center 让视觉胶囊按内容排，外层 44dp 为独立命中区。
+        child: Center(
+          widthFactor: 1,
+          heightFactor: 1,
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+            decoration: BoxDecoration(
+              // 去掉内部控制按钮冗余白框与灰底，让输入卡更轻盈。
+              color: Colors.transparent,
+              borderRadius: BorderRadius.circular(999),
+            ),
+            child: child,
+          ),
         ),
-        child: child,
       ),
     );
   }
@@ -789,22 +783,31 @@ class _IconChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.dshColors;
-    final chip = Material(
-      // 危险档用告警底（`.chip--icon.is-warn { background: var(--warn-bg) }`）。
-      color: isWarn ? c.roleToolBg : c.layer2,
-      borderRadius: BorderRadius.circular(16),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onPressed,
-        child: SizedBox(
-          // 恒宽：长模型名不会把它挤走（硬规则 3）。
-          width: 34,
-          height: 34,
+    final chip = SizedBox(
+      width: 44,
+      height: 44,
+      child: Material(
+        color: Colors.transparent,
+        borderRadius: BorderRadius.circular(16),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onPressed,
           child: Center(
-            child: DshIcon(
-              icon,
-              size: 16,
-              color: isWarn ? c.roleTool : c.labelSecondary,
+            child: Container(
+              // 图标胶囊保持 34dp 视觉宽，44dp 外层完整可点；仅高危权限用柔红胶囊警示。
+              width: 34,
+              height: 34,
+              decoration: BoxDecoration(
+                color: isWarn ? c.stateErrorSoft : Colors.transparent,
+                borderRadius: BorderRadius.circular(999),
+              ),
+              child: Center(
+                child: DshIcon(
+                  icon,
+                  size: 16,
+                  color: isWarn ? c.error : c.labelSecondary,
+                ),
+              ),
             ),
           ),
         ),
@@ -819,7 +822,7 @@ class _IconChip extends StatelessWidget {
   }
 }
 
-/// 发送键（`.send`：38×38、圆、accent 底）。
+/// 发送键（`.send`：44×44dp 命中区、圆形 accent 底）。
 ///
 /// [stops] 为真时它是**停止**键（运行中且没有草稿，照 Web 的 `primaryStops`）：
 /// 同一颗纽子、同一个位置，图标从纸飞机换成停止方块 —— 用户在当前上下文中
@@ -849,8 +852,8 @@ class _SendButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.dshColors;
     final button = SizedBox(
-      width: 38,
-      height: 38,
+      width: 44,
+      height: 44,
       child: Material(
         // 停止键用告警底：它是"打断一次正在跑的轮次"，与普通发送区分开。
         color: enabled ? (stops ? c.roleTool : c.accentBlue) : c.layer2,
@@ -910,218 +913,6 @@ class _SendButton extends StatelessWidget {
       child: tooltip == null
           ? button
           : Tooltip(message: tooltip!, child: button),
-    );
-  }
-}
-
-/// 统计条（`.stats`：在输入卡片**下方**）。
-///
-/// 三项（照 Web 的 composer dock，`ui-conversation/src/client/skeleton/InputBar.tsx:520-525`：
-/// `conversation.composer.dock` 槽 = 排队条 + 统计 pill + ContextMeter）：
-/// `⏱ N 轮 M 步 · X tok/s` / `🗄 302K tok · 缓存命中 96%` / `◔ 96%`。
-/// 每项可点（弹 sheet）。
-///
-/// ## 布局：**单行 + 横向滚动**（2026-10-17 用户定案）
-///
-/// 三项的宽度都随数字变：轮次从 1 到十几、token 从 3 位到 4 位、
-/// 百分比从 1 位到 3 位。真机（1080×2400 @420dpi = **411.4dp**）实测三项合计
-/// **632.6dp**，而可用宽度只有 **391.4dp** —— 差 237dp。
-///
-/// 走过的两条路都不对：
-/// - `Row`（无滚动）：超屏时把末项**整块裁掉**（release 里没有溢出条纹，
-///   只是看不见）—— 真机"上下文百分比不显示"就是这么来的；
-/// - `Wrap`：放不下就换行，但**哪一项掉到第二行随数字漂**，同一条统计条
-///   时高时低，看着像布局坏了。
-///
-/// 横滚与前者不同：读数**滑得到**，不是被裁掉。代价是"没滑之前看不全"，
-/// 这是用户明确接受的取舍。取舍见
-/// `.agents/notes/implemented/2026-10-17-topbar-single-row-and-stats-scroll.md`。
-class DshStatsBar extends StatelessWidget {
-  const DshStatsBar({
-    super.key,
-    this.turnText,
-    this.usageText,
-    this.contextPercent,
-    this.onTapTurn,
-    this.onTapUsage,
-    this.onTapContext,
-  });
-
-  final String? turnText;
-  final String? usageText;
-
-  /// 上下文占用百分比（0~100）；`null` = 不显示。
-  final int? contextPercent;
-
-  final VoidCallback? onTapTurn;
-  final VoidCallback? onTapUsage;
-  final VoidCallback? onTapContext;
-
-  /// 相邻两枚 chip 之间的距离。
-  static const double _gap = 6;
-
-  @override
-  Widget build(BuildContext context) {
-    if (turnText == null && usageText == null && contextPercent == null) {
-      // 三项都没有时**整条不显示** —— 空条会白占一行高度。
-      return const SizedBox.shrink();
-    }
-    final chips = <Widget>[
-      if (turnText != null)
-        _StatChip(icon: 'gauge', text: turnText!, onTap: onTapTurn),
-      if (usageText != null)
-        _StatChip(icon: 'database', text: usageText!, onTap: onTapUsage),
-      if (contextPercent != null)
-        _StatChip(
-          leading: _ContextRing(percent: contextPercent!),
-          text: '$contextPercent%',
-          onTap: onTapContext,
-        ),
-    ];
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(2, 6, 2, 0),
-      // `SingleChildScrollView` 的 viewport 撑满可用宽度，于是整条**从左边起**排
-      // （`Wrap` 会收缩到内容宽、再被外层 `Column` 居中，一枚 chip 时看着悬在中间）。
-      child: SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        // **点击不受影响**：横滑由滚动的拖动识别器接管，原地按一下仍归 chip 的
-        // `InkWell`（手势竞技场按"有没有移动"分派）。`stats_bar_layout_test.dart`
-        // 用例真点一次钉住这条。
-        child: Row(
-          children: [
-            for (var i = 0; i < chips.length; i += 1) ...[
-              if (i > 0) const SizedBox(width: _gap),
-              chips[i],
-            ],
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-/// 上下文占用小环（照 Web `ContextMeter.tsx:119-129`：14px 环 + 百分比）。
-///
-/// 底色是轨道，前景弧长按百分比走 —— 它是"还有多少余量"的一眼线索，
-/// 纯文字百分比给不出这个。
-class _ContextRing extends StatelessWidget {
-  const _ContextRing({required this.percent});
-
-  final int percent;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = context.dshColors;
-    return SizedBox(
-      width: 13,
-      height: 13,
-      child: CustomPaint(
-        painter: _RingPainter(
-          fraction: (percent.clamp(0, 100)) / 100,
-          track: c.layer3,
-          fill: c.roleContext,
-        ),
-      ),
-    );
-  }
-}
-
-class _RingPainter extends CustomPainter {
-  const _RingPainter({
-    required this.fraction,
-    required this.track,
-    required this.fill,
-  });
-
-  final double fraction;
-  final Color track;
-  final Color fill;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final stroke = size.width * 0.16;
-    final rect = Rect.fromLTWH(
-      stroke / 2,
-      stroke / 2,
-      size.width - stroke,
-      size.height - stroke,
-    );
-    final trackPaint = Paint()
-      ..color = track
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = stroke;
-    canvas.drawArc(rect, 0, 3.141592653589793 * 2, false, trackPaint);
-    if (fraction <= 0) return;
-    final fillPaint = Paint()
-      ..color = fill
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = stroke
-      ..strokeCap = StrokeCap.round;
-    // 从 12 点方向开始顺时针（照 Web 的 `rotate(-90 7 7)`）。
-    canvas.drawArc(
-      rect,
-      -3.141592653589793 / 2,
-      3.141592653589793 * 2 * fraction,
-      false,
-      fillPaint,
-    );
-  }
-
-  @override
-  bool shouldRepaint(_RingPainter oldDelegate) =>
-      oldDelegate.fraction != fraction ||
-      oldDelegate.track != track ||
-      oldDelegate.fill != fill;
-}
-
-class _StatChip extends StatelessWidget {
-  const _StatChip({required this.text, this.icon, this.leading, this.onTap});
-
-  final String text;
-
-  /// 图标名（走 `DshIcon`）；与 [leading] 二选一。
-  final String? icon;
-
-  /// 自绘前导（上下文环）；与 [icon] 二选一。
-  final Widget? leading;
-
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = context.dshColors;
-    final iconName = icon;
-    return Material(
-      color: c.layer1,
-      borderRadius: BorderRadius.circular(999),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (iconName != null) ...[
-                DshIcon(iconName, size: 12, color: c.labelCaption),
-                const SizedBox(width: 4),
-              ],
-              if (leading != null) ...[leading!, const SizedBox(width: 4)],
-              // **不压缩**：横滚容器给的是**无界宽度**，`Flexible` 在这里会直接
-              // 抛 `RenderFlex children have non-zero flex but incoming width
-              // constraints are unbounded`；而"放不下"这件事已经归滚动管了 ——
-              // 单项再长也只是多滑一点，不会被裁掉。
-              Text(
-                text,
-                maxLines: 1,
-                // **11px**：这三项的数字都会变宽（四位数 token、三位数
-                // 百分比、十几轮），字号大一点就得多滑一下。
-                style: TextStyle(fontSize: 11, color: c.labelCaption),
-              ),
-            ],
-          ),
-        ),
-      ),
     );
   }
 }

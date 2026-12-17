@@ -269,6 +269,7 @@ ChatProjection projectEvent({
         role: isContext ? MessageRole.system : roleOfEvent(type),
         text: messageText,
         attachmentCount: attachmentCountOf(payload.blocks),
+        images: imageRefsOf(payload.blocks),
         steering: steering,
         reasoning: messageReasoning,
         usage: payload.usage,
@@ -407,6 +408,7 @@ ChatProjection projectEvent({
         // （`ToolCard` 的 `.tool-body` 一直是支持的，只是投影从不填）。
         detail: toolOutputOf(resultMessage),
         view: view,
+        images: imageRefsOf(resultMessage.blocks),
         // 右上角那个 `+N −M`：判据照 DSH 的 `diffCardModel`
         // （`ui-tool/src/client/tool/models/diff-card-model.ts:102-118`），顺序不能换：
         //

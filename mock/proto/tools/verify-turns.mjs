@@ -267,6 +267,35 @@ const out = await evalJs(async () => {
     !!headOf(live3) && live3.querySelector('.tgrp-st').textContent.trim() === '已停止',
     live3.querySelector('.tgrp-st') && live3.querySelector('.tgrp-st').textContent.trim())
 
+  /* ---------------------------------------------------------- Phase 3.0: 过程披露条 + 严格单行尾栏 */
+  const procBar1 = t1.querySelector('.proc-bar')
+  pass('Phase 3.0: 已收口且可折的轮有单行过程披露条(.proc-bar)', !!procBar1 && vis(procBar1))
+  pass('Phase 3.0: 未归属组没有过程披露条', !orphan.querySelector('.proc-bar'))
+  // 此刻 t1 手动展开着:收起它验证默认收起态 + 轮内上下文注入随之隐藏
+  tglOf(t1).click(); await sleep(120)
+  pass('Phase 3.0: 收起态下过程披露条说「已完成 N 步过程」且轮内上下文注入隐藏',
+    t1.classList.contains('is-folded')
+      && /^已完成 \d+ 步过程/.test(procBar1.textContent.trim())
+      && !vis(t1.querySelector('.note--ctx')),
+    procBar1.textContent.trim())
+  procBar1.click(); await sleep(120)
+  pass('Phase 3.0: 点击过程披露条直接展开过程与上下文注入',
+    !t1.classList.contains('is-folded')
+      && /^收起 \d+ 步过程/.test(procBar1.textContent.trim())
+      && vis(t1.querySelector('.note--ctx')),
+    procBar1.textContent.trim())
+  procBar1.click(); await sleep(120)
+  // 严格单行轮次尾栏:所有子元素纵向中心对齐(误差 ≤4px)且高度 ≤46px(单行含 padding)
+  const h1 = headOf(t1)
+  const hKids = [...h1.children].filter(el => vis(el)).map(el => rect(el))
+  const hMid = hKids.length ? (hKids[0].top + hKids[0].bottom) / 2 : 0
+  pass('Phase 3.0: 轮次尾栏严格单行不折行(flex-wrap: nowrap + 子项同中心线)',
+    getComputedStyle(h1).flexWrap === 'nowrap'
+      && hKids.length >= 3
+      && hKids.every(r => Math.abs((r.top + r.bottom) / 2 - hMid) <= 4)
+      && rect(h1).height <= 46,
+    `wrap=${getComputedStyle(h1).flexWrap} h=${Math.round(rect(h1).height)}`)
+
   pass('无运行期错误', out.errors.length === 0, out.errors.join(' | '))
   return out
 })

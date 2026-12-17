@@ -1,6 +1,8 @@
 # Agent Note: 连接器用精确白名单兼容三条 DSH 宿主版本
 
-Status: implemented
+Status: archived
+
+> Superseded by `.agents/notes/implemented/2026-12-17-connector-dsh-03-semver-range.md`（连接器聚焦 0.3 线标准 SemVer 范围 `>=0.3.0-rc.1 <0.4.0-0`，移除 `0.2.2-rc.5` 兼容分支）。
 
 ## Problem
 

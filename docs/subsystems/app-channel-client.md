@@ -330,8 +330,8 @@ abstract class Outbox {
 
 | 面 | 值 | 规格出处 |
 |---|---|---|
-| 消息正文（Markdown base） | 14 / 24 | `packages/client/ui-theme/src/styles/gradient-shadow-text.css:93`（`--dsh-content-font-size`，默认 14 见 `ui-theme/src/theme-settings.ts:58`）、`ui-chat/src/client/chat/AssistantMarkdown.module.css:1-14` |
-| 思考正文（compact） | 13 / 20、`label-tertiary`、段距 4 | `ui-primitives/src/markdown/MarkdownText.module.css:331-347` + `ui-chat/src/client/chat/ReasoningContent.tsx:16` |
+| 消息正文（Markdown base） | 手机 **15 / 约24.6**（有意偏离桌面默认 14/24） | 桌面源 `packages/client/ui-theme/src/styles/gradient-shadow-text.css:93`（`--dsh-content-font-size`，默认 14 见 `ui-theme/src/theme-settings.ts:58`）、`ui-chat/src/client/chat/AssistantMarkdown.module.css:1-14`；手机侧见 `type-scale.md` §3 |
+| 思考正文（compact） | 手机 **13.5 / 20**、`label-tertiary`、段距 4 | 桌面源 `ui-primitives/src/markdown/MarkdownText.module.css:331-347` + `ui-chat/src/client/chat/ReasoningContent.tsx:16`；手机侧见 `type-scale.md` §3 |
 | 标题字号 | h1 21/30·700、h2 19/28·700、h3 18/26·700、h4 14/24·600 | `gradient-shadow-text.css:65-110` |
 | 工具卡展开正文 | 11 / 16 等宽、`label-secondary`、上限 150 + 内滚 | `ui-tool/src/client/tool/components/ToolRow.module.css:181-201`、`gradient-shadow-text.css:178` |
 | 系统提示词 / 上下文注入正文 | 11 / 16 等宽、上限 141 + 内滚、左缩进 22、`markdown-code-block` 底 | `ui-chat/src/client/chat/ContextInjectionRow.module.css:50-64`（141 是 Figma 10:2482） |
@@ -383,7 +383,7 @@ abstract class Outbox {
 | 折叠行右侧恒显 chevron（DSH 只在 hover 时把前导图标换成 chevron） | 触屏没有 hover，不画出来就没人知道能展开 |
 | 折叠行**没有**卡片边框/底色 | 与 DSH 一致（原实现多了一层 `layer1` 卡片，视觉上冒充工具卡） |
 | 标题上边距 24 / 下 8（DSH 32/16） | 32px 是文档级留白，手机聊天里会把一条回复拉散 |
-| 代码块正文 12/18（DSH 11/19） | 手机上 11px 代码太小；与正文 14 的比例仍接近 DSH |
+| 代码块正文 12/18（DSH 11/19） | 手机上 11px 代码太小；与正文 15 的比例仍接近 DSH |
 | 工具卡正文不带 `输出` gutter 标签（DSH `.ioLabel`） | 那一列要吃掉 14+ 横向空间；卡片标题行已说明是哪个工具 |
 | 表格单元格首/末列不归零内边距、窄表不铺满、无 `min-width:100px`/`max-width:30vw` | `tableCellsPadding` 与列宽策略在 flutter_markdown 里都是整表一个值，做不到按列/按表分支 |
 | 行内 HTML 归一成 Markdown（DSH 显示标签原文） | Flutter 没有 HTML 注入面；`<br>/<b>/<i>/<code>` 四种确定等价，其余去标签保文字（宁可丢样式，不丢文字） |

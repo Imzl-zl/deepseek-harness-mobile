@@ -31,6 +31,7 @@ import 'package:flutter/material.dart';
 import '../theme/dsh_colors.dart';
 import '../theme/dsh_icons.dart';
 import '../theme/dsh_theme.dart';
+import 'dsh_glass.dart';
 import 'input_focus.dart';
 
 /// 打开一个 DSH 风格的底部 sheet。
@@ -53,7 +54,7 @@ Future<T?> showDshSheet<T>({
   return dismissInputFocusAround(
     () => showModalBottomSheet<T>(
       context: context,
-      backgroundColor: c.layer1,
+      backgroundColor: Colors.transparent,
       // 顶部圆角 `--r-panel` = 28（原型 sheet 用面板圆角）。
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(
@@ -64,8 +65,20 @@ Future<T?> showDshSheet<T>({
       constraints: BoxConstraints(
         maxHeight: MediaQuery.sizeOf(context).height * 0.8,
       ),
-      builder: (context) =>
-          _SheetFrame(title: title, actions: actions, child: body),
+      builder: (context) => DshGlass.lightweight(
+        borderRadius: const BorderRadius.vertical(
+          top: Radius.circular(DshRadius.panel),
+        ),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: c.glassSurface,
+            borderRadius: const BorderRadius.vertical(
+              top: Radius.circular(DshRadius.panel),
+            ),
+          ),
+          child: _SheetFrame(title: title, actions: actions, child: body),
+        ),
+      ),
     ),
   );
 }

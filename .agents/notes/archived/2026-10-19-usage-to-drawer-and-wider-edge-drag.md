@@ -2,6 +2,11 @@
 
 Status: implemented
 
+> **被取代（2026-12-13，Phase 2）**：「左缘拖出区放宽到 64px 是为了不抢统计条的横滑手势」
+> 这一条的前提消失了 —— 统计条已改成一行居中的纯文字，不再横滑
+> （见 `.agents/notes/implemented/2026-12-13-mobile-ui-phase2-topbar-and-stats-line.md`）。
+> 本篇的其余结论（用量页进抽屉底栏、拖出区按 `min(28%, 64px)` 取值）仍然有效。本篇永久冻结。
+
 ## Problem
 
 用户 2026-10-19 四条反馈：

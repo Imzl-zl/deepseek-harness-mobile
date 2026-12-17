@@ -57,6 +57,7 @@ import '../model/interaction.dart';
 import '../theme/dsh_colors.dart';
 import '../theme/dsh_icons.dart';
 import '../theme/dsh_theme.dart';
+import 'dsh_glass.dart';
 
 export '../model/interaction.dart'
     show
@@ -658,43 +659,48 @@ class _TakeoverPanelState extends State<TakeoverPanel> {
         // 而卡片真正能用的是"输入栏 + 统计条之外剩下的那点"。
         // 现在：约束来自父级（`Flexible` 的剩余空间），卡内三段里**主体先让位**，
         // 顶条与动作行恒完整 —— 用户最需要的恰恰是那两个按钮。
-        return Container(
-          // 接管卡从下往上浮入 —— 用 `AnimatedSize` 而不是硬切。
-          margin: const EdgeInsets.fromLTRB(8, 0, 8, 6),
-          decoration: BoxDecoration(
-            color: c.layer1,
+        return Padding(
+          padding: const EdgeInsets.fromLTRB(8, 0, 8, 6),
+          child: DshGlass.lightweight(
             borderRadius: BorderRadius.circular(DshRadius.lg),
-            border: Border.all(
-              color: switch (item.kind) {
-                // 审批是"要你拿主意"的事 —— 告警色边框。
-                InteractionKind.approval => c.roleTool,
-                InteractionKind.plan => c.businessBlue,
-                InteractionKind.question => c.layer2,
-              },
-            ),
-          ),
-          clipBehavior: Clip.antiAlias,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            // 三个部分（顶条 / 主体 / 动作）在高度受限时，**主体先让位**
-            //（它内部已经可滚），顶条与动作行必须完整可见 ——
-            // 用户最需要的恰恰是那两个按钮。
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              _Strip(controller: widget.controller, item: item),
-              Flexible(
-                child: _Body(
-                  controller: widget.controller,
-                  item: item,
-                  input: _input,
+            child: Container(
+              // 接管卡从下往上浮入 —— 用 `AnimatedSize` 而不是硬切。
+              decoration: BoxDecoration(
+                color: c.glassSurface,
+                borderRadius: BorderRadius.circular(DshRadius.lg),
+                border: Border.all(
+                  color: switch (item.kind) {
+                    // 审批是"要你拿主意"的事 —— 告警色边框。
+                    InteractionKind.approval => c.roleTool,
+                    InteractionKind.plan => c.businessBlue,
+                    InteractionKind.question => c.layer2,
+                  },
                 ),
               ),
-              _Actions(
-                controller: widget.controller,
-                item: item,
-                input: _input,
+              clipBehavior: Clip.antiAlias,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                // 三个部分（顶条 / 主体 / 动作）在高度受限时，**主体先让位**
+                //（它内部已经可滚），顶条与动作行必须完整可见 ——
+                // 用户最需要的恰恰是那两个按钮。
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  _Strip(controller: widget.controller, item: item),
+                  Flexible(
+                    child: _Body(
+                      controller: widget.controller,
+                      item: item,
+                      input: _input,
+                    ),
+                  ),
+                  _Actions(
+                    controller: widget.controller,
+                    item: item,
+                    input: _input,
+                  ),
+                ],
               ),
-            ],
+            ),
           ),
         );
       },

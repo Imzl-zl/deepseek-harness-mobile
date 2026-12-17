@@ -91,7 +91,10 @@ npm 却停在旧版是踩过的坑（2026-11-02）。两条 run 由 `concurrency
 
 | 插件版本 | `engines.dsh` | 服务对象 | 维护状态 |
 |---|---|---|---|
-| `0.1.36`（源码） | `=0.2.2-rc.5 \|\| =0.3.0-rc.1 \|\| =0.3.0-rc.2` | DSH 三个经过验证的宿主版本 | DSH 0.3 模型目录迁移：`modelController.catalog()` 优先，rc5 fallback 到 `sessionController.modelCatalog()`；手机协议保持不变 |
+| `0.1.37` | `>=0.3.0-rc.1 <0.4.0-0` | DSH 0.3 线（实测 rc.1 / rc.2 / rc.3，覆盖后续 0.3.x） | 当前发布：构建基线升至 `0.3.0-rc.3`，移除 `0.2.2-rc.5` 旧模型目录分支；新增 `attachment.read`（会话图片 `thumb`/`preview` 两档，方法面 58）；电脑端插件弹框 Crisp Ocean Craft v3 重构 |
+| `0.1.36` | `=0.2.2-rc.5 \|\| =0.3.0-rc.1 \|\| =0.3.0-rc.2` | DSH 0.2.2-rc.5 与 0.3 rc.1/rc.2 过渡版 |
+
+> 0.1.36 曾用于验证 rc5 与 rc1/rc2 双轨，已发布并已由 0.1.37 取代；DSH 0.2.2 线用户停留在 `0.1.35`。
 | `0.1.35` | `>=0.2.2-rc.5 <0.2.3-0` | DSH 0.2.2 线（rc.5 起） | 性能补丁：续接只定位缺失后缀，anchor 只读 metadata、正文单次展开；协议、权限与订阅生命周期保持 |
 | `0.1.34` | `>=0.2.2-rc.5 <0.2.3-0` | DSH 0.2.2 线（rc.5 起） | 跨网 P2P 直连（`enableP2p` + `caps.p2p` + `p2p.negotiate` 方法面 57），含真机修掉的三处（双栈 socket 发 IPv4 要 mapped 形式 / STUN 域名解析 / 换腿后的重复触发） |
 | `0.1.33` | `>=0.2.2-rc.5 <0.2.3-0` | DSH 0.2.2 线（rc.5 起） | 当前补丁线：抬到 rc.5 —— 子代理 `prompt` 请求去掉 `parentSessionId`/`mode`，直接子级改读投影 |
@@ -105,13 +108,11 @@ npm 却停在旧版是踩过的坑（2026-11-02）。两条 run 由 `concurrency
 | `0.1.24` | `>=0.2.2-rc.1 <0.2.3-0` | DSH 0.2.2 线 | 已淘汰（支持窗口只留当前线 + 上一条） |
 | `0.1.20` | `>=0.2.1-rc.5 <0.2.2` | DSH 0.2.1 线 | 冻结：只修致命问题 |
 
-历史版本仍按各自不可变清单声明。新版本使用精确白名单，宿主按 `engines.dsh` **逐版本**判定（`plugin-manager` 的
-`listVersions` 给每个版本标 `incompatible`，`plugin-market` 的 `defaultVersion` 取
-「最高兼容版」）：0.2.1 的宿主把 0.1.21 判成不兼容、留在 0.1.20；0.2.2 的宿主升到 0.1.21。
+历史版本仍按各自不可变清单或区间声明。宿主按 `engines.dsh` 在加载前判定（`plugin-manager` 的
+`listVersions` 给每个版本标 `incompatible`，`plugin-market` 的 `defaultVersion` 取「最高兼容版」）。
 
-新版本同时覆盖 rc5 与 0.3 两个 API 线，是有明确 fallback 和三版定向测试的例外；
-不要把它推广成开放区间。DSH 的判定发生在加载前（`packages/boot/app-boot/src/plugin-compatibility.ts:57-61`），
-装上去再分支已经晚了。
+`0.1.37` 起按 DSH 0.3 线标准 SemVer 区间 `>=0.3.0-rc.1 <0.4.0-0` 声明；`0.1.36` 是曾同时覆盖 rc5 与 0.3 的已发布过渡例外。
+DSH 的判定发生在加载前（`packages/boot/app-boot/src/plugin-compatibility.ts:57-61`），装上去再分支已经晚了。
 
 `0.1.20` 的上界是旧写法 `<0.2.2`：`includePrerelease` 下它放行整条 0.2.2 预发布线
 （实测 `0.2.2-alpha.2` / `0.2.2-rc.1` 都判兼容，只有正式版 `0.2.2` 被拒）。上界一律写
@@ -119,17 +120,15 @@ npm 却停在旧版是踩过的坑（2026-11-02）。两条 run 由 `concurrency
 
 ### 支持窗口
 
-当前源码版本以三个精确 DSH 版本为准；宿主进入未列入白名单的版本时，插件会被拒绝，
-直到完成 API 核对、真实宿主验证并更新白名单。
-不能靠"多留几条"求稳：0.2.2 的 `subagentCatalog` v3 是持久化单向门
-（`docs/persistence-changes/2026-11-02-subagent-catalog-names.zh.md`），
-升级后再回退，带子代理的会话在旧宿主上打不开 —— 保留一条用户回不去的路没有意义。
+当前源码版本 `0.1.37` 聚焦 DSH 0.3 线：`>=0.3.0-rc.1 <0.4.0-0` 放行 `0.3.0-rc.1` 起的 rc 与后续 `0.3.x`，
+`<0.4.0-0` 拦住 `0.4.0` 预发布；不再跨大版本保留 `0.2.2` 兼容分支（DSH 0.2.2 用户停留在不可变版本 `0.1.35`）。
+取舍见 `.agents/notes/implemented/2026-12-17-connector-dsh-03-semver-range.md`。
 
 ### 抬线 playbook
 
 1. 读 DSH 仓库 `docs/upgrade-guide/<新版本>/*` 的全部条目，逐条判命中 / 不命中，
    命中项写进决策笔记。
-2. 三处同步更新：`peerDependencies`、rc2 `devDependencies`、`engines.dsh` 精确白名单；
+2. 三处同步更新：`peerDependencies`、`devDependencies`、`engines.dsh` 区间或白名单；
 3. `pnpm exec tsc --noEmit && pnpm build && pnpm test`；
    `tests/manifest-compat.test.ts` 机械判定精确白名单和 peer range。
 4. `node tools/verify-host-compat.mjs`：安装三版真实 DSH 包，验证加载前准入、模型目录服务迁移和 Session/投影 API。此探针不启动完整 profile、Gateway 或 RPC 端到端。

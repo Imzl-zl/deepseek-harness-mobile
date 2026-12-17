@@ -4,7 +4,7 @@
 ///
 /// | 判据 | 规格 |
 /// |---|---|
-/// | 助手正文 14/24 | `ui-theme/src/styles/gradient-shadow-text.css:93` + `ui-chat/src/client/chat/AssistantMarkdown.module.css:1-14` |
+/// | 手机助手正文 15/~24.6（有意偏离桌面默认 14/24） | `docs/design-and-tech-plan.md` §5.5 + `docs/subsystems/type-scale.md` §3；桌面源 `packages/client/ui-theme/src/styles/gradient-shadow-text.css:93` |
 /// | 工具卡正文 11/16 等宽、上限 150 | `ui-tool/src/client/tool/components/ToolRow.module.css:181-201` |
 /// | 系统提示词正文 11/16 等宽、上限 141 | `ui-chat/src/client/chat/ContextInjectionRow.module.css:50-64` |
 /// | 宽表横向滚动、自然宽度 | `ui-primitives/src/markdown/MarkdownText.module.css:192-233` + `flutter_markdown_plus-1.0.12/lib/src/builder.dart:447-463` |
@@ -41,20 +41,19 @@ TextStyle bodyStyleOf(WidgetTester tester) {
 }
 
 void main() {
-  group('助手正文：DSH 的 markdown base 是 14/24', () {
-    testWidgets('段落字号 14、行高 24', (tester) async {
+  group('手机正文字号基准（相对 DSH 桌面值有意偏离）', () {
+    testWidgets('段落字号 15、行高约24.6（DSH 桌面默认为14/24）', (tester) async {
       await pump(tester, const DshMarkdown('一段正文'));
       final style = bodyStyleOf(tester);
-      expect(style.fontSize, 14);
-      // height 是倍数：24/14。
-      expect(style.height, closeTo(24 / 14, 1e-9));
+      expect(style.fontSize, 15);
+      expect(style.height, closeTo(24.6 / 15, 1e-9));
     });
 
-    testWidgets('compact 档（思考正文）：13/20、淡一档', (tester) async {
+    testWidgets('compact 档（思考正文）：13.5/20、淡一档', (tester) async {
       await pump(tester, const DshMarkdown('一段思考', compact: true));
       final style = bodyStyleOf(tester);
-      expect(style.fontSize, 13);
-      expect(style.height, closeTo(20 / 13, 1e-9));
+      expect(style.fontSize, 13.5);
+      expect(style.height, closeTo(20 / 13.5, 1e-9));
       expect(
         style.color,
         const DshColorTokens.dark().labelTertiary,

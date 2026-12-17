@@ -17,6 +17,8 @@ import 'package:dsh_mobile/data/app_model.dart';
 import 'package:dsh_mobile/model/workspace_files.dart';
 import 'package:dsh_mobile/theme/dsh_theme.dart';
 import 'package:dsh_mobile/ui/files_page.dart';
+import 'package:flutter/foundation.dart'
+    show debugDefaultTargetPlatformOverride;
 import 'package:flutter/material.dart' hide ConnectionState;
 import 'package:flutter_test/flutter_test.dart';
 
@@ -117,6 +119,14 @@ const _srcListing = <String, Object?>{
     {'name': 'index.ts', 'type': 'file', 'size': 512},
   ],
   'truncated': true,
+};
+
+const _htmlRootListing = <String, Object?>{
+  'path': '',
+  'entries': [
+    {'name': 'index.html', 'type': 'file', 'size': 128},
+  ],
+  'truncated': false,
 };
 
 Future<AppModel> _app(_FilesClient client) async {
@@ -376,6 +386,49 @@ void main() {
       await tester.tap(find.text('README.md'));
       await tester.pumpAndSettle();
       expect(find.textContaining('workspace-file/not-text'), findsOneWidget);
+    });
+
+    testWidgets('HTML 文件默认进预览态；可切回带行号的源码；非 Android 明确说明', (tester) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+      try {
+        final client = _FilesClient(listings: const {'': _htmlRootListing});
+        final app = await _app(client);
+        addTearDown(app.dispose);
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: DshTheme.dark(),
+            home: FilesPageHost(app: app),
+          ),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('index.html'));
+        await tester.pumpAndSettle();
+
+        expect(find.text('预览'), findsOneWidget);
+        expect(find.text('源码'), findsOneWidget);
+        expect(
+          find.textContaining('HTML 预览目前仅支持在 Android 上渲染'),
+          findsOneWidget,
+        );
+        expect(
+          client.sent
+              .where((c) => c.$1 == 'file.read')
+              .map((c) => c.$2['path']),
+          contains('index.html'),
+        );
+
+        await tester.tap(find.text('源码'));
+        await tester.pumpAndSettle();
+        final preview = tester.widget<SelectableText>(
+          find.descendant(
+            of: find.byType(FilePreviewPage),
+            matching: find.byType(SelectableText),
+          ),
+        );
+        expect(preview.textSpan!.toPlainText(), '1 第一行\n2 第二行');
+      } finally {
+        debugDefaultTargetPlatformOverride = null;
+      }
     });
   });
 }

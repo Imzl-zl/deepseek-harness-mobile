@@ -34,6 +34,7 @@ class _ChipsClient extends FakeSyncClient {
     required this.subagents,
     required this.liveJobs,
     this.finishedJobs = 4,
+    this.hostName,
   });
 
   final int subagents;
@@ -41,6 +42,9 @@ class _ChipsClient extends FakeSyncClient {
 
   /// 已结束的任务条数（用来验证"报的是在跑数，不是总数"）。
   final int finishedJobs;
+
+  /// 电脑自报的名字（`repo.info.hostName`）。`null` = 不报（老连接器 / 没连上）。
+  final String? hostName;
 
   @override
   ConnectionState get state => ConnectionState.idle;
@@ -126,6 +130,16 @@ class _ChipsClient extends FakeSyncClient {
               ],
             }
             as T;
+      case 'repo.info':
+        // 只报界面展示要的那一格（`caps` 必填 —— 形状见 `wire/rpc/repo.dart`）。
+        if (hostName == null) return null as T;
+        return {
+              'caps': <String, Object?>{},
+              'hostName': hostName,
+              'methods': <Object?>[],
+              'commands': <Object?>[],
+            }
+            as T;
       default:
         return null as T;
     }
@@ -135,7 +149,7 @@ class _ChipsClient extends FakeSyncClient {
   int get totalJobs => liveJobs + finishedJobs;
 }
 
-/// 起真实的 `ChatPage`，返回顶栏里两枚 chip 的矩形与标题的纵向中心。
+/// 起真实的 `ChatPage`，返回顶栏里两枚 chip 的矩形、标题块的纵向中心与副标。
 Future<
   ({
     Rect? sub,
@@ -145,7 +159,8 @@ Future<
     int? subCount,
     int? jobCount,
     double titleMid,
-    double segmentedTop,
+    Rect titleBlock,
+    String? subtitle,
     double topBarBottom,
   })
 >
@@ -155,6 +170,8 @@ _measure(
   required int subagents,
   required int liveJobs,
   int finishedJobs = 4,
+  String? hostName,
+  VoidCallback? onSwitchHost,
 }) async {
   final view = tester.view;
   view.physicalSize = Size(width, 844);
@@ -168,11 +185,13 @@ _measure(
     subagents: subagents,
     liveJobs: liveJobs,
     finishedJobs: finishedJobs,
+    hostName: hostName,
   );
   final app = AppModel(client: client);
   await app.refreshSessionRows();
   await app.openSession('s1');
   await app.refreshJobs('s1');
+  if (hostName != null) await app.refreshRepoInfo();
 
   await tester.pumpWidget(
     MaterialApp(
@@ -182,6 +201,15 @@ _measure(
         onOpenDrawer: () {},
         onNewSession: () {},
         onOpenSession: (_) {},
+        // 副标的第一步去处：切电脑 Sheet（生产装配层注入 `_openHostPicker`）。
+        // **默认就给这条缝**：已配对时它恒存在，副标因此恒可点（≥44dp）——
+        // 不注入缝的形态在生产里不出现，别拿它当被测对象。
+        hostSwitch: (
+          otherHostCount: 1,
+          onSwitch: onSwitchHost ?? () {},
+          onSwitchBack: null,
+          switchBackLabel: null,
+        ),
         drawer: const Drawer(child: SizedBox()),
       ),
     ),
@@ -207,23 +235,41 @@ _measure(
     return chip == null ? null : tester.getRect(find.byWidget(chip));
   }
 
-  // 标题是顶栏里**唯一**那个 13px / `maxLines: 1` 的 `Text`（chip 的计数是 12px、
-  // 不设 maxLines），所以按样式找它比按名字找稳 —— 会话名由 `AppModel` 决定。
-  final title = find.byWidgetPredicate(
-    (w) => w is Text && w.style?.fontSize == 13 && w.maxLines == 1,
-  );
+  // 标题**块**（标题 + 副标）是"同一行"的锚点。标题 `Text` 自己现在只占
+  // 块的上半截，拿它的中心去比 chip 会差半行。
+  final titleBlock = find.byKey(const ValueKey<String>('appbar-title-block'));
   final sub = chipOf('users');
   final job = chipOf('checklist');
 
+  final subRect = rectOf('users');
+  final jobRect = rectOf('checklist');
+  for (final hitTarget in [?subRect, ?jobRect]) {
+    expect(hitTarget.width, greaterThanOrEqualTo(44), reason: '计数入口命中区');
+    expect(hitTarget.height, greaterThanOrEqualTo(44), reason: '计数入口命中区');
+  }
+  // 副标：标题块里的第二个 `Text`（12px）。它必须存在、且整块可点。
+  final blockRect = tester.getRect(titleBlock);
+  String? subtitle;
+  for (final text in tester.widgetList<Text>(
+    find.descendant(of: titleBlock, matching: find.byType(Text)),
+  )) {
+    if (text.style?.fontSize == 12) subtitle = text.data;
+  }
+  expect(
+    blockRect.height,
+    greaterThanOrEqualTo(44),
+    reason: '标题 + 副标整块是副标的命中区',
+  );
   return (
-    sub: rectOf('users'),
-    job: rectOf('checklist'),
+    sub: subRect,
+    job: jobRect,
     subLabel: sub?.label,
     jobLabel: job?.label,
     subCount: sub?.count,
     jobCount: job?.count,
-    titleMid: tester.getRect(title).center.dy,
-    segmentedTop: tester.getRect(find.byType(DshSegmented)).top,
+    titleMid: blockRect.center.dy,
+    titleBlock: blockRect,
+    subtitle: subtitle,
     topBarBottom: tester.getRect(find.byType(ChatAppBar)).bottom,
   );
 }
@@ -259,15 +305,80 @@ void main() {
     expect(m.jobLabel, '2 个后台任务运行中');
   });
 
-  testWidgets('标题与分段控件之间不再夹着一行 chip', (tester) async {
+  testWidgets('聊天页**没有**常驻「对话 / 轨迹」分段条（Phase 2 正向断言）', (tester) async {
     final m = await _measure(tester, width: 360, subagents: 3, liveJobs: 2);
-    // 顶栏 56 高 + 分段控件自己的 6px 上边距 —— 中间没有第二行的位置。
+    // 2026-10-17 的定案是"分段条紧贴顶栏、中间不夹 chip 行"；Phase 2 把整条
+    // 分段撤了（首屏那 46dp 换给对话流），判据因此改成**它根本不存在** ——
+    // 而不是"不存在就不断言"（那等于删掉断言）。
     expect(
-      m.segmentedTop - m.topBarBottom,
-      lessThanOrEqualTo(8),
-      reason: '分段控件紧贴顶栏；夹着一行 chip 时这个间距会是 34dp 级',
+      find.byType(DshSegmented),
+      findsNothing,
+      reason: '聊天页不再常驻分段：轨迹只从工作区检查器进',
     );
+    expect(find.text('对话'), findsNothing);
+    expect(
+      find.descendant(of: find.byType(ChatAppBar), matching: find.byType(Text)),
+      findsWidgets,
+      reason: '顶栏本身还在（标题 + 副标）',
+    );
+    // 分段没了之后，顶栏下面第一块就是对话流 —— 没有第二行占位。
+    expect(m.topBarBottom, lessThan(70), reason: '顶栏高度不变（56 + safe-top）');
     expect(tester.takeException(), isNull, reason: '360px 下不许溢出');
+  });
+
+  testWidgets('副标：名字读不到时**只说状态**（不编一个电脑名）', (tester) async {
+    final m = await _measure(tester, width: 411.43, subagents: 3, liveJobs: 2);
+    expect(m.subtitle, '未连接', reason: '名字来自电脑自报；没有名字就只剩状态词');
+    expect(
+      m.titleBlock.height,
+      greaterThanOrEqualTo(44),
+      reason: '副标是切电脑的 1 步入口：整块命中区 ≥44dp',
+    );
+    expect(m.titleBlock.bottom, lessThanOrEqualTo(m.topBarBottom));
+  });
+
+  testWidgets('副标：电脑名 + 状态词，两段各有真值源', (tester) async {
+    final m = await _measure(
+      tester,
+      width: 411.43,
+      subagents: 3,
+      liveJobs: 2,
+      hostName: '工作室-PC',
+    );
+    expect(
+      m.subtitle,
+      contains('工作室-PC'),
+      reason: '名字来自 `repo.info.hostName`（电脑自报）',
+    );
+    expect(m.subtitle, contains(' · '), reason: '`电脑名 · 状态` 两段之间是分隔点');
+    expect(m.subtitle, contains('未连接'), reason: '状态词只有 `connectionLabel` 一套');
+  });
+
+  testWidgets('点副标 = **一步**到切电脑（不新造二级路径）', (tester) async {
+    var switched = 0;
+    await _measure(
+      tester,
+      width: 411.43,
+      subagents: 3,
+      liveJobs: 2,
+      onSwitchHost: () => switched += 1,
+    );
+    await tester.tap(find.byKey(const ValueKey<String>('appbar-title-block')));
+    await tester.pump();
+    expect(switched, 1, reason: '副标点一下就直接开切电脑 Sheet');
+  });
+
+  testWidgets('右侧有清爽「面板 N」胶囊按钮（撤去 panelLeft 图标）', (tester) async {
+    await _measure(tester, width: 411.43, subagents: 3, liveJobs: 2);
+    final pillFinder = find.byType(DshPanelPillButton);
+    expect(pillFinder, findsOneWidget);
+    final pill = tester.widget<DshPanelPillButton>(pillFinder);
+    expect(pill.tooltip, '会话面板');
+    expect(pill.count, greaterThan(0));
+    final rect = tester.getRect(pillFinder);
+    expect(rect.width, greaterThanOrEqualTo(44));
+    expect(rect.height, greaterThanOrEqualTo(44));
+    expect(find.byTooltip('会话面板'), findsOneWidget);
   });
 
   testWidgets('两位数计数 + 长会话名：chip 不溢出、不换行', (tester) async {

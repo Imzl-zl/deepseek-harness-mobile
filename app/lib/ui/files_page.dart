@@ -26,10 +26,12 @@ import 'package:flutter/material.dart';
 import '../data/app_model.dart';
 import '../model/file_open.dart';
 import '../model/workspace_files.dart';
+import '../platform/html_preview_view.dart';
 import '../theme/dsh_colors.dart';
 import '../theme/dsh_icons.dart';
 import '../theme/dsh_theme.dart';
 import 'dsh_app_bar.dart';
+import 'html_preview_page.dart';
 
 /// 页面入口：进页拉一次根目录，之后自己管当前目录。
 class FilesPageHost extends StatefulWidget {
@@ -327,10 +329,32 @@ class FilePreviewPage extends StatefulWidget {
 }
 
 class _FilePreviewPageState extends State<FilePreviewPage> {
+  bool _showRendered = true;
+  bool _loadingHtmlRest = false;
+
   @override
   void initState() {
     super.initState();
-    unawaited(widget.app.openFile(FileOpenRequest(path: widget.path)));
+    _showRendered = isHtmlPath(widget.path);
+    unawaited(_open());
+  }
+
+  Future<void> _open() async {
+    await widget.app.openFile(FileOpenRequest(path: widget.path));
+    if (!mounted || !isHtmlPath(widget.path)) return;
+    final opened = widget.app.openedFile;
+    if (opened == null || opened.eof) return;
+    var pages = 0;
+    setState(() => _loadingHtmlRest = true);
+    while (mounted && pages < 64) {
+      final before = widget.app.openedFile;
+      if (before == null || before.eof) break;
+      await widget.app.loadMoreOpenedFile();
+      pages += 1;
+      final after = widget.app.openedFile;
+      if (after == null || after.lines == before.lines) break;
+    }
+    if (mounted) setState(() => _loadingHtmlRest = false);
   }
 
   @override
@@ -397,6 +421,8 @@ class _FilePreviewPageState extends State<FilePreviewPage> {
         builder: (context, _) {
           final opened = app.openedFile;
           final failure = app.fileFailure;
+          final html = isHtmlPath(widget.path);
+          final showHtml = html && _showRendered;
           return ListView(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
             children: [
@@ -409,13 +435,47 @@ class _FilePreviewPageState extends State<FilePreviewPage> {
                 _FileHint(text: failure, color: c.stateError),
                 const SizedBox(height: 8),
                 TextButton(
-                  onPressed: () => unawaited(
-                    app.openFile(FileOpenRequest(path: widget.path)),
-                  ),
+                  onPressed: () => unawaited(_open()),
                   child: const Text('重试'),
                 ),
               ],
-              if (opened != null && opened.lines > 0)
+              if (html) ...[
+                _HtmlModeToggle(
+                  rendered: _showRendered,
+                  onChanged: (value) => setState(() => _showRendered = value),
+                ),
+                const SizedBox(height: 10),
+              ],
+              if (showHtml && opened != null && opened.lines > 0) ...[
+                if (_loadingHtmlRest)
+                  const _FileHint(text: '正在读取完整 HTML…')
+                else ...[
+                  Container(
+                    height: (MediaQuery.sizeOf(context).height * 0.62).clamp(
+                      220.0,
+                      720.0,
+                    ),
+                    decoration: BoxDecoration(
+                      color: c.layer1,
+                      borderRadius: BorderRadius.circular(DshRadius.md),
+                      border: Border.all(color: c.borderL2, width: 0.6),
+                    ),
+                    clipBehavior: Clip.antiAlias,
+                    child:
+                        buildHtmlPreviewView(html: opened.text) ??
+                        const _HtmlPreviewUnsupported(),
+                  ),
+                  const SizedBox(height: 8),
+                  if (!opened.eof)
+                    _FileHint(text: '文件较大，仅渲染已读取的前 ${opened.lines} 行'),
+                  _FileHint(
+                    text: opened.eof
+                        ? '共 ${opened.lines} 行（离线沙箱渲染）'
+                        : '已读 ${opened.lines} 行（离线沙箱渲染）',
+                  ),
+                ],
+              ],
+              if (!showHtml && opened != null && opened.lines > 0)
                 Container(
                   padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(
@@ -425,7 +485,7 @@ class _FilePreviewPageState extends State<FilePreviewPage> {
                   child: _numberedText(context, opened.text),
                 ),
               const SizedBox(height: 10),
-              if (opened != null && opened.lines > 0)
+              if (!showHtml && opened != null && opened.lines > 0)
                 _FileHint(
                   text: opened.eof
                       ? '共 ${opened.lines} 行（已到末尾）'
@@ -433,7 +493,7 @@ class _FilePreviewPageState extends State<FilePreviewPage> {
                 ),
               if (opened == null && failure == null)
                 const _FileHint(text: '正在读取…'),
-              if (opened != null && !opened.eof && failure == null)
+              if (!showHtml && opened != null && !opened.eof && failure == null)
                 TextButton(
                   key: const ValueKey<String>('files-more'),
                   onPressed: app.fileLoading
@@ -464,6 +524,85 @@ class _FileHint extends StatelessWidget {
       child: Text(
         text,
         style: TextStyle(fontSize: 12, color: color ?? c.labelSecondary),
+      ),
+    );
+  }
+}
+
+/// `.html` 文件的「预览 / 源码」切换。
+class _HtmlModeToggle extends StatelessWidget {
+  const _HtmlModeToggle({required this.rendered, required this.onChanged});
+
+  final bool rendered;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.dshColors;
+    Widget pill(String label, bool selected, VoidCallback onTap) => Expanded(
+      child: Semantics(
+        button: true,
+        selected: selected,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(8),
+          child: Container(
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: selected ? c.brandSoft : Colors.transparent,
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: Text(
+              label,
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                color: selected ? c.brandInk : c.labelSecondary,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    return Container(
+      padding: const EdgeInsets.all(3),
+      decoration: BoxDecoration(
+        color: c.layer2,
+        borderRadius: BorderRadius.circular(11),
+        border: Border.all(color: c.borderL1, width: 0.6),
+      ),
+      child: Row(
+        children: [
+          pill('预览', rendered, () => onChanged(true)),
+          pill('源码', !rendered, () => onChanged(false)),
+        ],
+      ),
+    );
+  }
+}
+
+class _HtmlPreviewUnsupported extends StatelessWidget {
+  const _HtmlPreviewUnsupported();
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.dshColors;
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            DshIcon('globe', size: 26, color: c.labelTertiary),
+            const SizedBox(height: 10),
+            Text(
+              'HTML 预览目前仅支持在 Android 上渲染，可切到「源码」查看',
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 12.5, color: c.labelSecondary),
+            ),
+          ],
+        ),
       ),
     );
   }

@@ -89,7 +89,7 @@ class _Gutter extends StatelessWidget {
     final (bg, fg) = switch (line.kind) {
       DiffKind.add => (c.fileDiffAddGutter, c.labelCaption),
       DiffKind.del => (c.fileDiffDelGutter, c.labelCaption),
-      DiffKind.hunk => (c.codeDiffAdd, c.businessBlue),
+      DiffKind.hunk => (c.inlineCodeBg, c.inlineCodeInk),
       DiffKind.context => (c.bgBase, c.labelCaption),
     };
     return Container(
@@ -145,13 +145,13 @@ class _Body extends StatelessWidget {
     final (bg, marker, markerColor) = switch (line.kind) {
       DiffKind.add => (c.fileDiffAddBg, '+', c.fileDiffAddMarker),
       DiffKind.del => (c.fileDiffDelBg, '−', c.fileDiffDelMarker),
-      DiffKind.hunk => (c.codeDiffAdd, '', c.businessBlue),
+      DiffKind.hunk => (c.inlineCodeBg, '', c.inlineCodeInk),
       DiffKind.context => (c.bgBase, ' ', c.labelTertiary),
     };
     final textColor = switch (line.kind) {
-      DiffKind.hunk => c.businessBlue,
+      DiffKind.hunk => c.inlineCodeInk,
       DiffKind.context => c.labelSecondary,
-      _ => c.labelSecondary,
+      _ => c.labelPrimary,
     };
     return Container(
       color: bg,

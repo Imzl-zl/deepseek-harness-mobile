@@ -134,6 +134,9 @@ void main() {
       isSemantics(isButton: true, hasTapAction: true, tooltip: '打开会话列表'),
       reason: '纯图标钮没有可见文字：名字必须来自 tooltip，角色必须自己报',
     );
+    final target = tester.getRect(find.byType(DshAppBarButton));
+    expect(target.width, greaterThanOrEqualTo(44));
+    expect(target.height, greaterThanOrEqualTo(44));
   });
 
   testWidgets('「展开其余 N 个会话」是按钮', (tester) async {

@@ -79,15 +79,12 @@ const inputsOf = (tree: unknown): Element[] =>
   )
 
 /**
- * 表格的**数据行**（`tbody` 的那些 `tr`）。
- *
- * 不能直接数 `tr`：`thead` 里还有一个表头行，而它没有任何行级按钮。
+ * 设备卡片列表中的每一行设备卡（已从旧 `<table>` 升级为现代圆角设备卡片）。
  */
 const bodyRows = (tree: unknown): Element[] => {
-  const body = flatten(tree).find((element) => element.type === 'tbody')
-  assert.ok(body !== undefined, '设备表必须有 tbody')
-  const rows = Array.isArray(body.props.children) ? body.props.children : [body.props.children]
-  return rows.filter((row): row is Element => typeof row === 'object' && row !== null)
+  const rows = flatten(tree).filter((element) => typeof element.props['data-device-row'] === 'string')
+  assert.ok(rows.length > 0, '设备列表必须渲染出至少一张设备卡')
+  return rows
 }
 
 /** 页面内的确认对话框（`role="alertdialog"`）。没开就是 undefined。 */
@@ -614,18 +611,15 @@ test('传输方式：启动失败带原因显示在面板顶部（端口被占�
   assert.match(text, /listen EADDRINUSE/, '端口被占要能被看见，且带原话')
 })
 
-test('设备表有「配对于」列：同一台手机扫几次码就有几条，按配对时间认出一条', async () => {
+test('设备卡包含「配对于」绝对时间：同一台手机扫几次码就有几张卡，按配对时间认出一条', async () => {
   const { tree } = await mountPanel()
-  const head = flatten(tree).find((element) => element.type === 'thead')
-  assert.match(textOf(head?.props.children), /配对于/, '表头有「配对于」')
-  // 第一行的配对于列是**绝对时间**（不是相对时间、也不是 '—'）——
-  // 要认出"哪条是最新那条"，相对时间给不出这个答案。
   const firstRow = bodyRows(tree)[0] as Element
-  const cells = Array.isArray(firstRow.props.children) ? firstRow.props.children : [firstRow.props.children]
-  const pairedCell = textOf(cells[2])
-  assert.notEqual(pairedCell, '', '配对于列有内容')
-  assert.notEqual(pairedCell, '—', '配对于列不是占位符')
-  assert.match(pairedCell, /\d/, '配对于列渲染出可读的时间')
+  const pairedNode = flatten(firstRow).find((element) => element.props['data-paired-at'] === 'true')
+  const pairedText = textOf(pairedNode)
+  assert.match(pairedText, /配对于/, '设备卡含「配对于」标签')
+  assert.notEqual(pairedText.replace('配对于', '').trim(), '', '配对于有内容')
+  assert.notEqual(pairedText.replace('配对于', '').trim(), '—', '配对于不是占位符')
+  assert.match(pairedText, /\d/, '配对于渲染出可读的绝对时间')
 })
 
 test('对话框：停用所选（不是删除）—— 多选的动作只会让手机失联、记录仍保留', async () => {

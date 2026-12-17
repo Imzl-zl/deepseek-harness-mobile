@@ -22,21 +22,12 @@
 /// 而 tab 上的计数徽标（`.stab .n`）让"有几个在跑"一眼可见。
 library;
 
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 
 import '../theme/dsh_colors.dart';
 import '../theme/dsh_icons.dart';
 import '../theme/dsh_theme.dart';
-
-/// "确认停止"这个中间态活多久。
-///
-/// **照 DSH 的 `KILL_ARM_MS = 3000`**
-/// （`packages/client/ui-jobs/src/client/JobListAction.tsx:64`）：
-/// armed 是"我正在确认"的意图，而**意图有保质期** ——
-/// 第一下点成 armed、然后去做别的事，回来随手一点就杀了一个正在跑的任务。
-const Duration kStopArmWindow = Duration(seconds: 3);
+import 'side_stop_button.dart';
 
 /// 抽屉态下的最大内容宽。
 ///
@@ -73,12 +64,20 @@ double sidePaneWidth({required double screenWidth, required bool fullscreen}) {
 /// `conversation.session.header.actions.subagent.footer`，`mount.ts:66-68`），
 /// 两者上下相邻 —— 手机并成两枚 tab，次序照旧。
 ///
+/// `trajectory` 排在 `subs` 之后：DSH 的轨迹面板与子智能体面板同属
+/// **工作区检查器**这一层（`docs/subsystems/adaptive-layout.md` §3 的四页签
+/// 子智能体 / 轨迹 / 文件 / 任务）。它在 Phase 2 接进来，是因为聊天页顶部那条
+/// 常驻「对话 / 轨迹」分段条撤掉了 —— 轨迹必须有**唯一且显式**的入口，
+/// 否则那一页就变成"功能消失"。
+///
 /// **不是每个面板都会出现**：`SidePane.panels` 由调用方按能力位与会话种类过滤
-/// （老宿主没有 Team 服务 ⇒ 整枚 `team` 不出现）。
+/// （老宿主没有 Team 服务 ⇒ 整枚 `team` 不出现；没有当前会话 ⇒ 整枚
+/// `trajectory` 不出现 —— 它读的是**当前会话**的事件流）。
 enum SidePanel {
   file('文件', 'deliverDoc'),
   jobs('任务', 'loading'),
   subs('子智能体', 'users'),
+  trajectory('轨迹', 'gauge'),
   team('任务板', 'checklist');
 
   const SidePanel(this.label, this.icon);
@@ -177,6 +176,7 @@ class SidePane extends StatelessWidget {
     this.fileBody,
     this.jobs = const [],
     this.subsBody,
+    this.trajectoryBody,
     this.teamBody,
     this.panels = SidePanel.values,
     this.runningJobs = 0,
@@ -208,6 +208,12 @@ class SidePane extends StatelessWidget {
   /// 与任务行的"展开输出"不是一个语义。所以它不塞进 [_JobPanel]，
   /// 由 `ui/subagent_tree.dart` 自成一块。
   final Widget? subsBody;
+
+  /// 轨迹面板的主体（`ui/trajectory_page.dart` 的 `TrajectoryTabHost`）。
+  ///
+  /// 它是**轨迹这一屏的唯一入口**（聊天页顶部那条常驻分段条已撤，Phase 2）。
+  /// `null` = 没有当前会话 —— 这一页读的是**当前会话**的事件流，没会话就没有它。
+  final Widget? trajectoryBody;
 
   /// 共享任务板的主体（`ui/team_board_view.dart`）。
   ///
@@ -376,7 +382,9 @@ class SidePane extends StatelessWidget {
                     ),
                   ),
                   // `.sidetabs { gap:4px; padding:0 10px 8px }`
-                  Padding(
+                  // 300dp 抽屉放 5 枚页签会溢出右缘；横向可滑保证「任务板」等末项完整可达。
+                  SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
                     padding: const EdgeInsets.fromLTRB(10, 0, 10, 8),
                     child: Row(
                       children: [
@@ -429,6 +437,10 @@ class SidePane extends StatelessWidget {
                 // 300dp 宽里会窄到不能读）——「仍未做的差异」记在
                 // `.agents/notes/implemented/2026-10-21-subagent-catalog-tree-and-state.md`。
                 SidePanel.subs => subsBody ?? const SizedBox.shrink(),
+                // 轨迹：每轮一行 + 时间轴（`ui/trajectory_page.dart`）。
+                // 进来就重读一次投影是那一层自己的职责（`viewFocus` 触发点）。
+                SidePanel.trajectory =>
+                  trajectoryBody ?? const SizedBox.shrink(),
                 // 任务板：只读（这一轮不给开关，见方案 §4「只读先上」）。
                 SidePanel.team => teamBody ?? const SizedBox.shrink(),
               },
@@ -726,7 +738,7 @@ class _JobRow extends StatelessWidget {
               if (job.state == 'running' && onStop != null)
                 Padding(
                   padding: const EdgeInsets.only(right: 8),
-                  child: _StopButton(onConfirm: () => onStop!(job)),
+                  child: SideStopButton(onConfirm: () => onStop!(job)),
                 ),
             ],
           ),
@@ -772,108 +784,6 @@ class _JobRow extends StatelessWidget {
             ),
           ),
       ],
-    );
-  }
-}
-
-/// 停止按钮：第一次点变"确认停止"，第二次才真停。
-///
-/// 照原型（`.jstop[data-kill="armed"]`）：**两步是刻意的** ——
-/// 停止一个正在跑的任务不可逆，误触的代价是丢掉半天的构建。
-class _StopButton extends StatefulWidget {
-  const _StopButton({required this.onConfirm});
-
-  final VoidCallback onConfirm;
-
-  @override
-  State<_StopButton> createState() => _StopButtonState();
-}
-
-class _StopButtonState extends State<_StopButton> {
-  bool _armed = false;
-
-  /// armed 之后的自动解除定时器。
-  ///
-  /// **DSH 有这一步**（`ui-jobs/src/client/JobListAction.tsx:64` 的
-  /// `KILL_ARM_MS = 3000`）：armed 态 **3 秒后自己解除**。
-  ///
-  /// 少了它会有一个真危险：第一下点成 armed，然后去做别的事 ——
-  /// 回来随手一点（以为在点别的）就把任务杀了。armed 是"我正在确认"，
-  /// 而这个意图有保质期。
-  Timer? _disarm;
-
-  @override
-  void dispose() {
-    _disarm?.cancel();
-    super.dispose();
-  }
-
-  void _arm() {
-    setState(() => _armed = true);
-    _disarm?.cancel();
-    _disarm = Timer(kStopArmWindow, () {
-      if (!mounted) return;
-      setState(() => _armed = false);
-    });
-  }
-
-  void _disarmNow() {
-    _disarm?.cancel();
-    setState(() => _armed = false);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final c = context.dshColors;
-    return Tooltip(
-      // 有 tooltip 才有稳定的定位点（测试与无障碍都需要它 ——
-      // 一个只有图标的按钮没有任何可读文本）。
-      message: _armed ? '确认停止' : '停止',
-      child: GestureDetector(
-        onTap: () {
-          if (_armed) {
-            widget.onConfirm();
-            _disarmNow();
-          } else {
-            _arm();
-          }
-        },
-        child: _armed
-            ? Container(
-                constraints: const BoxConstraints(minHeight: 30),
-                padding: const EdgeInsets.symmetric(horizontal: 12),
-                decoration: BoxDecoration(
-                  color: c.error.withValues(alpha: 0.9),
-                  borderRadius: BorderRadius.circular(15),
-                ),
-                child: const Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    DshIcon('stopFill', size: 12, color: Colors.white),
-                    SizedBox(width: 5),
-                    Text(
-                      '确认停止',
-                      style: TextStyle(fontSize: 11, color: Colors.white),
-                    ),
-                  ],
-                ),
-              )
-            // 未 armed：**一个安静的方块**。DSH 的 `.stop` 是 20×20、无填充、细边
-            // （`JobListAction.module.css` 的 `.stop`），字形是 `stopFill` 不是 `close`。
-            // 之前这里是填充胶囊 + `close`：看起来像"关闭 / 删除"，还挤在展开箭头旁边
-            // —— 2026-11-04 用户原话"后面的×也有一点碍事"。
-            : Container(
-                width: 32,
-                height: 32,
-                decoration: BoxDecoration(
-                  border: Border.all(color: c.layer1),
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Center(
-                  child: DshIcon('stopFill', size: 12, color: c.labelSecondary),
-                ),
-              ),
-      ),
     );
   }
 }

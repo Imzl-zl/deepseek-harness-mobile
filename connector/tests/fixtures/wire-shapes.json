@@ -1095,6 +1095,7 @@
         "subagents": false,
         "references": false,
         "plugins": false,
+        "attachments": true,
         "files": false,
         "changes": false,
         "settings": false,
@@ -1160,6 +1161,17 @@
   "job.unfollow": [
     {
       "stopped": true
+    }
+  ],
+  "attachment.read": [
+    {
+      "image": {
+        "mediaType": "image/webp",
+        "data": "AQID",
+        "bytes": 3,
+        "width": 16,
+        "height": 16
+      }
     }
   ],
   "file.list": [

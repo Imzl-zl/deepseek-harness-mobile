@@ -2,7 +2,8 @@
 ///
 /// 这里锁四件事：
 /// 1. 启动前置读：`AppModel.loadUiState()` 把 `device.*` 落进现有字段；
-/// 2. 页签**按会话**、存 id：切到轨迹后重建页面还在轨迹上，换会话回对话；
+/// 2. 聊天页**恒为对话**：盘上留着 `trajectory` 也不影响它（Phase 2 起轨迹在
+///    工作区检查器里，`host.session_view` 不再驱动页面）；
 /// 3. 抽屉折叠**按工作区身份**：改标题不影响它，重建抽屉也不丢；
 /// 4. 换电脑只清 `host.*`，`device.*` 留着。
 ///
@@ -23,6 +24,7 @@ import 'package:dsh_mobile/model/route_policy.dart';
 import 'package:dsh_mobile/model/session_order.dart';
 import 'package:dsh_mobile/theme/dsh_theme.dart';
 import 'package:dsh_mobile/ui/chat_page.dart';
+import 'package:dsh_mobile/ui/dsh_app_bar.dart';
 import 'package:dsh_mobile/ui/session_drawer.dart';
 import 'package:dsh_mobile/ui/trajectory_page.dart';
 import 'package:flutter/material.dart';
@@ -244,53 +246,48 @@ void main() {
     });
   });
 
-  group('页签：按会话、存 id', () {
-    testWidgets('切到轨迹 → 重建页面仍在轨迹；换会话回对话', (tester) async {
+  group('页签：聊天页恒为对话，轨迹搬进工作区检查器', () {
+    /// 起一个真实的 `ChatPage`（同一个 app、同一份盘）。
+    Widget host(AppModel app) => MaterialApp(
+      theme: DshTheme.dark(),
+      home: ChatPage(
+        app: app,
+        paired: true,
+        onOpenDrawer: () {},
+        onNewSession: () {},
+        drawer: const SizedBox.shrink(),
+      ),
+    );
+
+    testWidgets('盘上存着 `trajectory` 也不影响聊天页（页面恒为对话）', (tester) async {
+      // Phase 2 撤掉了顶部常驻「对话 / 轨迹」分段条，轨迹成为工作区检查器的一页。
+      // 于是 `host.session_view` **不再驱动聊天页**：盘上留着上一版写下的
+      // `trajectory` 时，页面仍然是对话 —— 否则用户会停在一块没有返回入口的屏上
+      // （分段条已经不存在，"切回对话"无处可点）。
+      //
+      // 持久化那一层（`UiState.setView/viewOf`）的用例仍在 `ui_state_test.dart`：
+      // 这一条只管"页面读不读它"。
       final prefs = _Prefs();
       final app = AppModel(client: _IdleClient(), prefs: prefs);
       addTearDown(app.dispose);
       await app.loadUiState();
       app.seedForTest(sid: 's1', title: 'A', updatedAt: 2, items: const []);
-      app.seedForTest(sid: 's2', title: 'B', updatedAt: 1, items: const []);
       await app.openSession('s1');
-
-      Widget host() => MaterialApp(
-        theme: DshTheme.dark(),
-        home: ChatPage(
-          app: app,
-          paired: true,
-          onOpenDrawer: () {},
-          onNewSession: () {},
-          drawer: const SizedBox.shrink(),
-        ),
-      );
-
-      await tester.pumpWidget(host());
-      await tester.pumpAndSettle();
-      expect(find.byType(TrajectoryTab), findsNothing, reason: '默认是对话');
-
-      await tester.tap(find.text('轨迹'));
-      await tester.pumpAndSettle();
-      expect(find.byType(TrajectoryTab), findsOneWidget);
+      await app.setView('s1', 'trajectory');
       expect(prefs.values[UiKey.sessionView('s1')], 'trajectory');
 
-      // "重建页面" = 重启后回到同一屏：同一份盘 + 新 widget。
-      await tester.pumpWidget(const SizedBox.shrink());
-      await tester.pumpWidget(host());
+      await tester.pumpWidget(host(app));
       await tester.pumpAndSettle();
-      expect(find.byType(TrajectoryTab), findsOneWidget, reason: '重启后还在轨迹');
 
-      // 换会话：它没存过页签 ⇒ 回对话。
-      await app.openSession('s2');
-      await tester.pumpAndSettle();
-      expect(find.byType(TrajectoryTab), findsNothing);
-      expect(prefs.values.containsKey(UiKey.sessionView('s2')), isFalse);
+      expect(find.byType(TrajectoryTab), findsNothing, reason: '聊天页恒为对话');
+      expect(find.byType(DshSegmented), findsNothing, reason: '分段条已撤');
     });
 
-    testWidgets('切到轨迹页会重读投影（这一屏的包只在这几个时机重读）', (tester) async {
+    testWidgets('从检查器进轨迹页会重读投影（`viewFocus` 触发点跟着入口走）', (tester) async {
       // 2026-11-04 真机：一轮跑了二十分钟，`turn/end` 一次都没来，手里那份投影包
       // 旧了（缺 `trajectory` / `turnOutline`），轨迹页一直是空态 —— 重启 App 才恢复。
-      // 判据只有一条：进入这一屏真的发出了那一个请求。
+      // 判据只有一条：**进入这一屏**真的发出了那一个请求。入口从分段条换成
+      // 检查器页签之后，这条判据必须跟着走（不然它就成了"改完入口就失效"的用例）。
       final client = _RecordingClient();
       final app = AppModel(client: client, prefs: _Prefs());
       addTearDown(app.dispose);
@@ -298,23 +295,14 @@ void main() {
       app.seedForTest(sid: 's1', title: 'A', updatedAt: 2, items: const []);
       await app.openSession('s1');
 
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: DshTheme.dark(),
-          home: ChatPage(
-            app: app,
-            paired: true,
-            onOpenDrawer: () {},
-            onNewSession: () {},
-            drawer: const SizedBox.shrink(),
-          ),
-        ),
-      );
+      await tester.pumpWidget(host(app));
       await tester.pumpAndSettle();
 
+      await tester.tap(find.byTooltip('会话面板'));
+      await tester.pumpAndSettle();
       // 打开会话那一次已经发生过；从现在起只数"进入轨迹页"引起的那一次。
       client.called.clear();
-      await tester.tap(find.text('轨迹'));
+      await tester.tap(find.text('执行轨迹'));
       await tester.pumpAndSettle();
 
       expect(

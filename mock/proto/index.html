@@ -16,26 +16,18 @@
     <!-- ---------------------------------------------------------- 会话页 -->
     <section class="page page--chat" id="pageChat">
       <header class="appbar">
-        <!-- 顶栏左侧是 ☰(图标就该在顶栏左侧)。两个抽屉都还能**从边跟手拖出**:
-             左 = .edge--open,右 = .edge--side(上面那条小棒棒是"这侧能划"的标识)。 -->
-        <!-- 三横线（☰）自画：DSH 图标集里没有它，设计基线画的却是它（见 app/lib/ui/dsh_menu_glyph.dart 的注释）。坐标与 Flutter 端同一组。 -->
+        <!-- 顶栏(极简呼吸感版):☰ → 标题块(标题 + ● 电脑名 · 状态) → 运行计数(有才显) → 工作区检查 → ＋。
+             把独立占 44px 的连接绿点优雅融进副标前 6px 状态圆点,为标题释放完整阅读宽度;
+             点标题块直接弹出连接操作面板(仍 ≤2 步到重新配对)。 -->
         <button class="ib" data-act="drawer-open" aria-label="打开会话抽屉"><svg viewBox="0 0 16 16" width="20" height="20" fill="none" aria-hidden="true" stroke="currentColor" stroke-width="1.875" stroke-linecap="round"><path d="M2.5 4.5h11M2.5 8h11M2.5 11.5h11"/></svg></button>
-        <h1 class="ttl">手机端控制电脑DSH方案</h1>
-        <!-- 计数 chip(§7.8):子智能体 / 后台任务计数,**有才显示**(没有整枚不占位),
-             点它开右抽屉对应面板。与标题**同一行** —— DSH 就是这么放的(header 的
-             actions band,ConversationSession.tsx:127-129);手机放不下全文本 chip,
-             故只显"图标 + 计数",全文本(DSH 原文)退进 aria/tooltip。
-             内容由 app.js 的 renderLiveChips 填。 -->
+        <button class="ttlblk" id="statusDot" data-act="status-open" aria-label="当前电脑与连接状态">
+          <span class="ttl">手机端控制电脑DSH方案</span>
+          <span class="appsub"><span class="appsub-dot" id="statusOrb" aria-hidden="true"></span><span class="appsub-tx">工作室-PC · 已连接</span></span>
+        </button>
         <div class="livechips" id="liveChips" hidden></div>
-        <button class="statusdot" id="statusDot" data-act="status-open" aria-label="连接状态"></button>
+        <button class="ib ib--mirror" data-act="side-open" data-icon="panelLeft" aria-label="工作区检查"></button>
         <button class="ib" data-act="new-session" data-icon="newChat" aria-label="新建会话"></button>
       </header>
-
-      <div class="seg" id="mainSeg" role="tablist">
-        <span class="seg-ind"></span>
-        <button class="seg-btn is-on" role="tab">对话</button>
-        <button class="seg-btn" role="tab">轨迹</button>
-      </div>
 
       <div class="pager" id="pager">
         <div class="pager-track">
@@ -147,6 +139,14 @@
                     <span class="think-cv" data-icon="chevronDown" data-icon-size="14"></span>
                   </button>
                   <div class="think-b">抽屉承载会话历史;轮组让一轮收成"提示 + 回答 + 一行组头"。先改导航,再同步轮组。</div>
+                </div>
+                <div class="note note--ctx" data-proc>
+                  <button class="note-r" data-act="note-toggle" aria-expanded="false">
+                    <span class="note-ic" data-icon="contextInjection" data-icon-size="14"></span>
+                    <span class="note-lb">上下文注入 · workspace-rules</span>
+                    <span class="note-cv" data-icon="chevronDown" data-icon-size="14"></span>
+                  </button>
+                  <div class="note-b"><code>轮内上下文注入默认随过程披露条收起,展开才看明细。</code></div>
                 </div>
                 <div class="md" data-longpress-msg>
                   <p>参考 <b>rikkahub</b> 重做了导航结构:<b>聊天即主页 + 抽屉</b>;抽屉支持左缘跟手拖出、拖回关闭、遮罩点按关闭。</p>
@@ -308,135 +308,52 @@
             <button class="fab-down" id="fabDown" aria-label="回到底部" data-icon="chevronDown" data-icon-size="18"></button>
           </div>
 
-          <!-- ============ 轨迹 ============ -->
-          <div class="pg">
-            <div class="tj-tools">
-              <div class="chips">
-                <button class="chip is-on" data-act="tj-chip">时长</button>
-                <button class="chip" data-act="tj-chip">轮次</button>
-                <button class="chip" data-act="tj-chip">调用</button>
-              </div>
-              <button class="ib" data-act="toast" data-msg="轨迹搜索" data-icon="search" aria-label="搜索轨迹"></button>
-            </div>
-
-            <div class="scroll" style="padding-top:0">
-              <div class="gantt">
-                <div class="gantt-in">
-                  <div class="grow"><span class="lb">输入</span>
-                    <div class="gtrack"><span class="gspan g-u" style="left:0%;width:9%"></span></div>
-                  </div>
-                  <div class="grow"><span class="lb">模型</span>
-                    <div class="gtrack">
-                      <span class="gspan g-m" style="left:9%;width:14%;opacity:.5"></span>
-                      <span class="gspan g-m" style="left:23%;width:26%"></span>
-                      <span class="gspan g-m" style="left:64%;width:18%;opacity:.6"></span>
-                    </div>
-                  </div>
-                  <div class="grow"><span class="lb">工具</span>
-                    <div class="gtrack">
-                      <span class="gspan g-t" style="left:49%;width:7%"></span>
-                      <span class="gspan g-t" style="left:57%;width:6%"></span>
-                      <span class="gspan g-e" style="left:82%;width:3%"></span>
-                    </div>
-                  </div>
-                  <div style="font-size:11px;color:var(--cap);margin-top:6px">← 横滑查看完整时间轴 →</div>
-                </div>
-              </div>
-
-              <div class="ledger">
-                <button class="lg c" data-act="sheet-traj">
-                  <span class="bar"></span>
-                  <span class="m">
-                    <span class="r1"><span class="nm"><span data-icon="info" data-icon-size="13"></span> 上下文</span><span class="tt">120 ms</span></span>
-                    <span class="r2">系统提示词 + 工具定义注入,含 4 个 MCP server</span>
-                  </span>
-                  <span class="cv" data-icon="chevronRight" data-icon-size="16"></span>
-                </button>
-                <button class="lg a" data-act="sheet-traj">
-                  <span class="bar"></span>
-                  <span class="m">
-                    <span class="r1"><span class="nm"><span data-icon="sparkle" data-icon-size="13"></span> 助手</span><span class="tt">12.4 s</span></span>
-                    <span class="r2">我先快速看一下现有导航实现,再决定改哪几个文件。</span>
-                  </span>
-                  <span class="cv" data-icon="chevronRight" data-icon-size="16"></span>
-                </button>
-                <button class="lg t" data-act="sheet-traj">
-                  <span class="bar"></span>
-                  <span class="m">
-                    <span class="r1"><span class="nm"><span data-icon="browse" data-icon-size="13"></span> 工具 · read</span><span class="tt">84 ms</span></span>
-                    <span class="r2">rikkahub/…/ChatPage.kt → 741 行</span>
-                  </span>
-                  <span class="cv" data-icon="chevronRight" data-icon-size="16"></span>
-                </button>
-                <button class="lg t" data-act="sheet-traj">
-                  <span class="bar"></span>
-                  <span class="m">
-                    <span class="r1"><span class="nm"><span data-icon="edit" data-icon-size="13"></span> 工具 · edit</span><span class="tt">310 ms</span></span>
-                    <span class="r2">app/lib/ui/chat_page.dart +128 −46</span>
-                  </span>
-                  <span class="cv" data-icon="chevronRight" data-icon-size="16"></span>
-                </button>
-                <button class="lg e" data-act="sheet-traj">
-                  <span class="bar"></span>
-                  <span class="m">
-                    <span class="r1"><span class="nm"><span data-icon="warningTriangle" data-icon-size="13"></span> 错误</span><span class="tt">1.2 s</span></span>
-                    <span class="r2">flutter analyze:unused_import(已自动修复)</span>
-                  </span>
-                  <span class="cv" data-icon="chevronRight" data-icon-size="16"></span>
-                </button>
-              </div>
-            </div>
-          </div>
-
         </div>
       </div>
 
       <footer class="foot">
-        <!-- DSH conversation.input.dock:目标与只读任务清单;原型数据明确标示为演示 -->
-        <div class="conversation-dock" id="conversationDock">
-          <div id="goalDock"></div>
-          <div id="todoDock"></div>
-        </div>
-        <div class="takeover" id="takeover"></div>
-        <div class="composer-stack" id="composerStack">
-          <div class="composer">
-            <!-- 结构照 DSH InputBar:卡片内 = 附件 → 文字 → 控制行(左 tools / 右 trailing) -->
-            <div class="attach-rail" id="attachRail" hidden aria-label="待发送附件"></div>
-            <textarea class="field" id="input" rows="1"
-              placeholder="发消息或创建任务, / 调用指令, @ 文件或对话"></textarea>
-            <!-- 控制行:左边一组(＋ / 模型·等级 / 权限),右边只有发送。
-                 注:DSH 桌面把模型放在 .trailing(右侧);手机主流是左侧集中、右侧单发送键,
-                 这里按移动端习惯偏离桌面结构(方案 §7.2 已记为有意偏离)。 -->
-            <div class="composer-row2">
-              <div class="ctools">
-                <button class="ib" data-act="attach" data-icon="plus" data-icon-size="18" aria-label="添加文件或调用指令"></button>
-                <button class="chip" id="chipModel" data-act="pick-model"><b>claude-opus</b> <span class="cap">· 高</span> <span class="cap" data-icon="chevronDown" data-icon-size="12"></span></button>
-                <button class="chip chip--icon" id="chipPerm" data-act="pick-perm" aria-label="访问模式"></button>
+        <!-- 一体化悬浮指令岛(Unified Command Dock):
+             把目标 / 任务清单 / 排队消息全部收拢进输入岛顶部的附着抽屉(.island-tray),
+             常态折叠为一行极轻的 32px 状态带(#dockSummary),点开才原地展开操作。
+             底部永远只有「一座精致悬浮岛 + 一行极轻元数据」,绝不再五层卡片乱飘、更不让排队消息掉到最底下。 -->
+        <div class="command-island" id="commandIsland">
+          <div class="island-tray" id="islandTray" hidden>
+            <button class="dock-summary" id="dockSummary" data-act="dock-summary-toggle" aria-expanded="false"></button>
+            <div class="island-drawer" id="islandDrawer" hidden>
+              <div class="conversation-dock" id="conversationDock">
+                <div id="goalDock"></div>
+                <div id="todoDock"></div>
               </div>
-              <button class="send" id="send" aria-label="发送消息" disabled></button>
+              <div class="qdock" id="queueDock" hidden></div>
+            </div>
+          </div>
+          <div class="takeover" id="takeover"></div>
+          <div class="composer-stack" id="composerStack">
+            <div class="composer">
+              <!-- 严守输入区三条硬规则:附件在卡内上方 / 文字独占一行 / 控制行左组(＋·权限·模型) + 右只有发送 -->
+              <div class="attach-rail" id="attachRail" hidden aria-label="待发送附件"></div>
+              <textarea class="field" id="input" rows="1"
+                placeholder="发消息或创建任务, / 调用指令, @ 文件或对话"></textarea>
+              <div class="composer-row2">
+                <div class="ctools">
+                  <button class="ib" data-act="attach" data-icon="plus" data-icon-size="18" aria-label="添加文件或调用指令"></button>
+                  <button class="chip chip--icon" id="chipPerm" data-act="pick-perm" aria-label="访问模式"></button>
+                  <button class="chip" id="chipModel" data-act="pick-model"><b>claude-opus</b> <span class="cap">· 高</span> <span class="cap" data-icon="chevronDown" data-icon-size="12"></span></button>
+                </div>
+                <button class="send" id="send" aria-label="发送消息" disabled></button>
+              </div>
             </div>
           </div>
         </div>
-        <!-- dock 在输入卡片**之后**(DSH InputBar.tsx:499):统计与上下文挂在卡片下方,不顶输入框。
-             **单行 + 横向滚动**:三项宽度都随数字变(四位数 token / 三位数百分比 / 十几轮),
-             411dp 真机上合计 632.6dp 而可用只有 391.4dp —— 不滚的 Row 会把末项整块裁掉,
-             换行又让"哪一项掉到第二行"随数字漂;横滚时读数滑得到,点击不受影响。
-             轮次格逐字照 Web 的 `{turns} 轮 {steps} 步 · {tps} tok/s`
-             (locale.ts:77 的 `stats.counts` + StatsPills.tsx:244)—— **没有「第」**。 -->
-        <div class="stats">
-          <button class="stat" data-act="sheet-stats" id="statTurn"><span data-icon="gauge" data-icon-size="13"></span> 1 轮 3 步 · 20 tok/s</button>
-          <button class="stat" data-act="sheet-usage"><span data-icon="database" data-icon-size="13"></span> 302K tok · 缓存命中 96%</button>
-          <button class="stat" data-act="sheet-context"><span class="ring"></span> 34%</button>
-        </div>
-        <!-- 排队条(DSH Web 的 conversation.input.dock 槽 QueueDock):会话正在跑时发出去的消息
-             排进下一个轮次,这里列出来并可编辑/删除/插话。空队列整条不占位。 -->
-        <div class="qdock" id="queueDock" hidden></div>
+        <!-- 岛底极轻元数据行:单行居中纯文字、无底色无边框、不横滑;手机三项 / 平板五项;底下不再有任何悬空元素。 -->
+        <button class="statsline" data-act="sheet-stats" id="statsLine"><span id="statSpeed">20 tok/s</span> · <span id="statCache">缓存命中 96%</span> · <span id="statCtx">上下文 34%</span></button>
       </footer>
     </section>
 
-    <!-- ---------------------------------------------------------- 右侧抽屉:一个抽屉,三个面板
-         diff/预览、运行中的任务、子智能体 —— 都是"右边看一眼"的东西,合并成一个抽屉,
-         对话流里只留一行提示。横屏/宽屏是右侧栏,竖屏自动降级全屏(见 layoutSidePane)。 -->
+    <!-- ---------------------------------------------------------- 右侧工作区检查器(Phase 3.0 / 4.0)
+         docs/subsystems/adaptive-layout.md §3:单一工作区检查器承载四页签
+         (子智能体 / 轨迹(壳) / 文件 / 任务)。手机宽 min(300px, 86vw),平板宽 372px,
+         保留显式全屏切换钮;同一宽度下切页签不跳宽。 -->
     <section class="page page--side" id="pageSide">
       <div class="side-top">
         <div class="side-bar">
@@ -446,12 +363,37 @@
             <div class="p" id="sideSub"></div>
           </div>
           <div class="dstat"><span class="p" id="fileAdd"></span><span class="m" id="fileDel"></span></div>
-          <span id="sideMore"></span>
+          <span id="sideMore">
+            <button class="ib" id="sideFullBtn" data-act="side-fullscreen" data-icon="fullscreen" aria-label="全屏"></button>
+          </span>
         </div>
         <div class="sidetabs" id="sideTabs" role="tablist">
+          <button class="stab" data-panel="subs" role="tab">子智能体<b class="n" id="tabSubsN" hidden></b></button>
+          <button class="stab" data-panel="trajectory" role="tab">轨迹</button>
           <button class="stab is-on" data-panel="file" role="tab">文件</button>
           <button class="stab" data-panel="jobs" role="tab">任务<b class="n" id="tabJobsN" hidden></b></button>
-          <button class="stab" data-panel="subs" role="tab">子代理<b class="n" id="tabSubsN" hidden></b></button>
+        </div>
+      </div>
+
+      <!-- 面板 0(壳):轨迹 —— 按 docs/architecture.md「基线划分」,轨迹内容以 docs/ 与 app/ 为真值,
+           不把真实轨迹表/甘特数据塞进原型;这里只保留检查器页签壳与 10dp 三泳道图例视觉参考。 -->
+      <div class="side-panel" id="panelTrajectory">
+        <div class="traj-shell">
+          <div class="traj-legend" aria-label="时间轴泳道图例">
+            <span class="traj-lg"><i class="traj-sw traj-sw--model"></i>模型</span>
+            <span class="traj-lg"><i class="traj-sw traj-sw--compact"></i>压缩</span>
+            <span class="traj-lg"><i class="traj-sw traj-sw--tool"></i>工具</span>
+          </div>
+          <div class="traj-sample" aria-hidden="true">
+            <div class="traj-sample-head"><span>第 1 轮</span><span>2 分 36 秒</span></div>
+            <div class="traj-lane">
+              <span class="traj-seg traj-sw--model" style="left:0%;width:44%"></span>
+              <span class="traj-seg traj-sw--tool" style="left:46%;width:22%"></span>
+              <span class="traj-seg traj-sw--compact" style="left:70%;width:8%"></span>
+              <span class="traj-seg traj-sw--model" style="left:80%;width:20%"></span>
+            </div>
+          </div>
+          <p class="traj-note">轨迹页完整轮次账本与 10dp 三泳道时间轴以 Flutter 落地端与 docs/subsystems/trajectory-page.md 为唯一真值；原型仅同步检查器页签壳。</p>
         </div>
       </div>
 
@@ -560,18 +502,21 @@
   <div class="side-scrim" id="sideScrim"></div>
   <aside class="drawer" id="drawer" aria-hidden="true" aria-label="会话抽屉">
     <div class="drawer-head">
-      <div class="logo" data-icon="sparkle" data-icon-size="16"></div>
+      <div class="logo" data-icon="sparkle" data-icon-size="15"></div>
       <div class="t">DSH</div>
-      <button class="ib" data-act="toast" data-msg="新建会话" data-icon="newChat" aria-label="新建会话"></button>
+      <button class="ib" data-act="new-session" data-icon="newChat" aria-label="新建会话"></button>
     </div>
 
-    <button class="newbtn" data-act="new-session"><span data-icon="newChat" data-icon-size="18"></span>新建会话</button>
-
-    <div class="conn">
-      <span class="g"></span>
-      <span class="m"><span class="n">我的电脑</span><span class="s">直连已连接 · 空闲</span></span>
-      <span class="os" style="font-size:11px;color:var(--cap)">Windows</span>
-      <button class="ib" data-act="toast" data-msg="设备页:配对 / 吊销 / 切换设备" data-icon="chevronRight" data-icon-size="16" aria-label="设备详情"></button>
+    <!-- 共享导航树的「电脑列表」段(Phase 4.0,docs/subsystems/adaptive-layout.md §2):
+         手机左抽屉(<768px)与平板常驻 292px 左栏(≥768px)共用同一份 DOM。
+         行结构严守选择列表硬规则:[名称 / 其下标签组(在线点 + 线路/延迟)] [勾位(恒占位)],无第三列。
+         这里只放 3 条演示电脑行用于验证导航树层级与切换手感;真实配对/扫码仍在 app/ 配对页。 -->
+    <div class="host-nav" id="hostNav" aria-label="已配对电脑">
+      <div class="host-nav-head">
+        <span class="host-nav-title">电脑</span>
+        <button class="host-nav-more" data-act="status-open" aria-label="连接操作">连接</button>
+      </div>
+      <div class="host-list" id="hostList"></div>
     </div>
 
     <!-- 搜索:真输入框(之前是个只弹 toast 的假框,点了没反应) -->

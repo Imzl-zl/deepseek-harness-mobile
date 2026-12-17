@@ -10,8 +10,8 @@
 ///
 /// ```
 /// ┌──────────────────────────────────────┐
-/// │ ☰  标题(超长省略)  ⑵任务运行中  ⊕   │  ChatAppBar
-/// │ [对话]      轨迹                     │  DshSegmented
+/// │ ☰  标题(超长省略)       ⑵  ●  ▤  ⊕  │  ChatAppBar
+/// │    电脑名 · 已连接                    │  轻副标(点它切电脑)
 /// │──────────────────────────────────────│
 /// │  用户气泡(右)                        │  UserTurn
 /// │  助手:头像 + 名字 + Markdown          │  AssistantTurn
@@ -20,12 +20,14 @@
 /// │ ┌──────────────────────────────────┐ │  DshComposer
 /// │ │ 附件轨(有才出现)                  │ │
 /// │ │ 输入消息…                        │ │
-/// │ │ ＋ 模型·等级 权限            ↑   │ │
+/// │ │ ＋ 权限 模型·等级 思考      ↑    │ │
 /// │ └──────────────────────────────────┘ │
-/// │ ⏱1轮·3步 🗄302K ◔3%                 │  DshStatsBar
+/// │   56 tok/s · 缓存命中 89% · 上下文 69%│  DshStatsLine(一行纯文字)
 /// └──────────────────────────────────────┘
 /// ```
-///
+/// **聊天页不常驻「对话 / 轨迹」分段条**（Phase 2）：那一行换给对话流，
+/// 轨迹只从右侧工作区检查器（`▤`）进 —— 入口只有一处，
+/// 于是"看轨迹"不再和日常对话抢首屏。
 /// ## 空态
 ///
 /// 没会话时显示空态 + "打开抽屉"提示（用户选的方案）。
@@ -54,7 +56,6 @@ import '../model/model_catalog.dart';
 import '../model/permission.dart';
 import '../model/preferences.dart';
 import '../model/session_order.dart';
-import '../model/session_stats.dart';
 import '../model/subagent.dart';
 import '../model/trajectory.dart';
 import '../model/turn_groups.dart';
@@ -68,6 +69,7 @@ import 'changes_card.dart';
 import 'chat_jumper.dart';
 import 'chat_turns.dart';
 import 'collapsible_group.dart';
+import 'compact_dock_summary.dart';
 import 'connection_actions_sheet.dart';
 import 'connection_mode_page.dart';
 import 'connection_summary_block.dart';
@@ -90,8 +92,10 @@ import 'load_more_on_scroll.dart';
 import 'load_older_trigger.dart';
 import 'model_sheet.dart';
 import 'queue_dock.dart';
+import 'session_panel_sheet.dart';
 import 'side_pane.dart';
 import 'side_panel_visibility.dart';
+import 'stats_line.dart';
 import 'sticky_note.dart';
 import 'subagent_readonly_band.dart';
 import 'subagent_tree.dart';
@@ -178,8 +182,10 @@ class ChatPage extends StatefulWidget {
     this.paired = true,
     this.onConnect,
     this.onRePair,
+    this.onScanDirect,
     this.onDisconnect,
     this.hostSwitch,
+    this.onBackToHome,
   });
 
   final AppModel app;
@@ -208,6 +214,9 @@ class ChatPage extends StatefulWidget {
   /// 议题 3 的落点：顶栏连接状态位、空态出路两处点它都经连接操作 sheet 确认。
   final VoidCallback? onRePair;
 
+  /// 同机换 WiFi 扫码更新直连（保留配对；装配层注入）。
+  final VoidCallback? onScanDirect;
+
   /// 「断开并清掉凭据」但**不**进配对页（装配层注入；聊天页自己不给这个入口）。
   final VoidCallback? onDisconnect;
 
@@ -215,6 +224,9 @@ class ChatPage extends StatefulWidget {
   ///
   /// 聊天页只**转发**：切换要换凭据 + 换整个 `AppModel`，那不是这一层能做的事。
   final HostSwitchSeam? hostSwitch;
+
+  /// 手机端嵌入 `HomeShell` 时，顶栏左侧 `←` 返回会话首页。
+  final VoidCallback? onBackToHome;
 
   @override
   State<ChatPage> createState() => ChatPageState();
@@ -242,15 +254,6 @@ class ChatPageState extends State<ChatPage> {
   /// 本页 `Scaffold` 的 key —— [openDrawer] 靠它开抽屉。
   final _scaffoldKey = GlobalKey<ScaffoldState>();
 
-  /// 页签的**唯一真值在 `AppModel`**（落盘 `host.session_view.<sid>`，存 id）。
-  ///
-  /// 2026-10-27 之前这里是 `int _tab`：重启回「对话」，切会话还带着上一个会话的页签。
-  /// 存 id 而不是下标：桌面存的就是注册项 id（`ui-conversation/src/client/stores.ts:23-25`），
-  /// 将来页签集合变了也不会指错。
-  static const String _kChatView = 'chat';
-  static const String _kTrajectoryView = 'trajectory';
-
-  String _viewOf(String sid) => widget.app.viewOf(sid) ?? _kChatView;
   bool _sending = false;
   final List<PendingAttachment> _attachments = [];
 
@@ -305,6 +308,9 @@ class ChatPageState extends State<ChatPage> {
   /// **不跨次残留**（§7.10 表格："关掉后重开，勾选态不残留"）——
   /// 每次开风险门都从 `false` 起（`_showRiskGate` 里重置）。
   bool _riskAcked = false;
+
+  /// 接管卡展开时，是否临时展开被合并的目标/排队摘要条。
+  bool _dockExpandedDuringTakeover = false;
 
   /// 输入栏接管（审批 / 提问 / 计划）。
   final TakeoverController _takeover = TakeoverController();
@@ -830,6 +836,14 @@ class ChatPageState extends State<ChatPage> {
     final jobs = _jobsFor(jobsSid);
     final runningSubs = subs.where((n) => n.running).length;
     final runningJobs = jobs.where((j) => j.isLive).length;
+    // 顶栏副标：`电脑名 · 状态`。名字是电脑自报的（`repo.info.hostName`），
+    // 读不到就**只说状态** —— 不编一个名字（也没必要再存第二份"我的电脑"）。
+    // 状态词只有 `connectionLabel` 一套（抽屉连接行 / 设置页 / 顶栏共用）。
+    final host = widget.app.hostName;
+    final subtitle = [
+      if (host != null && host.isNotEmpty) host,
+      connectionLabel(widget.app.connection),
+    ].join(' · ');
     return Scaffold(
       key: _scaffoldKey,
       backgroundColor: c.bgBase,
@@ -882,10 +896,56 @@ class ChatPageState extends State<ChatPage> {
             // 没有会话标题时显示 App 名（与启动器 / 抽屉头部同一处口径）。
             : (widget.app.currentTitle ?? kAppName),
         onOpenDrawer: openDrawer,
-        onBack: _subagentParentSid == null
-            ? null
-            : () => unawaited(_returnFromSubagent()),
+        onBack: _subagentParentSid != null
+            ? () => unawaited(_returnFromSubagent())
+            : widget.onBackToHome,
+        backTooltip: _subagentParentSid != null ? '返回父会话' : '返回会话列表',
         onTitleTap: _subagentParentSid == null ? null : _showSubagentSwitcher,
+        // **标题下方那行轻副标**（Phase 2）：`电脑名 · 状态`，点它 1 步开切电脑 Sheet。
+        //
+        // 子会话里不画：那里左侧是 `←`、标题已经是"切换子智能体"的切换器 ——
+        // 再挂一行会把两个"我在哪儿"的答案叠在一起。
+        subtitle: _subagentParentSid == null ? subtitle : null,
+        onSubtitleTap: widget.hostSwitch?.onSwitch ?? widget.onConnect,
+        // 清爽「面板 N」胶囊：打开 1:1 对齐 DSH 0.3 `ui-session-panel` 的统一会话面板 Sheet。
+        panelCount: subs.length + jobs.length,
+        onOpenSide: () => unawaited(
+          showSessionPanelSheet(
+            context,
+            workspaceLabel: widget.app.currentWorkspace?.title,
+            cwd: sid == null ? null : widget.app.sessionOf(sid)?.cwd,
+            changedFileCount: 0,
+            addedLines: 0,
+            removedLines: 0,
+            subagentCount: subs.length,
+            runningSubagents: runningSubs,
+            subsBody: SubagentTree(
+              rootSid: sid ?? '',
+              catalogOf: widget.app.subagentCatalogOf,
+              nodeOf: _nodeOf,
+              onOpen: (child, parentSid) {
+                unawaited(Navigator.of(context).maybePop());
+                unawaited(_openSubagent(child, parentSid));
+              },
+              onLoad: (target) =>
+                  unawaited(widget.app.refreshSubagentCatalog(target)),
+            ),
+            jobs: jobs,
+            openJobIds: _openJobs,
+            onToggleJob: _toggleJob,
+            onStopJob: _stopJob,
+            onOpenFiles: () => _openSidePanel(SidePanel.file),
+            onOpenTrajectory: (sid != null && !widget.app.currentIsBlank)
+                ? () => _openSidePanel(SidePanel.trajectory)
+                : null,
+            teamBody:
+                widget.app.teamAvailable &&
+                    !(widget.app.sessionOf(sid ?? '')?.subagent ?? false)
+                ? TeamBoardView(board: widget.app.teamBoard)
+                : null,
+            runningTeam: widget.app.teamBoard?.activeCount ?? 0,
+          ),
+        ),
         onNewSession: widget.onNewSession,
         // **连接状态点**（原来是文字胶囊）：绿=服务中 / 转圈=连接中·握手中·重连中 /
         // 红=其余。形状与颜色照 DSH 的 `StateDot`（出处见 `dsh_state_dot.dart`），
@@ -961,12 +1021,31 @@ class ChatPageState extends State<ChatPage> {
           ),
           runningJobs: runningJobs,
           runningSubs: runningSubs,
+          // **轨迹**（Phase 2）：聊天页顶部那条常驻「对话 / 轨迹」分段条撤掉之后，
+          // 这里是它**唯一**的入口。
+          //
+          // 挂的是 `TrajectoryTabHost`（不是裸的 `TrajectoryTab`）：那一层负责
+          // "进来就重读一次投影"（登记表的 `viewFocus` 列）—— 一轮跑二十分钟时
+          // 一个通知都不来，不重读就永远停在旧包上（2026-11-04 真机）。
+          // 它只在**这一枚页签被选中**时才被挂进树（`SidePane` 的 body 是
+          // `switch (current)`），所以抽屉关着不会被顺手重读。
+          trajectoryBody: sid == null
+              ? null
+              : TrajectoryTabHost(
+                  app: widget.app,
+                  sid: sid,
+                  onTapTurn: _showTraceSheet,
+                  onTapSegment: _showSegmentSheet,
+                ),
           // 任务板（Agent Teams，只读）：**tab 与主体一处算**——
           // 判据在 `side_panel_visibility.dart` 的 `visibleSidePanels`（能力位 × 会话种类），
           // 子会话照 DSH 连 tab 一起不给。
           panels: visibleSidePanels(
             teamAvailable: widget.app.teamAvailable,
             childSession: widget.app.sessionOf(sid ?? '')?.subagent ?? false,
+            // 轨迹读的是**当前会话**的事件流：没会话 / blank 会话就没有这一页
+            // （聊天页原来那条"没会话不显分段"的判据搬到了这里）。
+            hasSession: sid != null && !widget.app.currentIsBlank,
           ),
           teamBody: TeamBoardView(board: widget.app.teamBoard),
           runningTeam: widget.app.teamBoard?.activeCount ?? 0,
@@ -1009,63 +1088,39 @@ class ChatPageState extends State<ChatPage> {
           final gate = _composerGate;
           return Column(
             children: [
-              // **没选中会话时只有「对话」一个 tab**（2026-10-19 用户原话：
-              // 「没有会话的时候对话，轨迹不用显示吧，没会话你显示没用啊」）。
+              // **聊天页不再常驻「对话 / 轨迹」分段条**（Phase 2）：那一行 46dp
+              // 换给对话流，轨迹只从工作区检查器（右抽屉的「轨迹」页签）进。
               //
-              // 轨迹页读的是**当前会话**的事件流；没有会话时它是一块空屏，
-              // 而那一格 tab 等于在说"这里有个你点不开的东西"。
-              // **选中了但还没有条目时仍然显示两个**：那时轨迹页有话说
-              // （会话刚建、事件正在来）。
-              // **新会话（blank / 首页）也不显示**（用户 2026-10-26 原话：
-              // "没有会话不用显示上面的对话轨迹"）：那时两个 tab 都无内容，
-              // hero 才是这一屏的主体。
-              if (sid != null && !widget.app.currentIsBlank)
-                DshSegmented(
-                  labels: const ['对话', '轨迹'],
-                  index: _viewOf(sid) == _kTrajectoryView ? 1 : 0,
-                  // 写的是**会话级状态**（落盘），不是页面局部字段。
-                  onChanged: (i) => unawaited(
-                    widget.app.setView(
-                      sid,
-                      i == 1 ? _kTrajectoryView : _kChatView,
-                    ),
-                  ),
-                ),
+              // 之前它还有一个"没会话就不显示"的判据（2026-10-19 / 10-26 用户
+              // 两次反馈）；分段整条撤掉之后，那个判据由**检查器页签的可见性**
+              // 承担（`ui/side_panel_visibility.dart`：没有会话就没有这一页）。
+              //
+              // Note: 取舍见
+              // `.agents/notes/implemented/2026-12-13-mobile-ui-phase2-topbar-and-stats-line.md`。
               Expanded(
-                child:
-                    sid == null ||
-                        _viewOf(sid) != _kTrajectoryView ||
-                        widget.app.currentIsBlank
-                    ? _ChatTab(
-                        app: widget.app,
-                        items: items,
-                        // 轮组的折叠接线（见 `_mainScaffold` 里那段注释）。
-                        collapsibleTurns: collapsible,
-                        isTurnExpanded: (turn) =>
-                            _turnExpanded(sid, turn, groups),
-                        onToggleTurn: (turn, expanded) =>
-                            _toggleTurn(sid, turn, expanded),
-                        headAt: headAt,
-                        liveShowHead: liveShowHead,
-                        paired: widget.paired,
-                        autoOpenToolDetail: _autoOpenToolDetail,
-                        isBlank: widget.app.currentIsBlank,
-                        // hero 的两枚 chip 都要开 sheet / 建会话，所以**由页面层建**
-                        // （`_ChatTab` 是纯展示的，拿不到那些方法）。
-                        hero: _buildHero(),
-                        onOpenDrawer: widget.onOpenDrawer,
-                        onRefreshSessions: _refreshSessions,
-                        onOpenSession: widget.onOpenSession ?? (_) {},
-                        onConnect: widget.onConnect,
-                        // 已配对时给空态一条"重新配对"的出路（议题 3，1 步直达）。
-                        onRePair: widget.paired ? widget.onRePair : null,
-                      )
-                    : TrajectoryTabHost(
-                        app: widget.app,
-                        sid: sid,
-                        onTapTurn: _showTraceSheet,
-                        onTapSegment: _showSegmentSheet,
-                      ),
+                child: _ChatTab(
+                  app: widget.app,
+                  items: items,
+                  // 轮组的折叠接线（见 `_mainScaffold` 里那段注释）。
+                  collapsibleTurns: collapsible,
+                  isTurnExpanded: (turn) => _turnExpanded(sid, turn, groups),
+                  onToggleTurn: (turn, expanded) =>
+                      _toggleTurn(sid, turn, expanded),
+                  headAt: headAt,
+                  liveShowHead: liveShowHead,
+                  paired: widget.paired,
+                  autoOpenToolDetail: _autoOpenToolDetail,
+                  isBlank: widget.app.currentIsBlank,
+                  // hero 的两枚 chip 都要开 sheet / 建会话，所以**由页面层建**
+                  // （`_ChatTab` 是纯展示的，拿不到那些方法）。
+                  hero: _buildHero(),
+                  onOpenDrawer: widget.onOpenDrawer,
+                  onRefreshSessions: _refreshSessions,
+                  onOpenSession: widget.onOpenSession ?? (_) {},
+                  onConnect: widget.onConnect,
+                  // 已配对时给空态一条"重新配对"的出路（议题 3，1 步直达）。
+                  onRePair: widget.paired ? widget.onRePair : null,
+                ),
               ),
               // ---- 底部：接管卡 + 目标条 + 排队条 + 输入栏 + 统计条 ----
               Container(
@@ -1077,7 +1132,7 @@ class ChatPageState extends State<ChatPage> {
                 // （2026-11-04 用户原话："背景都上来了，看着不好看，做成悬浮的样式"）。
                 // 灰带本身随底色一起消失，所以这一层不再需要颜色。
                 // Note: 取舍与被否方案见
-                // `.agents/notes/implemented/2026-11-04-floating-dock-over-wallpaper.md`。
+                // `.agents/notes/archived/2026-11-04-floating-dock-over-wallpaper.md`。
                 padding: EdgeInsets.only(
                   bottom: MediaQuery.of(context).padding.bottom + 6,
                 ),
@@ -1096,28 +1151,53 @@ class ChatPageState extends State<ChatPage> {
                       // 原型是把输入栏整块换掉 —— 手机上并排更省高度，
                       // 且不会让用户以为"输入框不见了"。
                       Flexible(child: TakeoverPanel(controller: _takeover)),
-                      // **目标条在排队条之上**（DSH 的 `conversation.input.dock`
-                      // 槽里 order 10 的那一格，`ui-goal/src/client/index.ts:102-106`）：
-                      // 它说的是"这一屏现在往哪跑"，排队条说的是"你刚发的那句排在哪"
-                      // —— 目标在更上面一层。
-                      //
-                      // **子会话里不画**：那条通道没有命令面（`model/command.dart`
-                      // 的文件头 —— 子会话唯一的写入口是 `subagent.prompt`），
-                      // 画出来四个动作发出去必然失败。判据只有 [_goalBarVisible]
-                      // 一处（它同时喂底部预算），里面用的是 `_send` 那同一个
-                      // [_subagentParentSid]。
-                      if (_goalBarVisible) GoalBar(app: widget.app),
-                      // **排队条**（DSH Web 的 `conversation.input.dock` 槽里的
-                      // QueueDock）：会话正在跑时发出去的消息排进下一个轮次，
-                      // 这里列出来并可编辑 / 删除 / 插话。空队列整条不占位。
-                      if (_subagentReadOnlyReason == null && sid != null)
-                        QueueDock(app: widget.app, sid: sid, running: _running),
-                      // **连接瞬间就该看见"还有子智能体在跑"**：一进入这个会话页
-                      // 就有这一行（不点进右抽屉也能知道），点它落到子智能体面板。
-                      // 数据是行里已有的两样（父行 `subagentCatalog` × 子行 running），
-                      // 公式照桌面 `tree.ts:381-386`，没有第二个真值。
+                      // 满载停靠收敛：接管卡展开时将 GoalBar + QueueDock 收敛为单行圆角胶囊，
+                      // 点击可临时展开操作，接管卡收起或提交后自动恢复完整 Dock。
+                      if (_takeover.active != null &&
+                          !_dockExpandedDuringTakeover &&
+                          (_goalBarVisible ||
+                              (sid != null &&
+                                  widget.app.queueOf(sid).isNotEmpty)))
+                        CompactDockSummary(
+                          hasGoal: _goalBarVisible,
+                          goalPhaseLabel:
+                              kGoalPhaseLabels[widget.app.goal?.phase],
+                          queueCount: sid == null
+                              ? 0
+                              : widget.app.queueOf(sid).length,
+                          expanded: false,
+                          onToggle: () => setState(
+                            () => _dockExpandedDuringTakeover = true,
+                          ),
+                        )
+                      else ...[
+                        if (_takeover.active != null &&
+                            _dockExpandedDuringTakeover &&
+                            (_goalBarVisible ||
+                                (sid != null &&
+                                    widget.app.queueOf(sid).isNotEmpty)))
+                          CompactDockSummary(
+                            hasGoal: _goalBarVisible,
+                            goalPhaseLabel:
+                                kGoalPhaseLabels[widget.app.goal?.phase],
+                            queueCount: sid == null
+                                ? 0
+                                : widget.app.queueOf(sid).length,
+                            expanded: true,
+                            onToggle: () => setState(
+                              () => _dockExpandedDuringTakeover = false,
+                            ),
+                          ),
+                        if (_goalBarVisible) GoalBar(app: widget.app),
+                        if (_subagentReadOnlyReason == null && sid != null)
+                          QueueDock(
+                            app: widget.app,
+                            sid: sid,
+                            running: _running,
+                          ),
+                      ],
                       if (sid != null && widget.app.runningChildrenOf(sid) > 0)
-                        _SubagentRunningLine(
+                        SubagentRunningLine(
                           count: widget.app.runningChildrenOf(sid),
                           onTap: () => _openSidePanel(SidePanel.subs),
                         ),
@@ -1201,21 +1281,16 @@ class ChatPageState extends State<ChatPage> {
                         ),
                       Padding(
                         padding: const EdgeInsets.symmetric(horizontal: 8),
-                        child: DshStatsBar(
-                          // **三条都从真投影来**（`session.projections` 的
-                          // `sessionStats` / `tokenUsage` / `contextPressure`）。
-                          // 2026-10-15 之前这里是写死的 `第 1 轮 · N 步` /
-                          // `302K · 缓存 0%` / `3%` —— 与电脑侧毫无关系，
-                          // 而用户无法分辨哪个是真的。**拿不到就整条不显示**，
-                          // 不猜一个数字把"看起来连着"当成"连着"。
-                          turnText: _turnText,
-                          usageText: _usageText,
-                          contextPercent: _contextPercent,
-                          // 三个统计各自弹一个 sheet（原型 `sheet-stats` /
-                          // `sheet-usage` / `sheet-context`）。
-                          onTapTurn: _showStatsSheet,
-                          onTapUsage: _showUsageSheet,
-                          onTapContext: _showContextSheet,
+                        child: DshStatsLine(
+                          stats: widget.app.sessionStats,
+                          usage: widget.app.tokenUsage,
+                          occupancy: widget.app.contextPressure?.occupancy,
+                          breakdown: widget.app.contextBreakdown,
+                          mode: widget.app.performanceUsage,
+                          hostLabel: host,
+                          hostDotState: dotStateOf(widget.app.connection),
+                          onTapHost:
+                              widget.hostSwitch?.onSwitch ?? widget.onConnect,
                         ),
                       ),
                     ],
@@ -1230,69 +1305,7 @@ class ChatPageState extends State<ChatPage> {
   }
 
   // ---------------------------------------------------------------------------
-  // 统计条（三条都从 `session.projections` 来）
-  // ---------------------------------------------------------------------------
-
-  /// `第 N 轮 · M 步 · X tok/s`；轮次为 0 或读不到就是 `null`（整条不显示）。
-  ///
-  /// 有解码数据时**把输出速率拼在同一格里**，照 Web 的
-  /// `1 turns 1 steps · 20 tok/s`（`StatsPills.tsx:244-245`）——
-  /// 手机原来只显示轮次步数，速率那一项整个丢了。速率数字用 Web 的
-  /// `formatTokensPerSecond`（`message-chrome.ts:71-74`：≥10 取整，<10 一位小数）。
-  ///
-  /// **简洁档只留速率**（Web 的 `usePerformanceUsage === 'compact'`：
-  /// `ActivityPill` 在 compact 下只渲染速度读数，`StatsPills.tsx:242`）。
-  String? get _turnText {
-    final stats = widget.app.sessionStats;
-    final tps = stats?.tokensPerSecond;
-    if (widget.app.performanceUsage == PerformanceUsage.compact) {
-      return tps == null ? null : '${formatTokensPerSecond(tps)} tok/s';
-    }
-    final base = stats?.turnLabel;
-    if (base == null) return null;
-    if (tps == null) return base;
-    return '$base · ${formatTokensPerSecond(tps)} tok/s';
-  }
-
-  /// `302K tok · 缓存命中 96%`；读不到用量就是 `null`。
-  ///
-  /// **与 Web 逐字一致**（`StatsPills.tsx:288-302` 的 `UsagePill`）：
-  /// 合计 = `billedInput + output` 走 `{count} tok`，命中文字是
-  /// `t('stats.cacheHit', {percent})` = `缓存命中 {percent}%`
-  /// （`locale.ts:78`）。2026-10-17 前这里是 `302K · 缓存 96%` ——
-  /// 少一个 ` tok`、多一个"中"字之差，真机对比截图就能看出来。
-  ///
-  /// **简洁档只留缓存命中**（Web compact：`UsagePill` 只渲染命中读数，
-  /// `StatsPills.tsx:291-293`）。
-  ///
-  /// **缓存率为 null 时不拼那半句**：没有计费输入时算不出命中率，
-  /// 而显示 `缓存命中 0%` 会让用户以为"缓存坏了"，其实只是这一轮还没花 token。
-  String? get _usageText {
-    final usage = widget.app.tokenUsage;
-    if (usage == null) return null;
-    // **全零也算"没有数据"**：刚建的 blank 会话，投影里 `tokenUsage` 是一个
-    // 字段齐全但全为 0 的对象（不是 `null`），于是这一格会渲染出 `0 tok` ——
-    // 用户看到"用量 0"会以为在统计，其实一个字都没花。与上面"拿不到就整条
-    // 不显示"同一条纪律：**没数据就不要显示一个像数据的数字**。
-    if (usage.grandTotal == 0) return null;
-    final hit = usage.cacheHitText;
-    if (widget.app.performanceUsage == PerformanceUsage.compact) {
-      return hit == null ? null : '缓存命中 $hit%';
-    }
-    if (hit == null) return '${usage.totalLabel} tok';
-    return '${usage.totalLabel} tok · 缓存命中 $hit%';
-  }
-
-  /// 上下文占用百分比。**算法与 Web 逐字一致**：
-  /// `projectedTokens ?? pressureTokens` 除以 `contextWindow`
-  /// （`packages/client/ui-conversation/src/client/context-occupancy.ts:15-25`）。
-  ///
-  /// 投影**本来就给窗口大小**（`contextWindow` 在 wire view 里）——
-  /// 手机原来没解析它，于是这里只能返回 null，那一格整个不显示。
-  int? get _contextPercent => widget.app.contextPressure?.occupancy?.percent;
-
-  // ---------------------------------------------------------------------------
-  // 右抽屉（文件 / 任务 / 子智能体）
+  // 右抽屉（文件 / 轨迹 / 任务 / 子智能体）
   // ---------------------------------------------------------------------------
 
   /// 顶栏状态点画成哪一档，**由 `dotStateOf` 一处决定**
@@ -1401,9 +1414,7 @@ class ChatPageState extends State<ChatPage> {
       groups: groups,
       visible: visible,
       headAt: assistantHeadItemIds(visible),
-      liveShowHead: groups.isEmpty
-          ? true
-          : !groups.last.items.any(isAssistantSide),
+      liveShowHead: shouldShowLiveAssistantHead(visible),
     );
     _derived = next;
     return next;
@@ -1576,6 +1587,7 @@ class ChatPageState extends State<ChatPage> {
         // 装配层只有一个动作 —— `_openPairing`；没配对时它是"连电脑"，配对后
         // 它就是"再配一台"。不另加一条缝：两条缝迟早对不上（一条会清槽）。
         onAddHost: widget.paired ? () => widget.onConnect?.call() : null,
+        onScanDirect: widget.paired ? widget.onScanDirect : null,
         onRePair: () => widget.onRePair?.call(),
         onDisconnect: () => widget.onDisconnect?.call(),
         // **右上角那个点也管"换方式"与"重连"**（用户原话："页面的右上角的点
@@ -1588,7 +1600,13 @@ class ChatPageState extends State<ChatPage> {
         // 真机上表现为"点了「换个连接方式」，面板关了、选择框没出来"。
         // 连接方式（策略 + 地址）都在这一页：从顶栏进，一步到位。
         onOpenMode: () => unawaited(
-          _afterCurrentSheet(() => openConnectionModePage(context, widget.app)),
+          _afterCurrentSheet(
+            () => openConnectionModePage(
+              context,
+              widget.app,
+              onScanDirect: widget.paired ? widget.onScanDirect : null,
+            ),
+          ),
         ),
         routePolicyLabel: widget.app.routePolicy.label,
         // 重新拨一次（不改偏好、不换端点）。放弃自动重连后，同一行会显示成
@@ -1826,6 +1844,7 @@ class ChatPageState extends State<ChatPage> {
     SidePanel.file => _fileHeader(widget.app),
     SidePanel.jobs => const SideHeader(title: '后台任务'),
     SidePanel.subs => const SideHeader(title: '子智能体'),
+    SidePanel.trajectory => const SideHeader(title: '轨迹'),
     SidePanel.team => const SideHeader(title: '共享任务'),
   };
 
@@ -1939,148 +1958,6 @@ class ChatPageState extends State<ChatPage> {
     if (!mounted) return;
     _toast(
       ok ? '已请求停止' : '停止失败：${widget.app.lastError?.message ?? '电脑侧没有给结论'}',
-    );
-  }
-
-  /// `sheet-stats`：会话统计。**数值全部来自 `sessionStats` 投影**。
-  ///
-  /// 2026-10-17 之前这里是写死的 `12.4 / 3.8 / 420 / 516 / 1 · 3` ——
-  /// 五个数一个都不来自电脑侧，而用户无法分辨。现在逐行对照 Web 的
-  /// `ActivityPill` 浮层（`StatsPills.tsx:249-277`）：**哪项没有数据就
-  /// 不摆那一行**（Web 的 `stats.llmMs > 0 && …` 同一个门）。
-  void _showStatsSheet() {
-    final stats = widget.app.sessionStats;
-    final tps = stats?.tokensPerSecond;
-    final ttft = stats?.averageTtftMs;
-    final rows = <Widget>[
-      if (stats != null && stats.llmMs > 0)
-        DshKeyValue(label: '模型用时', value: formatCompactDuration(stats.llmMs)),
-      if (stats != null && stats.toolMs > 0)
-        DshKeyValue(label: '工具用时', value: formatCompactDuration(stats.toolMs)),
-      if (ttft != null)
-        DshKeyValue(
-          label: '首 token (TTFT)',
-          value: '${ttft.round()}',
-          unit: 'ms',
-        ),
-      if (tps != null)
-        DshKeyValue(
-          label: '输出速度',
-          value: formatTokensPerSecond(tps),
-          unit: 'tok/s',
-        ),
-      if (stats != null && stats.turns > 0)
-        DshKeyValue(label: '轮次 / 步数', value: '${stats.turns} / ${stats.steps}'),
-    ];
-    unawaited(
-      showDshSheet<void>(
-        context: context,
-        title: '会话统计',
-        body: rows.isEmpty
-            ? const _SheetEmptyNote(what: '这个会话还没有计时数据')
-            : Column(children: rows),
-      ),
-    );
-  }
-
-  /// `sheet-usage`：Token 用量。**数值全部来自 `tokenUsage` 投影**。
-  ///
-  /// 行与门都对照 Web 的 `UsagePill` 浮层（`StatsPills.tsx:311-330`）：
-  /// 缓存写入为 0 时那一行不摆；合计 = 计费输入 + 输出。
-  void _showUsageSheet() {
-    final c = context.dshColors;
-    final usage = widget.app.tokenUsage;
-    final hit = usage?.cacheHitText;
-    unawaited(
-      showDshSheet<void>(
-        context: context,
-        title: 'Token 用量',
-        body: usage == null
-            ? const _SheetEmptyNote(what: '这个会话还没有 token 用量')
-            : Column(
-                children: [
-                  if (hit != null) DshKeyValue(label: '缓存命中', value: '$hit%'),
-                  DshKeyValue(
-                    label: '未缓存输入',
-                    value: formatExactTokens(usage.uncachedInputTokens),
-                  ),
-                  DshKeyValue(
-                    label: '缓存读取',
-                    value: formatExactTokens(usage.cacheReadTokens),
-                  ),
-                  if (usage.cacheWriteTokens != 0)
-                    DshKeyValue(
-                      label: '缓存写入',
-                      value: formatExactTokens(usage.cacheWriteTokens),
-                    ),
-                  DshKeyValue(
-                    label: '输出',
-                    value: formatExactTokens(usage.outputTokens),
-                  ),
-                  Divider(height: 20, color: c.layer2),
-                  DshKeyValue(
-                    label: '合计',
-                    value: formatExactTokens(usage.grandTotal),
-                  ),
-                ],
-              ),
-      ),
-    );
-  }
-
-  /// `sheet-context`：上下文已用 N% —— **三段用量条**是这一屏的重点。
-  ///
-  /// 分子分母来自 `contextPressure` 投影（Web 的 `contextOccupancy` 同一公式），
-  /// 三段分段来自 `contextBreakdown` 投影（启发式估算，Web 同样标 `~`）。
-  /// 2026-10-17 之前这里四个数是写死的（7200/10100/2600/1000000）。
-  void _showContextSheet() {
-    final c = context.dshColors;
-    final occupancy = widget.app.contextPressure?.occupancy;
-    if (occupancy == null) {
-      unawaited(
-        showDshSheet<void>(
-          context: context,
-          title: '上下文',
-          body: const _SheetEmptyNote(what: '电脑侧还没有报告上下文用量（需要至少一次请求）'),
-        ),
-      );
-      return;
-    }
-    // 有分段就画三段条；没有就只画百分比（Web 的 ContextMeter 同样此时
-    // 只有一个 total 段）。
-    final breakdown = widget.app.contextBreakdown;
-    final meter = breakdown == null
-        ? DshContextMeter(
-            systemTokens: 0,
-            toolTokens: 0,
-            messageTokens: occupancy.usedTokens,
-            limitTokens: occupancy.contextWindow,
-          )
-        : DshContextMeter(
-            systemTokens: breakdown.systemTokens,
-            toolTokens: breakdown.toolsTokens,
-            messageTokens: breakdown.messageTokens,
-            limitTokens: occupancy.contextWindow,
-          );
-    unawaited(
-      showDshSheet<void>(
-        context: context,
-        title: '上下文已用 ${meter.percent}%',
-        body: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            if (breakdown == null)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 12),
-                child: Text(
-                  '电脑侧没有给出三段分段，这里只显示总占用。',
-                  style: TextStyle(fontSize: 12, color: c.labelTertiary),
-                ),
-              ),
-            meter,
-          ],
-        ),
-      ),
     );
   }
 
@@ -2961,29 +2838,6 @@ class ChatPageState extends State<ChatPage> {
   /// 面板不自己判空 —— 否则"没读到"与"读到空"又会变成同一句话。
 }
 
-/// 统计 sheet 的空态（这一项没有数据时）。
-///
-/// **不摆零值行**：`0 秒` / `0%` 会被读成"有数据、恰好是零"，
-/// 而真相是"电脑侧还没报告"。空态把这两件事分开说。
-class _SheetEmptyNote extends StatelessWidget {
-  const _SheetEmptyNote({required this.what});
-
-  final String what;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = context.dshColors;
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 20),
-      child: Text(
-        what,
-        textAlign: TextAlign.center,
-        style: TextStyle(fontSize: 13, color: c.labelTertiary),
-      ),
-    );
-  }
-}
-
 /// 对话页签（消息流）。
 class _ChatTab extends StatelessWidget {
   const _ChatTab({
@@ -3101,6 +2955,9 @@ class _ChatTab extends StatelessWidget {
         );
       }
       return _EmptyChat(
+        // 空态的锚点：顶栏副标与空态头条**说的是同一句**（都来自 `connectionLabel`），
+        // 断言要能分清"哪一处说的"，否则"两个 '已断开'"会让用例无从下手。
+        key: const ValueKey<String>('chat-empty-state'),
         paired: paired,
         hasSessions: app.sessions.isNotEmpty,
         // **已经选中了会话**（只是它还没有条目）——必须与"还没选"分开说。
@@ -3983,6 +3840,7 @@ class _TurnView extends StatelessWidget {
         :final role,
         :final text,
         :final attachmentCount,
+        :final images,
         :final steering,
         :final reasoning,
         :final systemLabel,
@@ -3994,13 +3852,15 @@ class _TurnView extends StatelessWidget {
           MessageRole.user => UserTurn(
             text,
             attachmentCount: attachmentCount,
+            images: images,
+            imageCache: app?.attachmentImages,
             steering: steering,
           ),
           // **只有带正文的助手消息才画助手头**。没有正文的那一步在投影层
           // 已经变成 `ReasoningItem`（过程行）或被 skip 掉，正常走不到这里；
           // 这一句是兜底：万一正文为空，宁可整条不画，也不要一个空「助手」。
           MessageRole.assistant =>
-            text.isEmpty && attachmentCount == 0
+            text.isEmpty && attachmentCount == 0 && images.isEmpty
                 ? const SizedBox.shrink()
                 : AssistantTurn(
                     text: text,
@@ -4010,6 +3870,8 @@ class _TurnView extends StatelessWidget {
                     // 头由所在那一组在**开头**画（`assistantHeadItemIds`），
                     // 正文这里不再画 —— 否则头像会落在轮次中间。
                     showHead: false,
+                    images: images,
+                    imageCache: app?.attachmentImages,
                     fileMentions: fileMentions,
                     onOpenFile: onOpenFile,
                   ),
@@ -4028,6 +3890,7 @@ class _TurnView extends StatelessWidget {
         :final detail,
         :final view,
         :final diffStat,
+        :final images,
       ) =>
         ToolCard(
           // **已回答的问答不再显示工具名**：标题回答"这一条是什么"，而不是"调用了哪个函数"。
@@ -4045,6 +3908,8 @@ class _TurnView extends StatelessWidget {
           detail: detail,
           view: view,
           diffStat: diffStat,
+          images: images,
+          imageCache: app?.attachmentImages,
           initiallyOpen: autoOpenDetail,
         ),
       ApprovalItem(:final title, :final decided) => TakeoverHint(
@@ -4126,6 +3991,7 @@ class _TurnView extends StatelessWidget {
 /// 没配对 / 真没有会话 / 有会话但没选中 / 刚连上还没拉到。
 class _EmptyChat extends StatelessWidget {
   const _EmptyChat({
+    super.key,
     required this.paired,
     required this.hasSessions,
     required this.onOpenDrawer,
@@ -4332,64 +4198,6 @@ class _LandingLoading extends StatelessWidget {
                 '正在连接电脑…',
                 style: TextStyle(fontSize: 13, color: c.labelSecondary),
               ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// 「N 个子智能体在运行」—— 会话页里那一行，点它进子智能体面板。
-///
-/// ## 为什么是"一行文字 + 一枚点"，不是桌面的两枚点
-///
-/// 桌面在侧栏行里画两枚状态点（`ui-workspace/src/client/rows/Rows.tsx:352-362`），
-/// 因为它的行宽 240–420px。手机上整行只有 360dp：两枚点会把标题挤到第三行，
-/// 所以数量进文字、点仍只有一枚（`SessionDot` 的优先级不变）。
-/// 这是**形态偏离**，语义（"有几个在跑"）与桌面同源。
-///
-/// 高度用 `minHeight` 不写死：字号放大行高会变（`docs/subsystems/type-scale.md` §5）。
-class _SubagentRunningLine extends StatelessWidget {
-  const _SubagentRunningLine({required this.count, required this.onTap});
-
-  final int count;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = context.dshColors;
-    return InkWell(
-      onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(12, 2, 12, 4),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 32),
-          child: Row(
-            children: [
-              // 一枚**静态**小点（不用 `DshStateDot`：那是会转的 ongoing 点，
-              // 常驻 ticker 会让 `pumpAndSettle` 永远不settle）。
-              Container(
-                width: 6,
-                height: 6,
-                decoration: BoxDecoration(
-                  color: c.accentBlue,
-                  shape: BoxShape.circle,
-                ),
-              ),
-              const SizedBox(width: 6),
-              Flexible(
-                child: Text(
-                  '$count 个子智能体在运行',
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 12,
-                    height: 16 / 12,
-                    color: c.labelSecondary,
-                  ),
-                ),
-              ),
-              DshIcon('chevronRight', size: 12, color: c.labelCaption),
             ],
           ),
         ),

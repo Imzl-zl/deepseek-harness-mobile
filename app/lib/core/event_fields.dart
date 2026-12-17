@@ -36,6 +36,7 @@
 library;
 
 import '../model/chat_item.dart' show TurnTokenUsage;
+import '../model/image_attachment.dart';
 import '../model/interaction.dart' show InteractionQuestion;
 import '../model/tool_view.dart' show DiffHunk, ToolResultMeta;
 
@@ -141,14 +142,23 @@ typedef MergedToolCall = ({String? name, String argumentsRaw});
 /// `content` 块的种类：投影只区分得到这几档，其余一律 [other]（不丢块）。
 enum ContentBlockKind { text, reasoning, image, file, other }
 
-/// 一个 `content` 块（已解开）。[text] 只对 [ContentBlockKind.text] 与
-/// [ContentBlockKind.reasoning] 有意义。
+/// 一个 `content` 块（已解开）。[text] 对文本 / 思考块有意义；[image] 仅对图片块有意义。
 final class ContentBlock {
-  const ContentBlock({required this.kind, this.text});
+  const ContentBlock({required this.kind, this.text, this.image});
 
   final ContentBlockKind kind;
   final String? text;
+
+  /// 图片块的持久引用（`attachment` 对象）；缺 `attachment` 时为 `null`。
+  final ImageAttachmentRef? image;
 }
+
+/// 一条消息的块表里的全部图片引用（按内容块顺序；给投影填 `images`）。
+List<ImageAttachmentRef> imageRefsOf(List<ContentBlock> blocks) => [
+  for (final block in blocks)
+    if (block.kind == ContentBlockKind.image && block.image != null)
+      block.image!,
+];
 
 /// 一条消息的载荷：`content` 已按块解好，用量在 `data` **顶层**（不在 `message` 里）。
 final class MessagePayload {

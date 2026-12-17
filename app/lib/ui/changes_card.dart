@@ -164,75 +164,84 @@ class ChangedFilesCardState extends State<ChangedFilesCard> {
       margin: const EdgeInsets.symmetric(vertical: 10),
       decoration: BoxDecoration(
         color: c.layer1,
-        borderRadius: BorderRadius.circular(DshRadius.md),
-        border: Border.all(color: c.layer2),
+        borderRadius: BorderRadius.circular(DshRadius.lg),
+        border: Border.all(color: c.borderL2, width: 0.7),
+        boxShadow: c.cardShadows,
       ),
       clipBehavior: Clip.antiAlias,
-      // `InkWell` 要 `Material` 祖先才画水波（`SidePane` 里同一处注释）。
-      child: Material(
-        color: Colors.transparent,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            InkWell(
-              // 标题点开**逐行差异**（桌面点卡头开的是本轮 review 的第一个文件）。
-              onTap: summary.files.isEmpty
-                  ? null
-                  : () => _openDiff(app, summary.files.first.path, 0),
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
-                child: Row(
-                  children: [
-                    DshIcon('deliverDoc', size: 16, color: c.labelSecondary),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w500,
-                          color: c.labelPrimary,
+      child: DecoratedBox(
+        // Crisp Ocean Craft 左深海蓝竖轨「变更审查 / 交付物」识别条。
+        decoration: BoxDecoration(
+          border: Border(left: BorderSide(color: c.accentBlue, width: 3.5)),
+        ),
+        child: Material(
+          color: Colors.transparent,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              InkWell(
+                // 标题点开**逐行差异**（桌面点卡头开的是本轮 review 的第一个文件）。
+                onTap: summary.files.isEmpty
+                    ? null
+                    : () => _openDiff(app, summary.files.first.path, 0),
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(13, 11, 12, 10),
+                  child: Row(
+                    children: [
+                      DshIcon('deliverDoc', size: 15, color: c.accentBlue),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w600,
+                            color: c.labelPrimary,
+                          ),
                         ),
                       ),
-                    ),
-                    const SizedBox(width: 8),
-                    diffCountsOf(
-                      context,
-                      added: summary.added,
-                      deleted: summary.deleted,
-                      binary: single?.binary ?? false,
-                      oversized: single?.oversized ?? false,
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            for (final file in rows) _row(context, app, file),
-            if (summary.truncated)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(12, 2, 12, 8),
-                child: Text(
-                  // **截断要说**：宿主的 `maxFiles` 砍掉了后面的文件。
-                  '还有 ${summary.total - summary.files.length} 个文件没列出（超过电脑侧上限）',
-                  style: TextStyle(fontSize: 11, color: c.labelCaption),
-                ),
-              ),
-            if (foldable)
-              Align(
-                alignment: Alignment.centerLeft,
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(6, 0, 6, 4),
-                  child: TextButton(
-                    onPressed: () => setState(() => _expanded = !_expanded),
-                    child: Text(
-                      _expanded ? '收起' : '全部 ${summary.files.length} 个文件',
-                    ),
+                      const SizedBox(width: 8),
+                      diffCountsOf(
+                        context,
+                        added: summary.added,
+                        deleted: summary.deleted,
+                        binary: single?.binary ?? false,
+                        oversized: single?.oversized ?? false,
+                      ),
+                    ],
                   ),
                 ),
               ),
-          ],
+              for (final file in rows) ...[
+                Divider(height: 0.5, thickness: 0.5, color: c.borderL1),
+                _row(context, app, file),
+              ],
+              if (summary.truncated)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(13, 2, 12, 8),
+                  child: Text(
+                    // **截断要说**：宿主的 `maxFiles` 砍掉了后面的文件。
+                    '还有 ${summary.total - summary.files.length} 个文件没列出（超过电脑侧上限）',
+                    style: TextStyle(fontSize: 11, color: c.labelCaption),
+                  ),
+                ),
+              if (foldable)
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(6, 0, 6, 4),
+                    child: TextButton(
+                      onPressed: () => setState(() => _expanded = !_expanded),
+                      child: Text(
+                        _expanded ? '收起' : '全部 ${summary.files.length} 个文件',
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
         ),
       ),
     );

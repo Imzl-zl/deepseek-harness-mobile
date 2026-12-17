@@ -86,14 +86,22 @@ void main() {
     expect(find.text('84%'), findsOneWidget);
     expect(find.text('16%'), findsOneWidget);
 
-    // ③ 会话行：标题空串按 DSH 的链退到「未命名」。
+    // ③ 项目默认折叠，点击展开后才看到会话行。
+    expect(find.text('插件UI与交互体验优化'), findsNothing);
+    expect(find.text('另一个项目'), findsNothing);
+
+    await tester.tap(find.text('dsh-mobile'));
+    await tester.pumpAndSettle();
     expect(find.text('插件UI与交互体验优化'), findsOneWidget);
     expect(find.text('未命名'), findsOneWidget);
-    // 挂在「未关联项目」下的那个会话。
-    expect(find.text('另一个项目'), findsOneWidget);
     // 会话在所属项目里的占比（200M / 249M ≈ 80%，49M / 249M ≈ 20%）。
     expect(find.text('80%'), findsOneWidget);
     expect(find.text('20%'), findsOneWidget);
+
+    await tester.tap(find.text(UsageProject.kUnlinkedProjectLabel));
+    await tester.pumpAndSettle();
+    // 挂在「未关联项目」下的那个会话。
+    expect(find.text('另一个项目'), findsOneWidget);
 
     // 老连接器（没有 `totals`）：四格分项**整块不出现** —— 不摆四个 0。
     // 没有按天活动时也不画热力图（对照组，证明上面那条不是恒真）。
@@ -102,22 +110,74 @@ void main() {
     expect(find.text('这段时间电脑上没有记录到活动'), findsOneWidget);
   });
 
-  testWidgets('项目头可折叠：点一下收起，再点展开（默认展开）', (tester) async {
+  testWidgets('项目头默认折叠：点一下展开，再点收起，且滑出视口不重置状态', (tester) async {
+    final manyProjects = [
+      for (var i = 0; i < 20; i++)
+        UsageProject(
+          path: '/repo/proj-$i',
+          tokens: 1000 * (20 - i),
+          sessions: 1,
+        ),
+    ];
+    final manySessions = [
+      for (var i = 0; i < 20; i++)
+        UsageEntry(
+          sid: 's-$i',
+          title: '会话-$i',
+          tokens: 1000 * (20 - i),
+          cwd: '/repo/proj-$i',
+        ),
+    ];
     await tester.pumpWidget(
-      const MaterialApp(home: UsagePage(summary: _summary)),
+      MaterialApp(
+        home: UsagePage(
+          summary: UsageSummary(
+            sessions: 20,
+            grandTotalTokens: 210000,
+            byProject: manyProjects,
+            bySession: manySessions,
+          ),
+        ),
+      ),
     );
     await tester.pumpAndSettle();
 
-    // 默认展开：会话行在。
-    expect(find.text('插件UI与交互体验优化'), findsOneWidget);
+    // 默认折叠：会话行隐藏。
+    expect(find.text('会话-0'), findsNothing);
 
-    await tester.tap(find.text('dsh-mobile'));
+    await tester.scrollUntilVisible(find.text('proj-0'), 200);
+    await tester.tap(find.text('proj-0'));
     await tester.pumpAndSettle();
-    expect(find.text('插件UI与交互体验优化'), findsNothing, reason: '收起只藏身子');
+    expect(find.text('会话-0'), findsOneWidget);
 
-    await tester.tap(find.text('dsh-mobile'));
+    // 向下大幅滚动使 proj-0 离开视口被 ListView 回收，再滚回顶部：状态必须保留（不自动重置）。
+    await tester.scrollUntilVisible(find.text('proj-19'), 400);
     await tester.pumpAndSettle();
-    expect(find.text('插件UI与交互体验优化'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('proj-0'),
+      -400,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('会话-0'), findsOneWidget, reason: '滚出视口再滚回不应丢展开态');
+
+    // 手动折叠后再次滚离并滚回：绝不能自动重新展开。
+    await tester.tap(find.text('proj-0'));
+    await tester.pumpAndSettle();
+    expect(find.text('会话-0'), findsNothing);
+    await tester.scrollUntilVisible(
+      find.text('proj-19'),
+      400,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.text('proj-0'),
+      -400,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('会话-0'), findsNothing, reason: '折叠后滚离再滚回不应自动重新展开');
   });
 
   testWidgets('四个分项 + 近期活动：有数据才出现', (tester) async {
@@ -512,6 +572,8 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    await tester.tap(find.text('dsh-mobile'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('插件UI与交互体验优化'));
     await tester.pumpAndSettle();
     expect(opened, 'sid-1');
@@ -722,7 +784,7 @@ void main() {
     );
   });
 
-  testWidgets('项目头是按钮：语义动作真的收起了身子', (tester) async {
+  testWidgets('项目头是按钮：语义动作真的展开再收起了身子', (tester) async {
     await tester.pumpWidget(
       const MaterialApp(home: UsagePage(summary: _summary)),
     );
@@ -732,8 +794,13 @@ void main() {
     expect(
       header.evaluate().single,
       isSemantics(isButton: true, hasTapAction: true),
-      reason: '点整行 = 收起 / 展开这个项目的会话',
+      reason: '点整行 = 展开 / 收起这个项目的会话',
     );
+
+    expect(find.text('插件UI与交互体验优化'), findsNothing);
+    tester.semantics.performAction(header, SemanticsAction.tap);
+    await tester.pumpAndSettle();
+    expect(find.text('插件UI与交互体验优化'), findsOneWidget, reason: '语义动作要真的走到展开');
 
     tester.semantics.performAction(header, SemanticsAction.tap);
     await tester.pumpAndSettle();

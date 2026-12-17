@@ -1,40 +1,71 @@
-/// 统计条（`.stats`）的**排版回归**：三项读数排在一行，放不下就横滑。
+/// 输入卡下方那一行统计（`ui/stats_line.dart`）的**排版与交互**回归。
 ///
-/// 2026-10-17 真机反馈："APP 最下面的状态换行了" —— 真机截图（1080×2400 @420dpi
-/// = **411.4dp 宽**）上 `◔ 42%` 被挤到了第二行，而它是**上下文余量**那一项。
+/// ## 为什么整份重写（Phase 2，2026-12-13）
 ///
-/// Flutter 实测三枚 chip：`第 5 轮 · 70 步 · 77 tok/s` = **292.8dp**、
-/// `18.2M tok · 缓存命中 94%` = **259.0dp**、`◐ 42%` = **68.8dp**，
-/// 合计 **632.6dp**；而可用宽度 = 411.4 − 16 − 4 = **391.4dp**，差 237dp。
-/// 缩字号填不平（11px→10px 只省约 47dp，全做完仍要 566dp）——
-/// 所以定案是**单行 + 横向滚动**：读数**滑得到**，不是被裁掉，也不是换行。
+/// 旧版测的是"三枚药丸排一行、放不下就横滑"（2026-10-17 的定案）。真机上三项合计
+/// **632.6dp**、可用宽度只有 **391.4dp** —— 横滚能"滑到"第三项，但**没滑之前看不见**，
+/// 还跟左缘 64dp 的抽屉拖出区抢手势（方案 Problem 5）。现在改成一行居中纯文字、
+/// 手机只留三项（速度 / 缓存命中 / 上下文占比），所以判据整体换成：
 ///
-/// 三个读数与 DSH Web 的 composer dock 是**同一组**（`ui-chat/src/client/apply.ts:324-329`
-/// 把 activity / usage 两枚 pill 注入 `conversation.composer.dock`，
-/// `InputBar.tsx:520-524` 在其后渲染 `ContextMeter`）；DSH 的 dock 本身也是
-/// **单行居中 flex**（`InputBar.module.css:13-20`），放不下走省略号。
+/// 1. **一屏看全**：360 / 390 / 411dp 三种宽度下都不横滑、不裁切（`scrollWidth` 那条
+///    在原型里由 `verify-proto` 量，这里量 widget 树里**没有**滚动容器）；
+/// 2. **一行居中**：文字中心与可用区中心对齐（用户"换行了"那次反馈的反面）；
+/// 3. **点整行**弹三合一详情（会话统计 / Token 用量 / 上下文三段），不再是三枚各自弹；
+/// 4. **没数据整行收起**：不摆假 `0 tok` / `0%`（2026-10-19 用户原话）；
+/// 5. **简洁档**只留速度 + 缓存命中，且没有可点开的浮层（与 Web compact 同一条）。
 library;
 
+import 'package:dsh_mobile/model/preferences.dart';
+import 'package:dsh_mobile/model/session_stats.dart';
 import 'package:dsh_mobile/theme/dsh_theme.dart';
-import 'package:dsh_mobile/ui/dsh_composer.dart';
+import 'package:dsh_mobile/ui/dsh_sheet.dart';
+import 'package:dsh_mobile/ui/stats_line.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 /// 真机逻辑宽度：1080px ÷ (420dpi ÷ 160) = 411.43dp（`adb shell wm size` / `wm density`）。
 const double kRealDeviceWidth = 1080 / (420 / 160);
 
-/// 真机 2026-10-17 12:07 截图上的**实际**读数（不是编的极端值）。
-const String kTurnText = '5 轮 70 步 · 77 tok/s';
-const String kUsageText = '18.2M tok · 缓存命中 94%';
-const String kContextText = '42%';
+/// 一份"什么都有"的投影（数值与 `widget_test.dart` 的统计组同一份真机口径）。
+const SessionStats kStats = SessionStats(
+  turns: 3,
+  steps: 12,
+  llmMs: 4200,
+  toolMs: 800,
+  ttftMs: 300,
+  ttftSteps: 12,
+  decodeMs: 10000,
+  decodeTokens: 750,
+);
+const TokenUsage kUsage = TokenUsage(
+  uncachedInputTokens: 1000,
+  outputTokens: 200,
+  cacheReadTokens: 40000,
+  cacheWriteTokens: 500,
+);
+const ContextOccupancy kOccupancy = ContextOccupancy(
+  percent: 34,
+  usedTokens: 44000,
+  contextWindow: 128000,
+);
+const ContextBreakdown kBreakdown = ContextBreakdown(
+  systemTokens: 7200,
+  toolsTokens: 10100,
+  messageTokens: 2600,
+);
 
-/// 按 `chat_page.dart` 的实际包裹方式渲染统计条：外层 `Padding(horizontal: 8)`。
-Future<void> _pumpStats(
+/// 这三行文案**逐字**是本阶段的定稿（手机档：速度 / 缓存命中 / 上下文占比）。
+String get kStatsLineText => '75 tok/s · 缓存命中 96% · 上下文 34%';
+
+/// 按 `chat_page.dart` 的实际包裹方式渲染：外层 `Padding(horizontal: 8)`。
+Future<void> _pumpLine(
   WidgetTester tester, {
   required double width,
-  VoidCallback? onTapTurn,
-  VoidCallback? onTapUsage,
-  VoidCallback? onTapContext,
+  SessionStats? stats = kStats,
+  TokenUsage? usage = kUsage,
+  ContextOccupancy? occupancy = kOccupancy,
+  ContextBreakdown? breakdown = kBreakdown,
+  PerformanceUsage mode = PerformanceUsage.detailed,
 }) async {
   final view = tester.view;
   view.physicalSize = Size(width, 900);
@@ -51,13 +82,12 @@ Future<void> _pumpStats(
           alignment: Alignment.bottomCenter,
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 8),
-            child: DshStatsBar(
-              turnText: kTurnText,
-              usageText: kUsageText,
-              contextPercent: 42,
-              onTapTurn: onTapTurn,
-              onTapUsage: onTapUsage,
-              onTapContext: onTapContext,
+            child: DshStatsLine(
+              stats: stats,
+              usage: usage,
+              occupancy: occupancy,
+              breakdown: breakdown,
+              mode: mode,
             ),
           ),
         ),
@@ -68,64 +98,155 @@ Future<void> _pumpStats(
 }
 
 void main() {
-  testWidgets('411dp（真机宽度）：三项读数排在同一行', (tester) async {
-    await _pumpStats(tester, width: kRealDeviceWidth);
-    final turn = tester.getRect(find.text(kTurnText));
-    final usage = tester.getRect(find.text(kUsageText));
-    final context = tester.getRect(find.text(kContextText));
-    // 同一行的判据是**顶边相等**，不是"看起来还行"。
-    expect(usage.top, equals(turn.top), reason: '横滚行里三项只有一行');
-    expect(context.top, equals(turn.top));
-    expect(tester.takeException(), isNull, reason: '不许溢出');
+  group('文案（纯函数，与投影口径同一处）', () {
+    test('手机档三项：速度 · 缓存命中 · 上下文占比', () {
+      expect(
+        statsLineText(
+          stats: kStats,
+          usage: kUsage,
+          occupancy: kOccupancy,
+          mode: PerformanceUsage.detailed,
+        ),
+        kStatsLineText,
+      );
+    });
+
+    test('简洁档只留速度 + 缓存命中（没有上下文那一项）', () {
+      expect(
+        statsLineText(
+          stats: kStats,
+          usage: kUsage,
+          occupancy: kOccupancy,
+          mode: PerformanceUsage.compact,
+        ),
+        '75 tok/s · 缓存命中 96%',
+      );
+    });
+
+    test('全零投影 = 没有数据（不给 `0 tok` / `0%`）', () {
+      expect(
+        statsLineText(
+          stats: const SessionStats(turns: 0, steps: 0, llmMs: 0, toolMs: 0),
+          usage: const TokenUsage(
+            uncachedInputTokens: 0,
+            outputTokens: 0,
+            cacheReadTokens: 0,
+            cacheWriteTokens: 0,
+          ),
+          // 没开始用时 `occupancy` 本身就是 null（见 `ContextPressure.occupancy`）。
+          occupancy: null,
+          mode: PerformanceUsage.detailed,
+        ),
+        isNull,
+      );
+    });
+
+    test('缺哪项就不显示哪项（不补零）', () {
+      expect(
+        statsLineText(
+          stats: kStats,
+          usage: null,
+          occupancy: null,
+          mode: PerformanceUsage.detailed,
+        ),
+        '75 tok/s',
+      );
+      expect(
+        statsLineText(
+          stats: null,
+          usage: kUsage,
+          occupancy: null,
+          mode: PerformanceUsage.detailed,
+        ),
+        '缓存命中 96%',
+      );
+    });
   });
 
-  testWidgets('360dp（窄屏）：同样一行，且不溢出', (tester) async {
-    await _pumpStats(tester, width: 360);
-    final turn = tester.getRect(find.text(kTurnText));
-    final usage = tester.getRect(find.text(kUsageText));
-    final context = tester.getRect(find.text(kContextText));
-    expect(usage.top, equals(turn.top));
-    expect(context.top, equals(turn.top));
-    expect(tester.takeException(), isNull);
+  group('排版：一行居中、零横滑', () {
+    for (final width in [kRealDeviceWidth, 390.0, 360.0]) {
+      testWidgets('${width.round()}dp：三项一行看全，且**没有**滚动容器', (tester) async {
+        await _pumpLine(tester, width: width);
+        expect(find.text(kStatsLineText), findsOneWidget);
+        // **零横滑**的判据是"树里没有横向滚动容器" + 文字完整落在屏内：
+        // 旧形态正是靠 `SingleChildScrollView` 把第三项推到视口外的。
+        expect(
+          find.byType(SingleChildScrollView),
+          findsNothing,
+          reason: '真机那一行必须一屏看全（360/390/411dp）',
+        );
+        expect(find.byType(ListView), findsNothing, reason: '不许换成另一种滚动容器绕过去');
+        final rect = tester.getRect(find.text(kStatsLineText));
+        expect(rect.left, greaterThanOrEqualTo(0));
+        expect(rect.right, lessThanOrEqualTo(width), reason: '整行文字都在屏内（不是被裁掉）');
+        expect(tester.takeException(), isNull, reason: '不许溢出');
+      });
+    }
+
+    testWidgets('411dp：文字**居中**（不是从左缘起排）', (tester) async {
+      await _pumpLine(tester, width: kRealDeviceWidth);
+      final text = tester.getRect(find.text(kStatsLineText));
+      // 外层 `Padding(horizontal: 8)` 之后的可用区中心。
+      expect(text.center.dx, closeTo(kRealDeviceWidth / 2, 1));
+    });
+
+    testWidgets('高度 ≤ 36（`kStatsBarHeight` 的预算格）', (tester) async {
+      // `chat_page.dart` 的 `_BottomBudget` 按 36 预留这一格；高出去就是键盘态溢出的前兆。
+      await _pumpLine(tester, width: kRealDeviceWidth);
+      final height = tester.getSize(find.byType(DshStatsLine)).height;
+      expect(
+        height,
+        lessThanOrEqualTo(36),
+        reason: '统计行高度（$height）必须 ≤ 底部预算给它的 36',
+      );
+    });
   });
 
-  testWidgets('三项宽于屏幕：滑得到（不是被裁掉）', (tester) async {
-    await _pumpStats(tester, width: 360);
-    final context = find.text(kContextText);
-    final before = tester.getTopLeft(context).dx;
-    expect(
-      before,
-      greaterThanOrEqualTo(360),
-      reason: '三项合计 ${632.6}dp 宽于 360dp，第三项一开始在视口外',
-    );
-    await tester.drag(find.byType(DshStatsBar), const Offset(-400, 0));
-    await tester.pumpAndSettle();
-    expect(
-      tester.getTopLeft(context).dx,
-      lessThan(before),
-      reason: '左滑之后它必须往左走 —— 藏起来不等于滑不到',
-    );
-    expect(tester.getTopLeft(context).dx, lessThan(360));
-  });
+  group('交互：点整行 → 三合一详情', () {
+    testWidgets('点一下弹出三段：会话统计 / Token 用量 / 上下文', (tester) async {
+      await _pumpLine(tester, width: kRealDeviceWidth);
+      await tester.tap(find.text(kStatsLineText));
+      await tester.pumpAndSettle();
 
-  testWidgets('横滑之后点击照样生效（滑动不吃掉点击）', (tester) async {
-    var taps = 0;
-    await _pumpStats(
-      tester,
-      width: 360,
-      onTapTurn: () => taps += 1,
-      onTapContext: () => taps += 1,
-    );
-    // ① 原地按第一项（不滑动）：要生效。
-    await tester.tap(find.text(kTurnText));
-    await tester.pumpAndSettle();
-    expect(taps, 1, reason: '点击必须落到 chip 的 InkWell 上');
+      expect(find.text('统计与用量'), findsOneWidget, reason: '一张 sheet 装三段');
+      expect(find.text('会话统计'), findsOneWidget);
+      expect(find.text('Token 用量'), findsOneWidget);
+      expect(find.text('上下文'), findsOneWidget);
+      // 三段各自的读数都来自投影：TTFT / 速率 / 四桶 / 三段条。
+      expect(find.text('首 token (TTFT)'), findsOneWidget);
+      expect(find.text('输出速度'), findsOneWidget);
+      expect(find.text('缓存读取'), findsOneWidget);
+      expect(find.byType(DshContextMeter), findsOneWidget);
+      // **一张** sheet，不是三张：标题只出现一次（旧形态点三次弹三张）。
+      expect(find.text('统计与用量'), findsOneWidget);
+    });
 
-    // ② 滑到第三项可见再点它 —— 这一条钉的是"横滚容器不吞点击"。
-    await tester.drag(find.byType(DshStatsBar), const Offset(-400, 0));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text(kContextText));
-    await tester.pumpAndSettle();
-    expect(taps, 2);
+    testWidgets('简洁档：整行不可点（没有可点开的浮层）', (tester) async {
+      await _pumpLine(
+        tester,
+        width: kRealDeviceWidth,
+        mode: PerformanceUsage.compact,
+      );
+      final line = find.text('75 tok/s · 缓存命中 96%');
+      expect(line, findsOneWidget);
+      await tester.tap(line);
+      await tester.pumpAndSettle();
+      expect(find.text('统计与用量'), findsNothing, reason: '简洁档没有浮层');
+    });
+
+    testWidgets('没有数据：整行不占高度', (tester) async {
+      await _pumpLine(
+        tester,
+        width: kRealDeviceWidth,
+        stats: const SessionStats(turns: 0, steps: 0, llmMs: 0, toolMs: 0),
+        usage: null,
+        occupancy: null,
+      );
+      expect(
+        tester.getSize(find.byType(DshStatsLine)),
+        Size.zero,
+        reason: '空行会白占一格底部预算',
+      );
+    });
   });
 }

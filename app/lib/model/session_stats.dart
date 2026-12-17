@@ -19,7 +19,7 @@
 /// 100"那条）—— 见
 /// .agents/notes/archived/2026-10-17-stats-bar-aligns-web-and-real-sheets.md
 /// （该篇的 Wrap 布局部分已被
-/// .agents/notes/implemented/2026-10-17-topbar-single-row-and-stats-scroll.md 取代）。
+/// .agents/notes/archived/2026-10-17-topbar-single-row-and-stats-scroll.md 取代）。
 library;
 
 /// token 用量（DSH 的 `tokenUsage` 投影）。

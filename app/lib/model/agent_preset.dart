@@ -1,10 +1,10 @@
-/// Agent 预设（DSH 界面上的「标准模式 / PTC 模式 / 极简模式 / 创造模式」）。
+/// Agent 预设（DSH 界面上的「标准模式 / 聊天模式 / PTC 模式 / 极简模式 / 创造模式」）。
 ///
 /// 名字与描述的解析规则**逐字移植 DSH**：内置预设走本地化字典，
 /// **用户自建的元数据永不翻译** —— 判据是 `isBuiltInPreset`
-/// （`packages/preset/agent-preset-registry/src/display.ts:53-55`：没有自定义 `name`
+/// （`packages/preset/agent-preset-registry/src/display.ts:31-33`：没有自定义 `name`
 /// 且 id 在内置表里），文案表在
-/// `packages/client/ui-agent-preset/src/client/locales.ts:95-102`。
+/// `packages/client/ui-agent-preset/src/client/locales.ts:113-123`。
 ///
 /// 目录本身来自 `agentPresets.list`（连接器 `dsh/agent-presets.ts`），
 /// **不在这里手抄一份名单**：部署可以再声明自己的预设。
@@ -35,7 +35,7 @@ class AgentPresetOption {
   String? get displayDescription => _displayText(this).description;
 }
 
-/// 内置四档的本地化文案（`ui-agent-preset/src/client/locales.ts:95-102`，逐字）。
+/// 内置五档的本地化文案（`ui-agent-preset/src/client/locales.ts:113-123`，逐字）。
 ///
 /// **它是"内置"这个判据的一半**（见 [AgentPresetOption.isBuiltIn]），
 /// 所以不能删；但**它不是可选名单** —— 名单只从电脑侧来。
@@ -43,6 +43,10 @@ const Map<String, ({String name, String description})> kBuiltInPresetCopy = {
   'standard': (
     name: '标准模式',
     description: '处理代码、文件和资料，适合大多数任务。Agent 会按需使用检索、编辑和终端等工具。',
+  ),
+  'chat': (
+    name: '聊天模式',
+    description: '接近 DeepSeek 网页端的对话体验：按需联网搜索、阅读链接后作答。不读写文件，也不运行命令。',
   ),
   'ptc': (
     name: 'PTC 模式',

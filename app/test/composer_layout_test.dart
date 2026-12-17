@@ -8,15 +8,18 @@
 /// 它实际占多少**—— 这一组把宽度钉住：
 ///
 /// 1. 模型 chip **不越过左组的 62%**（原型 `#chipModel { max-width: 62% }`）；
-/// 2. 权限 chip **恒宽 34**（硬规则 3 的后半句，长模型名不许把它挤走）；
+/// 2. 权限 chip **视觉恒宽34 / 点击热区44**（长模型名不许把它挤走）；
 /// 3. 发送键在**最右侧**且与左组不重叠；
 /// 4. 长模型名（`deepseek-v4.1-flash-pro-preview`）下 1/2/3 仍然成立。
 library;
 
 import 'package:dsh_mobile/model/permission.dart';
 import 'package:dsh_mobile/model/send_mode.dart';
+import 'package:dsh_mobile/model/session_stats.dart';
+import 'package:dsh_mobile/theme/dsh_theme.dart';
 import 'package:dsh_mobile/ui/chat_page.dart';
 import 'package:dsh_mobile/ui/dsh_composer.dart';
+import 'package:dsh_mobile/ui/stats_line.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -55,7 +58,7 @@ Widget _host({
 );
 
 void main() {
-  testWidgets('模型 chip 不越过左组 62%，权限 chip 恒宽 34', (tester) async {
+  testWidgets('模型 chip 不越过左组 62%，权限图标命中区达44且pill视觉恒宽34', (tester) async {
     final controller = TextEditingController();
     await tester.pumpWidget(_host(controller: controller));
     await tester.pumpAndSettle();
@@ -76,12 +79,48 @@ void main() {
       reason: '模型 chip 越过了 62% 上限（${chip.right} > $limit）',
     );
 
-    // ② 权限 chip 恒宽 34（长模型名不许把它挤走）。
-    expect(access.width, 34, reason: '权限 chip 必须恒宽');
+    // ② 权限 chip 的命中区 >=44，视觉 pill 在该区内仍是 34dp。
+    expect(access.width, greaterThanOrEqualTo(44), reason: '权限 chip 命中区');
+    final pill = tester.getRect(
+      find.descendant(
+        of: find.byKey(const Key('composer-access')),
+        matching: find.byWidgetPredicate(
+          (widget) =>
+              widget is Container &&
+              widget.decoration is BoxDecoration &&
+              (widget.decoration as BoxDecoration).color != null,
+        ),
+      ),
+    );
+    expect(pill.width, 34, reason: '权限 pill 视觉宽度保持恒定');
 
     // ③ 发送键在最右，且不与权限 chip 重叠。
     expect(send.left, greaterThanOrEqualTo(access.right));
     expect(send.right, lessThanOrEqualTo(composer.right + 0.5));
+  });
+
+  testWidgets('输入卡控制区的每个图标操作命中区至少 44×44dp', (tester) async {
+    await tester.pumpWidget(_host(controller: TextEditingController()));
+    await tester.pumpAndSettle();
+
+    for (final finder in [
+      find.byTooltip('添加文件或调用指令'),
+      find.byTooltip('工作区内可改'),
+      find.byKey(const Key('composer-reasoning')),
+      find.byTooltip('发送'),
+    ]) {
+      final rect = tester.getRect(finder);
+      expect(
+        rect.width,
+        greaterThanOrEqualTo(44),
+        reason: '$finder 宽度 ${rect.width}',
+      );
+      expect(
+        rect.height,
+        greaterThanOrEqualTo(44),
+        reason: '$finder 高度 ${rect.height}',
+      );
+    }
   });
 
   testWidgets('推理等级是独立的一枚 chip（有等级才显示）', (tester) async {
@@ -101,7 +140,7 @@ void main() {
     // **不再是恒宽图标（2026-10-31 改）**：这枚 chip 现在把档位写出来
     // （"选了思考参数却只看到图标，不知道选上没"），所以宽度随档位文字变。
     // 判据换成方向性的：比纯图标更宽、且不越过模型 chip。
-    expect(reasoning.width, greaterThan(34), reason: '带文字就比图标宽');
+    expect(reasoning.width, greaterThanOrEqualTo(44), reason: '思考程度 chip 命中区');
     expect(reasoning.width, lessThan(model.width + 1), reason: '等级比模型名短');
     expect(
       find.descendant(
@@ -142,9 +181,56 @@ void main() {
       lessThanOrEqualTo(composer.left + composer.width * 0.62),
       reason: '长模型名把 chip 拉过了上限',
     );
-    expect(access.width, 34);
+    expect(access.width, greaterThanOrEqualTo(44));
     // 长名被省略号截断：文字 rect 比 composer 窄得多，但仍可见（不是 0 宽）。
     expect(chip.width, greaterThan(40));
+  });
+
+  testWidgets('统计读数中的数字启用等宽数字特性', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: DshTheme.dark(),
+        // Phase 2：三枚药丸换成输入卡下方**一行纯文字**，判据不变 ——
+        // 那一行里的数字（速率 / 缓存命中 / 上下文）仍须是等宽数字，
+        // 否则计数一变整行就抖。
+        home: const Scaffold(
+          body: DshStatsLine(
+            stats: SessionStats(
+              turns: 3,
+              steps: 12,
+              llmMs: 4200,
+              toolMs: 800,
+              decodeMs: 3000,
+              decodeTokens: 560,
+            ),
+            usage: TokenUsage(
+              uncachedInputTokens: 2000,
+              outputTokens: 12,
+              cacheReadTokens: 15000,
+              cacheWriteTokens: 0,
+            ),
+            occupancy: ContextOccupancy(
+              percent: 69,
+              usedTokens: 690000,
+              contextWindow: 1000000,
+            ),
+          ),
+        ),
+      ),
+    );
+
+    final reads = tester.widgetList<Text>(find.byType(Text));
+    expect(reads, hasLength(1), reason: '一行纯文字，不是三枚药丸');
+    expect(
+      reads.single.style?.fontFeatures?.any(
+        (feature) => feature.feature == 'tnum',
+      ),
+      isTrue,
+      reason: '速度、缓存、上下文百分比应为等宽数字',
+    );
+    expect(reads.single.data, contains('tok/s'));
+    expect(reads.single.data, contains('缓存命中'));
+    expect(reads.single.data, contains('上下文'));
   });
 
   testWidgets('硬规则 1：附件在**卡片内部**上方，不是卡片外一行', (tester) async {
@@ -284,12 +370,32 @@ void main() {
       MaterialApp(
         theme: ThemeData.dark(useMaterial3: true),
         home: const Scaffold(
-          body: DshStatsBar(turnText: '3 轮 12 步', usageText: '302K tok'),
+          body: DshStatsLine(
+            stats: SessionStats(
+              turns: 3,
+              steps: 12,
+              llmMs: 4200,
+              toolMs: 800,
+              decodeMs: 10000,
+              decodeTokens: 750,
+            ),
+            usage: TokenUsage(
+              uncachedInputTokens: 1000,
+              outputTokens: 200,
+              cacheReadTokens: 40000,
+              cacheWriteTokens: 500,
+            ),
+            occupancy: ContextOccupancy(
+              percent: 34,
+              usedTokens: 44000,
+              contextWindow: 128000,
+            ),
+          ),
         ),
       ),
     );
     await tester.pumpAndSettle();
-    final stats = tester.getSize(find.byType(DshStatsBar)).height;
+    final stats = tester.getSize(find.byType(DshStatsLine)).height;
     expect(
       stats,
       lessThanOrEqualTo(kStatsBarHeight),

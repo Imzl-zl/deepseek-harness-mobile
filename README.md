@@ -42,7 +42,7 @@
 - **插件能管**：清单、逐行启停、按包卸载（"是不是内置、能不能卸"由电脑侧宿主判定，手机只显示它的原话）。
 - **两种连法**：同局域网 / Tailscale 直连；出门在外走公网中转（端到端加密，中转只见密文与路由元数据）。
   中转是**选**出来的：内置一条开箱即用，也可以换成自己的。
-- **一台手机记多台电脑**，同一时刻只服务一台（独占 1:1），切换是显式动作。
+- **一台手机记多台电脑**：每台各自保活在会话池里（N:M），切换是显式动作，切走不丢连接与草稿。
 - **两端都能查更新**：设置页「检查更新」（App；启动时静默查一次）与电脑侧面板的「版本」卡
   （查 npm 上的最新插件版）。**只告诉你有没有新版，不自动装。**
 
@@ -86,9 +86,9 @@ cd relay && docker compose up -d --build && docker compose logs -f relay
 
 | 命令 | 覆盖 |
 |---|---|
-| `node protocol/verify-{fixtures,loopback,vectors}.mjs` | 通道协议（跨端不变量：两侧实现必须相等） |
+| `node protocol/verify-{fixtures,loopback,vectors,p2p-vectors}.mjs` | 通道协议与 P2P 向量（跨端不变量：两侧实现必须相等） |
 | `cd relay && pnpm typecheck && node --test` | 中转 |
-| `cd connector && pnpm exec tsc --noEmit && pnpm build && pnpm test` | 电脑侧插件（fixtures 断言数须 = **454**、向量须 = **49**） |
+| `cd connector && pnpm exec tsc --noEmit && pnpm build && pnpm test` | 电脑侧插件（fixtures / 向量 / P2P 向量断言数须与参考侧相等） |
 | `node app/tools/verify-platform-boundary.mjs` | 多端边界 |
 | `node app/tools/verify-size.mjs` | 尺寸预算棘轮（文件行数 / 类方法数只降不升） |
 | `cd app && dart format --output=none --set-exit-if-changed lib test integration_test && dart analyze --fatal-infos lib test integration_test && flutter test` | 手机端 |

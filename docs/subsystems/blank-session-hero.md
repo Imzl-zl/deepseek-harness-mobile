@@ -85,16 +85,16 @@ read as one row")。
 逐字一致(`packages/util/workspace-path/src/index.ts:58-62`,两种分隔符都认;
 只有**整条都是分隔符**的路径回空串)。
 
-### 预设显示名(逐字移植 `agent-preset-registry/src/display.ts:53-73`)
+### 预设显示名(逐字移植 `packages/preset/agent-preset-registry/src/display.ts:17-51`)
 
-- **内置四档走本地化字典**:`standard` 标准模式 / `ptc` PTC 模式 / `minimal` 极简模式 /
-  `cordis` 创造模式(id 表在 `display.ts:41-44`,文案在
-  `ui-agent-preset/src/client/locales.ts:95-102`);
-- **用户自建的元数据永不翻译**:判据是 `name === undefined && id 在内置表里`
-  (`isBuiltInPreset`,`display.ts:53-55`)—— 一个自己起名 `standard` 的预设是"自建";
-- **名单原样过线,过滤发生在手机侧**:`broken === undefined` 才是可选,而"选择器只列可用的、
-  管理页列全部"是 Web 的两份不同规则(`ui-agent-preset/src/client/settings-store.ts:119-127`
-  与 `:109-110`)。连接器按 broken 过滤一次,就等于替这一屏决定了它是不是管理页。
+- **内置五档走本地化字典**：`standard` 标准模式 / `chat` 聊天模式 / `ptc` PTC 模式 / `minimal` 极简模式 /
+  `cordis` 创造模式（id 表在 `packages/preset/agent-preset-registry/src/display.ts:17-23`，文案在
+  `packages/client/ui-agent-preset/src/client/locales.ts:113-123`）；
+- **用户自建的元数据永不翻译**：判据是 `name === undefined && id 在内置表里`
+  （`isBuiltInPreset`，`display.ts:31-33`）—— 一个自己起名 `standard` 的预设是"自建"；
+- **名单原样过线，过滤发生在手机侧**：`broken === undefined` 才是可选，而"选择器只列可用的、
+  管理页列全部"是 Web 的两份不同规则（`ui-agent-preset/src/client/settings-store.ts:119-127`
+  与 `:109-110`）。连接器按 broken 过滤一次，就等于替这一屏决定了它是不是管理页。
 
 ## 4. 写路径:建会话时带上,不用 `agentPresets.select`
 

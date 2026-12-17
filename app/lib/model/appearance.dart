@@ -10,7 +10,7 @@
 ///
 /// 手机上没有宿主材质可借，但整个界面是自己画的，于是"壁纸 + 表面半透明"
 /// 可以自己做出来 —— 这是手机侧**新增**的一项外观偏好，不是搬 DSH 的设置项。
-/// 取舍与代价见 `.agents/notes/implemented/2026-10-31-wallpaper-and-surface-alpha.md`。
+/// 取舍与代价见 `.agents/notes/archived/2026-10-31-wallpaper-and-surface-alpha.md`。
 ///
 /// ## 透明度就是透明度，不夹、不挡
 ///

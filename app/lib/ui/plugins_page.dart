@@ -447,11 +447,12 @@ class _BundleCard extends StatelessWidget {
               : ('已停用', c.labelCaption)
         : ('未安装', c.labelTertiary);
     return Container(
-      margin: const EdgeInsets.only(bottom: 10),
+      margin: const EdgeInsets.only(bottom: 12),
       decoration: BoxDecoration(
         color: c.layer1,
         borderRadius: BorderRadius.circular(DshRadius.lg),
-        border: Border.all(color: c.border()),
+        border: Border.all(color: c.borderL2, width: 0.7),
+        boxShadow: c.cardShadows,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -556,11 +557,12 @@ class _PluginCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.dshColors;
     return Container(
-      margin: const EdgeInsets.only(bottom: 10),
+      margin: const EdgeInsets.only(bottom: 12),
       decoration: BoxDecoration(
         color: c.layer1,
         borderRadius: BorderRadius.circular(DshRadius.lg),
-        border: Border.all(color: c.border()),
+        border: Border.all(color: c.borderL2, width: 0.7),
+        boxShadow: c.cardShadows,
       ),
       child: _PluginLine(row: row, onToggle: onToggle),
     );

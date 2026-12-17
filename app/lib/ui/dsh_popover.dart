@@ -23,12 +23,16 @@
 /// 宽度夹在 `[minWidth, maxWidth]` 之间并按锚点左对齐，**整块永远在屏内**
 /// （窄屏上 360 的卡片贴着右边会溢出）。放不下就翻到锚点上方 ——
 /// 顶栏下方的空间通常够，但顶栏在横屏/大字号下会变高。
+///
+/// Note: 22dp 轻玻璃浮层壳的 v3 取舍见
+/// `.agents/notes/implemented/2026-12-17-connection-sheet-v3-refactor.md`。
 library;
+
+import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
 
 import '../theme/dsh_colors.dart';
-import '../theme/dsh_theme.dart';
 import 'input_focus.dart';
 
 /// 一个 `BuildContext` 在**屏幕坐标**里的矩形（锚定浮层用它定位）。
@@ -136,45 +140,80 @@ class _PopoverFrame extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.dshColors;
+    final dark = c.brightness == Brightness.dark;
     final heading = title;
-    // **必须是 `Material`，不是 `DecoratedBox`**：面板里放的是目录树，
-    // 树行是 `InkWell` —— 没有 `Material` 祖先时它会在 build 期抛
-    // 「No Material widget found」，整块面板连同行的文字一起消失
-    // （2026-10-21 换锚定浮层时踩到，两条 sheet 用例当场红）。
-    return Material(
-      // 测试用它量面板矩形（跟手判据：面板顶边与触发点的距离）。
-      // 同一时刻只会有一层浮层，所以固定 key 不会撞。
+    const radius = BorderRadius.all(Radius.circular(22));
+    // **必须是 `Material`，不是裸 `DecoratedBox`**：面板里放的是目录树或动作行，
+    // 它们包含 `InkWell` —— 没有 `Material` 祖先时会在 build 期抛
+    // 「No Material widget found」。这里外层画柔光阴影与磨砂玻璃壳，内层挂
+    // 透明 `Material` 承接水波纹，同时把 `popoverPanelKey` 留在面板精确边界上
+    //（测试量它的矩形来校验跟手距离）。
+    return DecoratedBox(
       key: popoverPanelKey,
-      color: c.layer1,
-      elevation: 8,
-      clipBehavior: Clip.antiAlias,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(DshRadius.lg),
-        side: BorderSide(color: c.borderL2, width: 0.5),
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (heading != null)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(14, 12, 14, 6),
-              child: Text(
-                heading,
-                style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
-                  color: c.labelSecondary,
-                ),
-              ),
-            ),
-          Flexible(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.only(bottom: 8),
-              child: child,
-            ),
+      decoration: BoxDecoration(
+        borderRadius: radius,
+        boxShadow: [
+          BoxShadow(
+            color: dark
+                ? Colors.black.withValues(alpha: 0.52)
+                : c.labelPrimary.withValues(alpha: 0.14),
+            blurRadius: 28,
+            spreadRadius: -2,
+            offset: const Offset(0, 12),
+          ),
+          BoxShadow(
+            color: dark
+                ? Colors.black.withValues(alpha: 0.28)
+                : c.labelPrimary.withValues(alpha: 0.06),
+            blurRadius: 8,
+            offset: const Offset(0, 2),
           ),
         ],
+      ),
+      child: ClipRRect(
+        borderRadius: radius,
+        child: BackdropFilter(
+          filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: dark
+                  ? c.layer1.withValues(alpha: 0.88)
+                  : c.layer1.withValues(alpha: 0.92),
+              borderRadius: radius,
+              border: Border.all(
+                color: dark ? c.borderL3 : c.borderL2,
+                width: 0.8,
+              ),
+            ),
+            child: Material(
+              type: MaterialType.transparency,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (heading != null)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 14, 16, 6),
+                      child: Text(
+                        heading,
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                          color: c.labelSecondary,
+                        ),
+                      ),
+                    ),
+                  Flexible(
+                    child: SingleChildScrollView(
+                      padding: const EdgeInsets.only(bottom: 4),
+                      child: child,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }

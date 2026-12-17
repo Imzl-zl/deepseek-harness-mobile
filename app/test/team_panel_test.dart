@@ -72,13 +72,18 @@ void main() {
       final panels = visibleSidePanels(
         teamAvailable: false,
         childSession: false,
+        hasSession: false,
       );
       expect(panels, isNot(contains(SidePanel.team)));
       expect(panels, [SidePanel.file, SidePanel.jobs, SidePanel.subs]);
     });
 
     test('子会话 ⇒ 不出现（照抄 DSH：任务板与开关一起藏）', () {
-      final panels = visibleSidePanels(teamAvailable: true, childSession: true);
+      final panels = visibleSidePanels(
+        teamAvailable: true,
+        childSession: true,
+        hasSession: true,
+      );
       expect(panels, isNot(contains(SidePanel.team)));
     });
 
@@ -86,13 +91,26 @@ void main() {
       final panels = visibleSidePanels(
         teamAvailable: true,
         childSession: false,
+        hasSession: true,
       );
       expect(panels, [
         SidePanel.file,
         SidePanel.jobs,
         SidePanel.subs,
+        // 轨迹（Phase 2 起从聊天页分段搬进检查器）：有会话才有这一页。
+        SidePanel.trajectory,
         SidePanel.team,
       ]);
+    });
+
+    test('没有当前会话 ⇒ 轨迹页不出现（它读的是那个会话的事件流）', () {
+      // 与聊天页原来"没会话不显分段条"同一条判据（用户 2026-10-19 / 10-26 两次原话）。
+      final panels = visibleSidePanels(
+        teamAvailable: true,
+        childSession: false,
+        hasSession: false,
+      );
+      expect(panels, isNot(contains(SidePanel.trajectory)));
     });
   });
 

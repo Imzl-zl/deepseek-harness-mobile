@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 
-/// DSH 色板（**深色**，默认套）。
+/// DSH Mobile 色板（**黑曜石深色**，Crisp Ocean Craft v3）。
 ///
-/// 抽自 `deepseek-harness/packages/client/ui-theme` 的
-/// `design-platform.css` 的 `body[data-ds-dark-theme]` 覆盖块。
-/// 改动前先核对源码 token，不要凭感觉调色。
+/// Note: 为什么移动端色板有意偏离 DSH 桌面 `design-platform.css` —— 见
+/// `.agents/notes/implemented/2026-12-16-ui-redesign-v3-ocean-craft.md` 与
+/// `docs/design-and-tech-plan.md` §5.1。
 ///
 /// ## 为什么这些还是 `static const`
 ///
@@ -12,148 +12,92 @@ import 'package:flutter/material.dart';
 /// （`const ColoredBox(color: DshColors.ctxSystem)`、
 /// `const Divider(..., color: DshColors.layer2)`、
 /// `const TextStyle(..., color: DshColors.labelCaption)`）。
-/// 把它们整体改成 getter 会让这些 `const` 全部编译失败
-/// （2026-10-19 实测：226 处 error）。
-/// 所以**这一套保持 const** —— 它是深色，也是默认套。
-///
-/// 浅色套是 [DshLightColors]；运行时按亮暗取哪一套见 [DshColorTokens]
-/// （ThemeExtension，读法是 `context.dshColors`）。
+/// 所以这一套保持 const（黑曜石深色）；浅色套（冰川白）是 [DshLightColors]；
+/// 运行时按亮暗读取 [DshColorTokens]（`context.dshColors`）。
 abstract final class DshColors {
-  // ---- 背景层 ----
-  static const bgBase = Color(0xFF151517); // 根背景 bg-base
-  static const sidebar = Color(0xFF1B1B1C); // 侧栏
-  static const layer1 = Color(0xFF232324); // 卡片/面板/主表面 bg-layer-1
-  static const layer2 = Color(0xFF2C2C2E); // 抬升 bg-layer-2
-  static const layer3 = Color(0xFF353638); // 最高/中性 chip bg-layer-3
-  static const menu = Color(0xFF43454A); // 浮层/菜单(不透明近似)
-  /// 用户消息气泡（`--dsw-specific-bubble`，暗色 = neutral-bluish-850）。
-  ///
-  /// **不能拿 `layer3` 顶**：浅色主题里 `layer3` 与 `bgBase` **同为纯白**
-  /// （见 `DshLightColors` 的说明），气泡会与页面背景同色、完全看不见 ——
-  /// 2026-10-19 真机反馈"用户消息我刚开始一直以为渲染问题"。
-  /// DSH 因此有**专用**的一个 token（`design-platform.css:386`）。
-  static const bubble = Color(0xFF2C2C2E); // neutral-bluish-850
+  // ---- 背景层（黑曜石深色阶梯） ----
+  static const bgBase = Color(0xFF0C0E13); // 根画布 / 对话画布
+  static const sidebar = Color(0xFF0C0E13); // 平板常驻侧栏底
+  static const layer1 = Color(0xFF141720); // 浮层卡片 / 面板表面
+  static const layer2 = Color(0xFF1C202B); // 抬升表面（配顶部 0.5px 极细高光）
+  static const layer3 = Color(0xFF232836); // 中性胶囊 / 次级按钮底
+  static const menu = Color(0xFF1C202B); // 浮层 / 菜单
+  /// 用户消息气泡（深海藏蓝底，告别灰框）。
+  static const bubble = Color(0xFF1C2542);
 
-  /// 输入栏卡片的底色（`--dsw-specific-input-major`，暗色 = neutral-bluish-850）。
-  ///
-  /// DSH 的输入栏用的是**专用** token（`design-platform.css:387`），
-  /// 不是 `bg-layer-1` —— 因为它要"浮在会话之上"，与页面底色是两个角色。
-  static const composer = Color(0xFF2C2C2E); // neutral-bluish-850
+  /// 悬浮输入卡底色（抬升黑曜石卡片）。
+  static const composer = Color(0xFF141720);
 
-  /// 描边第 2 档（`--dsw-alias-border-l2`，暗色 = 白 12%）。
-  ///
-  /// 输入栏卡片的 0.5px 发丝环用它（`InputBar.module.css:60` 的
-  /// `--dsw-elevation-stroke-color: var(--dsw-alias-border-l2)`）。
-  static const borderL2 = Color(0x1FFFFFFF); // rgba(255,255,255,0.12)
-
-  /// 描边第 3 档（`--dsw-alias-border-l3`，暗色 = 白 16%）。
-  ///
-  /// **会话顶栏的下边线**用它：DSH 的 `.header` 没有自己的底色，
-  /// 只画 `border-bottom: 0.5px solid var(--dsw-alias-border-l3)`
-  /// （`ConversationRoot.module.css:15,22`）。
-  static const borderL3 = Color(0x29FFFFFF); // rgba(255,255,255,0.16)
-
-  /// 描边第 4 档（`--dsw-alias-border-l4`，暗色 = 白 20%，
-  /// `design-platform.css:307`）——最重的一档发丝边。
-  ///
-  /// 子智能体的**只读状态框**用它（`SubagentReadOnlyComposer.module.css:9`
-  /// 的 `border: 0.5px solid var(--dsw-alias-border-l4)`）。
-  /// 本仓此前只落到了 l1/l2/l3；用 l3 顶会差一档，而"差一档"正是
-  /// 这组 token 存在的理由（浅色下 l3/l4 是 12% / 16% 的黑，肉眼可辨）。
+  /// 发丝级分隔线与轻描边（深色叠白 6.5% / 8.5% / 14% / 20%）。
+  static const borderL1 = Color(0x11FFFFFF); // rgba(255,255,255,0.065)
+  static const borderL2 = Color(0x16FFFFFF); // rgba(255,255,255,0.085)
+  static const borderL3 = Color(0x24FFFFFF); // rgba(255,255,255,0.14)
   static const borderL4 = Color(0x33FFFFFF); // rgba(255,255,255,0.20)
 
-  /// 描边最细一档（`--dsw-alias-border-l1`，暗色 = 白 6%）。
-  static const borderL1 = Color(0x0FFFFFFF);
+  /// 代码块底色与头部 banner。
+  static const codeBlock = Color(0xFF12151E);
+  static const codeBlockBanner = Color(0xFF191D28);
 
-  /// 代码块底色（`--dsw-alias-markdown-code-block`，暗色 = neutral-bluish-900）。
-  static const codeBlock = Color(0xFF1B1B1C);
+  /// 行内代码冰蓝灰胶囊（Crisp Ocean Craft 专属）。
+  static const inlineCodeBg = Color(0x245C7CFA); // rgba(92,124,250,0.14)
+  static const inlineCodeInk = Color(0xFF9DB5FF);
 
-  /// 代码块头部 banner 的底色（`--dsw-alias-markdown-code-block-banner`，
-  /// 暗色 = neutral-bluish-850，比块底 `#1B1B1C` 略浅）。
-  static const codeBlockBanner = Color(0xFF2C2C2E);
+  // ---- 文字（在所有深色表面均满足 ≥4.5:1） ----
+  static const labelPrimary = Color(0xFFF2F4F8);
+  static const labelSecondary = Color(0xFFB6BFCE);
+  static const labelTertiary = Color(0xFF9DA8BA);
+  static const labelCaption = Color(0xFF9AA5B8);
+  static const labelPrimaryDimmed = Color(0xFFE2E7F0);
+  static const onAccent = Color(0xFFFFFFFF); // 深海蓝主按钮上的纯白文字/图标
 
-  // ---- 文字 ----
-  static const labelPrimary = Color(0xFFF9FAFB);
-  static const labelSecondary = Color(0xFFCFD3D6);
-  static const labelTertiary = Color(0xFFADB2B8);
-  static const labelCaption = Color(0xFF81858C);
-
-  /// 主文字降一档（`--dsw-alias-label-primary-dimmed`，暗色 = neutral-bluish-100）。
-  ///
-  /// 与 [labelSecondary]（neutral-bluish-300）**不是同一档**：它比 primary 只淡一点点，
-  /// 用在"同一行里的次要正文"上 —— 目标条的正文就是这一档
-  /// （`ui-goal/src/client/GoalBar.module.css:64-73` 的 `.objective`）。
-  /// 拿 labelSecondary 顶会让阶段标签与正文的对比比 DSH 大两档。
-  static const labelPrimaryDimmed = Color(0xFFEBEEF2);
-  static const onAccent = Color(0xFF0F1115); // accent 填充上的文字
-
-  // ---- 强调 / 交互 ----
-  static const accentBlue = Color(0xFF5686FE);
-  static const businessBlue = Color(0xFF7AAAFF);
+  // ---- 强调 / 交互（DeepSeek 深海蓝） ----
+  static const accentBlue = Color(0xFF5C7CFA);
+  static const brandSoft = Color(0x2B5C7CFA); // rgba(92,124,250,0.17)
+  static const brandInk = Color(0xFF8FA8FF);
+  static const businessBlue = Color(0xFF8FA8FF);
   static const hover = Color(0x14FFFFFF); // 白 ~8%
   static const active = Color(0x24FFFFFF); // 白 ~14%
 
-  // ---- 新会话页（hero）用到的两个 token ----
-  //
-  // 「预览版」徽标（`HeroShell.module.css:62-76`）的底色与文字色。
-  // 两者都是**别名 token**，暗色块里的解析链是
-  // `--dsw-alias-state-business-tertiary → --dsw-static-deepseek-800 = rgb(52, 65, 91)`
-  // （`design-platform.css:359` → `:32/:113`）与
-  // `--dsw-alias-label-primary-bluish → --dsw-static-neutral-bluish-50 = rgb(249, 250, 251)`
-  // （`:336` → `:64/:145`）。
-  //
-  // `labelPrimaryBluish` 与上面的 `labelPrimary` **同值不同 token** ——
-  // 与 `roleContext` / `stateSuccess` 那一对同一个道理：DSH 换掉其中一个时，
-  // 另一个不该跟着变。徽标的描边用 `interactive-bg-hover`，暗色块里就是
-  // `rgba(255,255,255,0.08)`（`:331`），即上面的 `hover`，所以不再复制一份。
-  static const stateBusinessTertiary = Color(0xFF34415B);
-  static const labelPrimaryBluish = Color(0xFFF9FAFB);
+  // ---- 新会话 Hero 徽标 ----
+  static const stateBusinessTertiary = Color(0xFF1B233D);
+  static const labelPrimaryBluish = Color(0xFF9DB5FF);
 
   // ---- 角色 / 徽标(时间线)----
   static const roleContext = Color(0xFF22C55E);
-  static const roleContextBg = Color(0xFF233C2C);
-  static const roleAssistant = Color(
-    0xFF9E7BAA,
-  ); // ≈ lerp(accentBlue, error, .4)
-  static const roleTool = Color(0xFFDD8629);
-  static const roleToolBg = Color(0xFF27241F);
-  static const error = Color(0xFFF25A5A);
+  static const roleContextBg = Color(0xFF172C21);
+  static const roleAssistant = Color(0xFF9B7BFF);
+  static const roleTool = Color(0xFFF59E0B);
+  static const roleToolBg = Color(0xFF292114);
+  static const error = Color(0xFFEF4444);
 
-  // ---- 状态点(照 DSH `ui-primitives` 的 `StateDot`)----
-  //
-  // 三个 token 取暗色块(`design-platform.css` 的 `body[data-ds-dark-theme]`,:284 起):
-  // `--dsw-alias-state-success-primary`=green-500(:371)、
-  // `--dsw-alias-state-error-primary`=red-400(:368)、
-  // `--dsw-alias-state-idle-primary`=neutral-600(:370)。
-  // `ongoing`(转圈)不用这三个:DSH 用 `--dsw-alias-label-tertiary`(StateDot.module.css:39)。
-  //
-  // 与上面的 `roleContext` 是**同值不同 token**:一个是时间线角色徽标,一个是状态点。
-  // 分成两个常量是刻意的 —— DSH 升级换掉其中一个时,另一个不该跟着变。
-  static const stateSuccess = Color(0xFF22C55E); // green-500
-  static const stateError = Color(0xFFF25A5A); // red-400
-  static const stateIdle = Color(0xFF545557); // neutral-600
-  static const stateWarn = Color(0xFFF59E0B); // amber-500(:375)
+  // ---- 状态点 ----
+  static const stateSuccess = Color(0xFF22C55E);
+  static const stateError = Color(0xFFEF4444);
+  static const stateIdle = Color(0xFF4B5563);
+  static const stateWarn = Color(0xFFF59E0B);
+
+  // ---- 柔色状态底 ----
+  static const stateSuccessSoft = Color(0x2622C55E); // 15%
+  static const stateWarnSoft = Color(0x26F59E0B); // 15%
+  static const stateErrorSoft = Color(0x29EF4444); // 16%
 
   // ---- 上下文用量分段 ----
-  static const ctxSystem = Color(0xFFADB2B8);
+  static const ctxSystem = Color(0xFF8792A6);
   static const ctxTools = Color(0xFFA78BFA);
-  static const ctxMessages = Color(0xFF4D93F8);
+  static const ctxMessages = Color(0xFF5C7CFA);
 
   // ---- diff(代码变更,深色)----
   static const codeDiffAdd = Color(0x1F22C55E); // 绿 @12%
-  static const codeDiffDel = Color(0x1FF25A5A); // 红 @12%
-  static const fileDiffAddBg = Color(0xFF1F3124);
-  static const fileDiffAddMarker = Color(0xFF41C977);
-  static const fileDiffDelBg = Color(0xFF3C1F1B);
-  static const fileDiffDelMarker = Color(0xFFFA423E);
-  // 行号槽的底色（原型 `--fadd-gutter: #132016` / `--fdel-gutter: #28130e`）。
-  // **它比正文底更深**：这是 diff 的读法 —— 眼睛沿左边缘扫就能定位增删，
-  // 而不必逐行读正文。少了这一列，长 diff 会变成一片同色的墙。
-  static const fileDiffAddGutter = Color(0xFF132016);
-  static const fileDiffDelGutter = Color(0xFF28130E);
+  static const codeDiffDel = Color(0x1FEF4444); // 红 @12%
+  static const fileDiffAddBg = Color(0xFF16291E);
+  static const fileDiffAddMarker = Color(0xFF4ADE80);
+  static const fileDiffDelBg = Color(0xFF31191B);
+  static const fileDiffDelMarker = Color(0xFFF87171);
+  static const fileDiffAddGutter = Color(0xFF102017);
+  static const fileDiffDelGutter = Color(0xFF261214);
 
-  /// 分隔线:在层上叠白,alpha 常用 0.06 / 0.12 / 0.16 / 0.20。
-  static Color border([double alpha = 0.12]) =>
+  /// 分隔线:深色叠白。
+  static Color border([double alpha = 0.085]) =>
       Color.fromRGBO(255, 255, 255, alpha);
 }
 
@@ -183,128 +127,90 @@ enum DshThemeMode {
   }
 }
 
-/// DSH **浅色**色板。
+/// DSH Mobile **冰川白浅色**色板（Crisp Ocean Craft v3 主推浅色）。
 ///
-/// 出处是 `design-platform.css` 的 `:root` 块 —— DSH 的浅色是**默认**，
-/// 深色才是覆盖块。所以浅色的每个值都能在 `:root` 里逐字找到，
-/// 注释里写的是它落的 static token。
-///
-/// ## 与深色套的差別不是简单反转
-///
-/// - **层级靠描边不靠底色**：浅色下 `layer1/2/3` **全是白**
-///   （`--dsw-alias-bg-layer-1/2/3` 三条都落 neutral-bluish-00），
-///   分层由 `--dsw-alias-border-l1/l2/l3`（4% / 10% / 12% 的黑）做。
-///   所以浅色下三个 layer 同值是**有意为之**，不是抄漏。
-/// - **次要文字更深而不是更亮**：浅色的 secondary 是 neutral-bluish-**700**，
-///   比深色的 500 更暗 —— 白底上靠"更深"分主次。
-/// - **error / idle 换档**：浅色 `state-error-primary` 是 red-**600**
-///   （`:250`）、`state-idle-primary` 是 neutral-**300**（`:252`）。
+/// 表面层级由冰川底画布 `#F6F7FB` → 纯白浮层卡 `#FFFFFF` → 轻冷灰抬升 `#F0F2F7`
+/// 构成，搭配柔和弥散阴影与发丝级冷灰边线，告别老旧 1px 重灰框。
 abstract final class DshLightColors {
-  // ---- 背景层（`:root` 的 `--dsw-alias-bg-*`）----
-  static const bgBase = Color(0xFFFFFFFF); // neutral-bluish-00
-  static const sidebar = Color(0xFFF1F3F5); // neutral-bluish-75
-  // **三层全是白**：`:root` 的 `--dsw-alias-bg-layer-1/2/3` 三条都落
-  // neutral-bluish-00（`design-platform.css:171-173`）。浅色靠描边分层
-  // （`border-l1/l2/l3` = 4% / 10% / 12% 的黑），不靠底色。
-  static const layer1 = Color(0xFFFFFFFF); // neutral-bluish-00
-  static const layer2 = Color(0xFFFFFFFF); // neutral-bluish-00
-  static const layer3 = Color(0xFFFFFFFF); // neutral-bluish-00
-  static const menu = Color(0xFFFFFFFF); // overlay = neutral-bluish-150 近似
-  /// 用户消息气泡（`--dsw-specific-bubble`，亮色 = deepseek-50）。
-  ///
-  /// **浅色必须单独一色**：`layer1/2/3` 三条在亮色全是纯白（靠描边分层），
-  /// 而气泡靠的是**底色**—— 用 `layer3` 会让用户消息与背景同色、看不见。
-  /// 2026-10-19 真机反馈"用户消息我刚开始一直以为渲染问题"就是它。
-  static const bubble = Color(0xFFEDF3FE); // deepseek-50
+  // ---- 背景层（冰川白阶梯） ----
+  static const bgBase = Color(0xFFFFFFFF); // 对话纯白画布
+  static const sidebar = Color(0xFFF6F7FB); // 冰川画布（首页底与平板左侧栏）
+  static const layer1 = Color(0xFFFFFFFF); // 浮层白卡
+  static const layer2 = Color(0xFFF0F2F7); // 抬升 / 次级控件底
+  static const layer3 = Color(0xFFE8ECF4); // 选中态 / 紧凑徽标底
+  static const menu = Color(0xFFFFFFFF); // 菜单 / 浮层
+  static const bubble = Color(0xFFEEF2FF); // 用户消息淡海蓝气泡
+  static const composer = Color(0xFFFFFFFF); // 24dp 柔光悬浮白卡
 
-  /// 输入栏卡片的底色（`--dsw-specific-input-major`，亮色 = neutral-bluish-00）。
-  ///
-  /// 亮色下它**也是白**（`design-platform.css:269`）—— 所以"卡片看得见"
-  /// 靠的不是底色差，而是 `boxShadow` 那层 `elevation-soft`
-  /// （`InputBar.module.css:62-63`）。**只改底色是改不出来的。**
-  static const composer = Color(0xFFFFFFFF); // neutral-bluish-00
+  /// 发丝级分隔线与轻描边（冷墨蓝 `rgba(15, 23, 42, …)`）。
+  static const borderL1 = Color(0x0F0F172A); // 6%
+  static const borderL2 = Color(0x130F172A); // 7.5%
+  static const borderL3 = Color(0x210F172A); // 13%
+  static const borderL4 = Color(0x2E0F172A); // 18%
 
-  /// 描边第 2 档（`--dsw-alias-border-l2`，亮色 = 黑 10%）。
-  static const borderL2 = Color(0x1A000000); // rgba(0,0,0,0.1)
+  /// 代码块与冰蓝灰行内代码胶囊。
+  static const codeBlock = Color(0xFFF6F7FB);
+  static const codeBlockBanner = Color(0xFFF0F2F7);
+  static const inlineCodeBg = Color(0xFFEEF2FA);
+  static const inlineCodeInk = Color(0xFF26439E);
 
-  /// 描边第 3 档（`--dsw-alias-border-l3`，亮色 = 黑 12%）。
-  static const borderL3 = Color(0x1F000000); // rgba(0,0,0,0.12)
+  // ---- 文字（在全部浅色表面均 ≥4.5:1） ----
+  static const labelPrimary = Color(0xFF10141F);
+  static const labelSecondary = Color(0xFF434B5C);
+  static const labelTertiary = Color(0xFF596377);
+  static const labelCaption = Color(0xFF5E687D);
+  static const labelPrimaryDimmed = Color(0xFF1E2436);
+  static const onAccent = Color(0xFFFFFFFF);
 
-  /// 描边第 4 档（`--dsw-alias-border-l4`，亮色 = 黑 16%，
-  /// `design-platform.css:189`）。子智能体只读状态框用它。
-  static const borderL4 = Color(0x29000000); // rgba(0,0,0,0.16)
+  // ---- 强调 / 交互（DeepSeek 深海蓝） ----
+  static const accentBlue = Color(0xFF3B5BFF);
+  static const brandSoft = Color(0x1A3B5BFF); // rgba(59,91,255,0.10)
+  static const brandInk = Color(0xFF2744D6);
+  static const businessBlue = Color(0xFF2744D6);
+  static const hover = Color(0x0F0F172A); // 6%
+  static const active = Color(0x1A0F172A); // 10%
 
-  /// 描边最细一档（`--dsw-alias-border-l1`，亮色 = 黑 4%）。
-  static const borderL1 = Color(0x0A000000);
-
-  /// 代码块底色（`--dsw-alias-markdown-code-block`，亮色 = neutral-bluish-50）。
-  static const codeBlock = Color(0xFFF9FAFB);
-
-  /// 代码块头部 banner 的底色（`--dsw-alias-markdown-code-block-banner`）。
-  /// **亮色下它与块底同为 neutral-bluish-50**（design-platform.css:229,230）——
-  /// 也就是说这条在浅色主题里看不出差别，只在暗色下分得开。
-  static const codeBlockBanner = Color(0xFFF9FAFB);
-
-  // ---- 文字（`:root` 的 `--dsw-alias-label-*`）----
-  static const labelPrimary = Color(0xFF0F1115); // neutral-bluish-1000
-  static const labelSecondary = Color(0xFF61666B); // neutral-bluish-700
-  static const labelTertiary = Color(0xFF81858C); // neutral-bluish-600
-  static const labelCaption = Color(0xFFADB2B8); // neutral-bluish-400
-
-  /// `--dsw-alias-label-primary-dimmed`（`design-platform.css:235` =
-  /// neutral-bluish-950）。与 [labelPrimary] 只差一档 —— 浅色下它几乎就是黑色。
-  static const labelPrimaryDimmed = Color(0xFF151517); // neutral-bluish-950
-  static const onAccent = Color(0xFF0F1115);
-
-  // ---- 强调 / 交互 ----
-  static const accentBlue = Color(0xFF5686FE); // blue-500（两套同源）
-  static const businessBlue = Color(0xFF7AAAFF);
-  // hover/active 两套**同族不同 alpha**：DSH 浅色块是
-  // `rgba(38,49,72,0.06)` / `rgba(38,49,72,0.10)`（`:209-213`），
-  // 深色块是 0.08 / 0.14。方向都是"叠深"（不是深色套那样叠白）。
-  static const hover = Color(0x0F263148); // 38,49,72 @ 6%
-  static const active = Color(0x1A263148); // 38,49,72 @ 10%
-
-  // ---- hero 两个 token ----
-  // `:241` 的 `state-business-tertiary → deepseek-100`、
-  // `:218` 的 `label-primary-bluish → blue-900`。
-  static const stateBusinessTertiary = Color(0xFFEDF3FE); // deepseek-100
-  static const labelPrimaryBluish = Color(0xFF1E3A8A); // blue-900
+  // ---- 新会话 Hero 徽标 ----
+  static const stateBusinessTertiary = Color(0xFFEEF2FF);
+  static const labelPrimaryBluish = Color(0xFF2744D6);
 
   // ---- 角色 / 徽标 ----
-  // 角色**前景**色两套同源（语义色不随亮暗反转）；只有**底色**换浅。
-  static const roleContext = Color(0xFF22C55E); // green-500
-  static const roleContextBg = Color(0xFFE6FAED); // green-100
-  static const roleAssistant = Color(0xFF7C5A8A); // 同族压暗（白底上原色发灰）
-  static const roleTool = Color(0xFFDD8629);
-  static const roleToolBg = Color(0xFFFBF3E8); // amber-100 近似
-  static const error = Color(0xFFEC1313); // red-600
+  static const roleContext = Color(0xFF16A34A);
+  static const roleContextBg = Color(0xFFE8F7EE);
+  static const roleAssistant = Color(0xFF6D5BD0);
+  static const roleTool = Color(0xFFD97706);
+  static const roleToolBg = Color(0xFFFEF3E2);
+  static const error = Color(0xFFDC2626);
 
   // ---- 状态点 ----
-  static const stateSuccess = Color(0xFF22C55E); // green-500
-  static const stateError = Color(0xFFEC1313); // red-600（`:250`）
-  static const stateIdle = Color(0xFFD4D4D4); // neutral-300（`:252`）
-  static const stateWarn = Color(0xFFF59E0B); // amber-500
+  static const stateSuccess = Color(0xFF16A34A);
+  static const stateError = Color(0xFFDC2626);
+  static const stateIdle = Color(0xFFCBD5E1);
+  static const stateWarn = Color(0xFFD97706);
+
+  // ---- 柔色状态底 ----
+  static const stateSuccessSoft = Color(0x1C16A34A); // 11%
+  static const stateWarnSoft = Color(0x1CD97706); // 11%
+  static const stateErrorSoft = Color(0x1ADC2626); // 10%
 
   // ---- 上下文用量分段 ----
-  static const ctxSystem = Color(0xFF81858C);
+  static const ctxSystem = Color(0xFF646E82);
   static const ctxTools = Color(0xFF7C5CD6);
-  static const ctxMessages = Color(0xFF2563EB);
+  static const ctxMessages = Color(0xFF3B5BFF);
 
-  // ---- diff（`:root` 的 `--dsw-alias-{code,file}-diff-*`，:242-249）----
-  static const codeDiffAdd = Color(0x1422C55E); // green-500 @8%
-  static const codeDiffDel = Color(0x14EC1313); // red-600 @8%
-  static const fileDiffAddBg = Color(0xFFE6F4E7); // rgb(230,244,231)
-  static const fileDiffAddMarker = Color(0xFF01A241); // rgb(1,162,65)
-  static const fileDiffDelBg = Color(0xFFFCE6E2); // rgb(252,230,226)
-  static const fileDiffDelMarker = Color(0xFFBA2723); // rgb(186,39,35)
-  // 行号槽：浅色下**比正文底更浅**（`file-diff-added-gutter: rgb(237,247,237)`）——
-  // 深色是更深，浅色是更淡，都是"沿左缘扫能定位增删"。
-  static const fileDiffAddGutter = Color(0xFFEDF7ED);
-  static const fileDiffDelGutter = Color(0xFFFDECE9);
+  // ---- diff（浅色）----
+  static const codeDiffAdd = Color(0x1416A34A); // green @8%
+  static const codeDiffDel = Color(0x14DC2626); // red @8%
+  static const fileDiffAddBg = Color(0xFFE9F7EE);
+  static const fileDiffAddMarker = Color(0xFF15803D);
+  static const fileDiffDelBg = Color(0xFFFDECEC);
+  static const fileDiffDelMarker = Color(0xFFC52B2B);
+  static const fileDiffAddGutter = Color(0xFFF1FBF4);
+  static const fileDiffDelGutter = Color(0xFFFEF3F3);
 
-  /// 分隔线：浅色**叠黑**（`--dsw-alias-border-l1..l4` = 4/10/12/16% 的黑）。
-  static Color border([double alpha = 0.12]) => Color.fromRGBO(0, 0, 0, alpha);
+  /// 分隔线：浅色冷墨蓝微透明边。
+  static Color border([double alpha = 0.075]) =>
+      Color.fromRGBO(15, 23, 42, alpha);
 }
 
 /// 运行时的色板（ThemeExtension）。
@@ -335,12 +241,15 @@ class DshColorTokens extends ThemeExtension<DshColorTokens> {
     required this.menu,
     required this.bubble,
     required this.composer,
+    required this.glassSurface,
     required this.borderL2,
     required this.borderL3,
     required this.borderL4,
     required this.borderL1,
     required this.codeBlock,
     required this.codeBlockBanner,
+    required this.inlineCodeBg,
+    required this.inlineCodeInk,
     required this.labelPrimary,
     required this.labelSecondary,
     required this.labelTertiary,
@@ -348,6 +257,8 @@ class DshColorTokens extends ThemeExtension<DshColorTokens> {
     required this.labelPrimaryDimmed,
     required this.onAccent,
     required this.accentBlue,
+    required this.brandSoft,
+    required this.brandInk,
     required this.businessBlue,
     required this.hover,
     required this.active,
@@ -363,6 +274,9 @@ class DshColorTokens extends ThemeExtension<DshColorTokens> {
     required this.stateError,
     required this.stateIdle,
     required this.stateWarn,
+    required this.stateSuccessSoft,
+    required this.stateWarnSoft,
+    required this.stateErrorSoft,
     required this.ctxSystem,
     required this.ctxTools,
     required this.ctxMessages,
@@ -388,12 +302,15 @@ class DshColorTokens extends ThemeExtension<DshColorTokens> {
         menu: DshColors.menu,
         bubble: DshColors.bubble,
         composer: DshColors.composer,
+        glassSurface: DshColors.layer1,
         borderL2: DshColors.borderL2,
         borderL3: DshColors.borderL3,
         borderL4: DshColors.borderL4,
         borderL1: DshColors.borderL1,
         codeBlock: DshColors.codeBlock,
         codeBlockBanner: DshColors.codeBlockBanner,
+        inlineCodeBg: DshColors.inlineCodeBg,
+        inlineCodeInk: DshColors.inlineCodeInk,
         labelPrimary: DshColors.labelPrimary,
         labelSecondary: DshColors.labelSecondary,
         labelTertiary: DshColors.labelTertiary,
@@ -401,6 +318,8 @@ class DshColorTokens extends ThemeExtension<DshColorTokens> {
         labelPrimaryDimmed: DshColors.labelPrimaryDimmed,
         onAccent: DshColors.onAccent,
         accentBlue: DshColors.accentBlue,
+        brandSoft: DshColors.brandSoft,
+        brandInk: DshColors.brandInk,
         businessBlue: DshColors.businessBlue,
         hover: DshColors.hover,
         active: DshColors.active,
@@ -416,6 +335,9 @@ class DshColorTokens extends ThemeExtension<DshColorTokens> {
         stateError: DshColors.stateError,
         stateIdle: DshColors.stateIdle,
         stateWarn: DshColors.stateWarn,
+        stateSuccessSoft: DshColors.stateSuccessSoft,
+        stateWarnSoft: DshColors.stateWarnSoft,
+        stateErrorSoft: DshColors.stateErrorSoft,
         ctxSystem: DshColors.ctxSystem,
         ctxTools: DshColors.ctxTools,
         ctxMessages: DshColors.ctxMessages,
@@ -441,12 +363,15 @@ class DshColorTokens extends ThemeExtension<DshColorTokens> {
         menu: DshLightColors.menu,
         bubble: DshLightColors.bubble,
         composer: DshLightColors.composer,
+        glassSurface: DshLightColors.layer1,
         borderL2: DshLightColors.borderL2,
         borderL3: DshLightColors.borderL3,
         borderL4: DshLightColors.borderL4,
         borderL1: DshLightColors.borderL1,
         codeBlock: DshLightColors.codeBlock,
         codeBlockBanner: DshLightColors.codeBlockBanner,
+        inlineCodeBg: DshLightColors.inlineCodeBg,
+        inlineCodeInk: DshLightColors.inlineCodeInk,
         labelPrimary: DshLightColors.labelPrimary,
         labelSecondary: DshLightColors.labelSecondary,
         labelTertiary: DshLightColors.labelTertiary,
@@ -454,6 +379,8 @@ class DshColorTokens extends ThemeExtension<DshColorTokens> {
         labelPrimaryDimmed: DshLightColors.labelPrimaryDimmed,
         onAccent: DshLightColors.onAccent,
         accentBlue: DshLightColors.accentBlue,
+        brandSoft: DshLightColors.brandSoft,
+        brandInk: DshLightColors.brandInk,
         businessBlue: DshLightColors.businessBlue,
         hover: DshLightColors.hover,
         active: DshLightColors.active,
@@ -469,6 +396,9 @@ class DshColorTokens extends ThemeExtension<DshColorTokens> {
         stateError: DshLightColors.stateError,
         stateIdle: DshLightColors.stateIdle,
         stateWarn: DshLightColors.stateWarn,
+        stateSuccessSoft: DshLightColors.stateSuccessSoft,
+        stateWarnSoft: DshLightColors.stateWarnSoft,
+        stateErrorSoft: DshLightColors.stateErrorSoft,
         ctxSystem: DshLightColors.ctxSystem,
         ctxTools: DshLightColors.ctxTools,
         ctxMessages: DshLightColors.ctxMessages,
@@ -491,12 +421,17 @@ class DshColorTokens extends ThemeExtension<DshColorTokens> {
   final Color menu;
   final Color bubble;
   final Color composer;
+
+  /// 专用于固定悬浮壳；不复用滚动内容的 `layer1` 透明度。
+  final Color glassSurface;
   final Color borderL2;
   final Color borderL3;
   final Color borderL4;
   final Color borderL1;
   final Color codeBlock;
   final Color codeBlockBanner;
+  final Color inlineCodeBg;
+  final Color inlineCodeInk;
   final Color labelPrimary;
   final Color labelSecondary;
   final Color labelTertiary;
@@ -504,6 +439,8 @@ class DshColorTokens extends ThemeExtension<DshColorTokens> {
   final Color labelPrimaryDimmed;
   final Color onAccent;
   final Color accentBlue;
+  final Color brandSoft;
+  final Color brandInk;
   final Color businessBlue;
   final Color hover;
   final Color active;
@@ -519,6 +456,9 @@ class DshColorTokens extends ThemeExtension<DshColorTokens> {
   final Color stateError;
   final Color stateIdle;
   final Color stateWarn;
+  final Color stateSuccessSoft;
+  final Color stateWarnSoft;
+  final Color stateErrorSoft;
   final Color ctxSystem;
   final Color ctxTools;
   final Color ctxMessages;
@@ -531,23 +471,64 @@ class DshColorTokens extends ThemeExtension<DshColorTokens> {
   final Color fileDiffAddGutter;
   final Color fileDiffDelGutter;
 
-  /// 分隔线（深色叠白 / 浅色叠黑）。
-  Color border([double alpha = 0.12]) => brightness == Brightness.dark
+  /// 分隔线（深色叠白 / 浅色冷墨蓝）。
+  Color border([double alpha = 0.085]) => brightness == Brightness.dark
       ? Color.fromRGBO(255, 255, 255, alpha)
-      : Color.fromRGBO(0, 0, 0, alpha);
+      : Color.fromRGBO(15, 23, 42, alpha);
 
-  /// 同一套色板，把**表面色**按 [surfaceAlpha] 降到半透明（壁纸要透出来）。
+  /// 卡片柔和弥散阴影（替代重灰 1px 描边）。
+  List<BoxShadow> get cardShadows => brightness == Brightness.dark
+      ? const [
+          BoxShadow(
+            color: Color(0x47000000),
+            blurRadius: 14,
+            offset: Offset(0, 3),
+          ),
+        ]
+      : const [
+          BoxShadow(
+            color: Color(0x0A10141F),
+            blurRadius: 10,
+            offset: Offset(0, 2),
+          ),
+          BoxShadow(
+            color: Color(0x0810141F),
+            blurRadius: 2,
+            offset: Offset(0, 0.5),
+          ),
+        ];
+
+  /// 悬浮输入卡柔光弥散阴影。
+  List<BoxShadow> get composerShadows => brightness == Brightness.dark
+      ? const [
+          BoxShadow(
+            color: Color(0x70000000),
+            blurRadius: 28,
+            offset: Offset(0, 8),
+          ),
+        ]
+      : const [
+          BoxShadow(
+            color: Color(0x1110141F),
+            blurRadius: 24,
+            offset: Offset(0, 4),
+          ),
+          BoxShadow(
+            color: Color(0x0910141F),
+            blurRadius: 4,
+            offset: Offset(0, 1),
+          ),
+        ];
+
+  /// 为页面画布与固定悬浮壳派生 alpha；正文、代码、气泡、侧栏与列表表面保持实色。
   ///
-  /// ## 为什么是"派生一份"而不是给每个字段加 alpha
-  ///
-  /// 表面色有 10 个（底 / 侧栏 / 三层 / 菜单 / 气泡 / 输入卡 / 代码块两块），
-  /// 而 UI 有 162 处直读它们。让每个字段自带 alpha 就要么把字段改成私有
-  /// （`DshColorTokens._` 的命名参数因此得全部改名，45 个字段的构造、`copyWith`、
-  /// 两个具名构造一起动），要么在 162 个调用点各乘一次。
-  /// 派生一份只在这里动，**色值真值源仍然只有那两个 const 类**。
+  /// 根背景透出壁纸；输入卡和 [glassSurface] 是唯一可透明的前景表面。
+  /// 派生一份只在这里动，色值真值源仍然只有深浅两套 const 类。
   ///
   /// Note: 为什么是派生而不是给每个字段加 alpha —— 见
-  /// `.agents/notes/implemented/2026-10-31-wallpaper-and-surface-alpha.md`。
+  /// `.agents/notes/archived/2026-10-31-wallpaper-and-surface-alpha.md`；
+  /// 哪些表面随透明度变（只画布与固定外壳）见
+  /// `.agents/notes/implemented/2026-12-13-mobile-ui-foundation-phase1.md`。
   ///
   /// ## 只降"表面"，不降文字
   ///
@@ -560,19 +541,22 @@ class DshColorTokens extends ThemeExtension<DshColorTokens> {
     return DshColorTokens._(
       brightness: brightness,
       bgBase: _surface(bgBase, surfaceAlpha),
-      sidebar: _surface(sidebar, surfaceAlpha),
-      layer1: _surface(layer1, surfaceAlpha),
-      layer2: _surface(layer2, surfaceAlpha),
-      layer3: _surface(layer3, surfaceAlpha),
-      menu: _surface(menu, surfaceAlpha),
-      bubble: _surface(bubble, surfaceAlpha),
+      sidebar: sidebar,
+      layer1: layer1,
+      layer2: layer2,
+      layer3: layer3,
+      menu: menu,
+      bubble: bubble,
       composer: _surface(composer, surfaceAlpha),
+      glassSurface: _surface(glassSurface, surfaceAlpha),
       borderL2: borderL2,
       borderL3: borderL3,
       borderL4: borderL4,
       borderL1: borderL1,
-      codeBlock: _surface(codeBlock, surfaceAlpha),
-      codeBlockBanner: _surface(codeBlockBanner, surfaceAlpha),
+      codeBlock: codeBlock,
+      codeBlockBanner: codeBlockBanner,
+      inlineCodeBg: inlineCodeBg,
+      inlineCodeInk: inlineCodeInk,
       labelPrimary: labelPrimary,
       labelSecondary: labelSecondary,
       labelTertiary: labelTertiary,
@@ -580,6 +564,8 @@ class DshColorTokens extends ThemeExtension<DshColorTokens> {
       labelPrimaryDimmed: labelPrimaryDimmed,
       onAccent: onAccent,
       accentBlue: accentBlue,
+      brandSoft: brandSoft,
+      brandInk: brandInk,
       businessBlue: businessBlue,
       hover: hover,
       active: active,
@@ -595,6 +581,9 @@ class DshColorTokens extends ThemeExtension<DshColorTokens> {
       stateError: stateError,
       stateIdle: stateIdle,
       stateWarn: stateWarn,
+      stateSuccessSoft: stateSuccessSoft,
+      stateWarnSoft: stateWarnSoft,
+      stateErrorSoft: stateErrorSoft,
       ctxSystem: ctxSystem,
       ctxTools: ctxTools,
       ctxMessages: ctxMessages,
@@ -628,12 +617,15 @@ class DshColorTokens extends ThemeExtension<DshColorTokens> {
     Color? menu,
     Color? bubble,
     Color? composer,
+    Color? glassSurface,
     Color? borderL2,
     Color? borderL3,
     Color? borderL4,
     Color? borderL1,
     Color? codeBlock,
     Color? codeBlockBanner,
+    Color? inlineCodeBg,
+    Color? inlineCodeInk,
     Color? labelPrimary,
     Color? labelSecondary,
     Color? labelTertiary,
@@ -641,6 +633,8 @@ class DshColorTokens extends ThemeExtension<DshColorTokens> {
     Color? labelPrimaryDimmed,
     Color? onAccent,
     Color? accentBlue,
+    Color? brandSoft,
+    Color? brandInk,
     Color? businessBlue,
     Color? hover,
     Color? active,
@@ -656,6 +650,9 @@ class DshColorTokens extends ThemeExtension<DshColorTokens> {
     Color? stateError,
     Color? stateIdle,
     Color? stateWarn,
+    Color? stateSuccessSoft,
+    Color? stateWarnSoft,
+    Color? stateErrorSoft,
     Color? ctxSystem,
     Color? ctxTools,
     Color? ctxMessages,
@@ -677,12 +674,15 @@ class DshColorTokens extends ThemeExtension<DshColorTokens> {
     menu: menu ?? this.menu,
     bubble: bubble ?? this.bubble,
     composer: composer ?? this.composer,
+    glassSurface: glassSurface ?? this.glassSurface,
     borderL2: borderL2 ?? this.borderL2,
     borderL3: borderL3 ?? this.borderL3,
     borderL4: borderL4 ?? this.borderL4,
     borderL1: borderL1 ?? this.borderL1,
     codeBlock: codeBlock ?? this.codeBlock,
     codeBlockBanner: codeBlockBanner ?? this.codeBlockBanner,
+    inlineCodeBg: inlineCodeBg ?? this.inlineCodeBg,
+    inlineCodeInk: inlineCodeInk ?? this.inlineCodeInk,
     labelPrimary: labelPrimary ?? this.labelPrimary,
     labelSecondary: labelSecondary ?? this.labelSecondary,
     labelTertiary: labelTertiary ?? this.labelTertiary,
@@ -690,6 +690,8 @@ class DshColorTokens extends ThemeExtension<DshColorTokens> {
     labelPrimaryDimmed: labelPrimaryDimmed ?? this.labelPrimaryDimmed,
     onAccent: onAccent ?? this.onAccent,
     accentBlue: accentBlue ?? this.accentBlue,
+    brandSoft: brandSoft ?? this.brandSoft,
+    brandInk: brandInk ?? this.brandInk,
     businessBlue: businessBlue ?? this.businessBlue,
     hover: hover ?? this.hover,
     active: active ?? this.active,
@@ -705,6 +707,9 @@ class DshColorTokens extends ThemeExtension<DshColorTokens> {
     stateError: stateError ?? this.stateError,
     stateIdle: stateIdle ?? this.stateIdle,
     stateWarn: stateWarn ?? this.stateWarn,
+    stateSuccessSoft: stateSuccessSoft ?? this.stateSuccessSoft,
+    stateWarnSoft: stateWarnSoft ?? this.stateWarnSoft,
+    stateErrorSoft: stateErrorSoft ?? this.stateErrorSoft,
     ctxSystem: ctxSystem ?? this.ctxSystem,
     ctxTools: ctxTools ?? this.ctxTools,
     ctxMessages: ctxMessages ?? this.ctxMessages,

@@ -43,6 +43,7 @@ import '../theme/dsh_icons.dart';
 import '../theme/dsh_theme.dart';
 import '../theme/dsh_type.dart';
 import 'dsh_code_highlight.dart';
+import 'html_preview_page.dart';
 
 /// 把**常见行内 HTML** 归一成等价的 Markdown 标记。
 ///
@@ -202,17 +203,12 @@ class DshMarkdown extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.dshColors;
-    // 正文字号：DSH 的 markdown base = `--dsh-content-font-size`，
-    // 默认 **14px / 24px**（`ui-theme/src/styles/gradient-shadow-text.css:93`，
-    // 默认值见 `ui-theme/src/theme-settings.ts:58` 与
-    // `ui-layout/tests/theme-presenter.client.spec.ts:86` 的 `14px`）。
-    //
-    // **2026-10-20 更正**：这里原来是 13/20，注释写"DSH 的正文只有 13"——
-    // 那是把 **secondary 档**（13：流程行标题、工具标题、compact 正文）
-    // 当成了正文。正文是 14，比原来大一档，与 DSH 一致。
+    // DSH 桌面 markdown base 默认 14px / 24px
+    //（`packages/client/ui-theme/src/styles/gradient-shadow-text.css:93`；默认见
+    // `packages/client/ui-theme/src/theme-settings.ts:58`）。手机为触屏阅读主动采用
+    // `docs/subsystems/type-scale.md` 的正文15 / 行高约24.6、compact 13.5 / 20。
     final color = baseColor ?? (compact ? c.labelTertiary : c.labelPrimary);
-    // **字号从刻度来**（`theme/dsh_type.dart`）：正文 = 设置里的基准（默认 14）、
-    // 行高 24+delta；compact（思考正文）= secondary 档（默认 13/20）。
+    // 字号角色只从 `theme/dsh_type.dart` 读取，App 四档乘 system TextScaler。
     final type = context.dshType;
     final size = compact ? type.secondary : type.body;
     final line = compact ? type.secondaryLine : type.bodyLine;
@@ -296,13 +292,13 @@ class DshMarkdown extends StatelessWidget {
       // compact 档 DSH 收到 `margin: 4px 0`（`:345-347`）⇒ 块间距 0 + 段底 4。
       pPadding: EdgeInsets.only(bottom: compact ? 4 : 8),
       blockSpacing: compact ? 0 : 8,
-      // 行内代码：等宽 + 底色。用 `roleToolBg`（token 表里的浅底）而不是自造。
-      // 非 compact 是 `0.875em`（`:163-174`）⇒ 跟着**正文字号**缩放；
+      // 行内代码：Crisp Ocean Craft 冰蓝灰胶囊（浅 #EEF2FA / #26439E，深 14% 蓝 / #9DB5FF）。
+      // 非 compact 是 `0.875em`（`:163-174`）⇒ 跟着正文字号缩放；
       // compact 是 `font-size: 1em`（`:384-392`）⇒ 跟随 secondary 档。
       code: mono.copyWith(
         fontSize: compact ? type.secondary : type.body * 0.875,
-        color: body.color,
-        backgroundColor: c.roleToolBg,
+        color: c.inlineCodeInk,
+        backgroundColor: c.inlineCodeBg,
       ),
       // 代码块：整块底色 + 圆角。**内边距不在这里** —— 代码块由
       // `_DshCodeBlock` 接管（头部工具条 + 正文），padding 归它管。
@@ -544,7 +540,7 @@ class _FileMentionCodeBuilder extends MarkdownElementBuilder {
                     vertical: 1,
                   ),
                   decoration: BoxDecoration(
-                    color: c.roleToolBg,
+                    color: c.inlineCodeBg,
                     borderRadius: BorderRadius.circular(DshRadius.sm),
                   ),
                   child: Row(
@@ -552,9 +548,14 @@ class _FileMentionCodeBuilder extends MarkdownElementBuilder {
                     children: [
                       // 一枚链形图标：与 DSH 的 `fileMention` 按钮同义
                       // （`ui-primitives/src/markdown/render.tsx:349-363`）。
-                      DshIcon('link', size: 11, color: c.accentBlue),
+                      DshIcon('link', size: 11, color: c.inlineCodeInk),
                       const SizedBox(width: 3),
-                      Text(token, style: preferredStyle ?? DshTheme.mono),
+                      Text(
+                        token,
+                        style: (preferredStyle ?? DshTheme.mono).copyWith(
+                          color: c.inlineCodeInk,
+                        ),
+                      ),
                     ],
                   ),
                 ),
@@ -601,7 +602,9 @@ class _DshCodeBlockState extends State<_DshCodeBlock> {
   }
 
   /// 头部左侧那句话：支持高亮就报语言，否则报"代码块"（见 [_codeBlockLabel]）。
-  String get _languageLabel => isHighlightedLanguage(widget.language)
+  String get _languageLabel => isHtmlLanguage(widget.language)
+      ? 'HTML'
+      : isHighlightedLanguage(widget.language)
       ? widget.language!
       : _codeBlockLabel;
 
@@ -654,23 +657,28 @@ class _DshCodeBlockState extends State<_DshCodeBlock> {
     // - 于是 `codeblockDecoration` 退化成**空装饰**（见 styleSheet 处），
     //   底色 / 圆角 / 裁切全由这一层画，语义才与 DSH 的 `.block` 一一对应。
     return Padding(
-      // DSH `.block { margin: 16px 0 }`（`CodeBlock.module.css:15`）。
-      padding: const EdgeInsets.symmetric(vertical: 16),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(DshRadius.lg),
-        child: Container(
+      padding: const EdgeInsets.symmetric(vertical: 12),
+      child: Container(
+        decoration: BoxDecoration(
           color: c.codeBlock,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              // banner 自己的底色：`--dsw-alias-markdown-code-block-banner`
-              // （`CodeBlock.module.css:5,38`）。**亮色下它与块底同色**
-              // （都是 neutral-bluish-50），只有暗色分得开 —— 这是 DSH 的既定
-              // 行为，不是我们没配好。
-              Container(color: c.codeBlockBanner, child: _banner(c)),
-              _body(c, body),
-            ],
-          ),
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: c.borderL2, width: 0.7),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Container(
+              decoration: BoxDecoration(
+                color: c.codeBlockBanner,
+                border: Border(
+                  bottom: BorderSide(color: c.borderL1, width: 0.6),
+                ),
+              ),
+              child: _banner(c),
+            ),
+            _body(c, body),
+          ],
         ),
       ),
     );
@@ -689,6 +697,8 @@ class _DshCodeBlockState extends State<_DshCodeBlock> {
             style: TextStyle(fontSize: 11, color: c.labelCaption),
           ),
         ),
+        if (isHtmlLanguage(widget.language))
+          HtmlCodePreviewButton(code: widget.code),
         _CodeToolButton(
           icon: _wrapped ? 'nowrapFill' : 'wrapFill',
           tooltip: _wrapped ? '取消自动换行' : '自动换行',

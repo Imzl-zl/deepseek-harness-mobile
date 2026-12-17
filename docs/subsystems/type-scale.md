@@ -27,25 +27,21 @@
 
 ## 2. 为什么是倍率，不是"内容字号 10–22"
 
-等比缩放**不改变任何对比关系**：正文/caption 还是 14/11，只是都乘同一个数。
-所以"全局"与"好看"不冲突 —— 而**只放大内容**会把对比从 1.27 拉到 2.0（14/11 → 22/11），
-那正是"丑"的机械原因（历史上那一版已作废，见
-`.agents/notes/archived/2026-10-22-type-scale-base-plus-delta.md`）。
+等比缩放**不改变任何对比关系**：正文、界面与元数据三档同时乘同一个数；只放大正文会改变它们的层级比例。全局可读性由系统字号与 App 倍率相乘，而不是内容区单独放大。历史上「只放大内容」的方案已作废，见 `.agents/notes/archived/2026-10-22-type-scale-base-plus-delta.md`。
 
-## 3. 角色表（`app/lib/theme/dsh_type.dart`）
+## 3. 三档角色刻度（`app/lib/theme/dsh_type.dart`）
 
-`DshType` 仍是**设计基准**（正文 14），**不随设置变**；设置由 `MediaQuery.textScaler` 乘上去。
-派生公式照 DSH（`packages/client/ui-theme/src/styles/gradient-shadow-text.css:56-99`）：
+`DshType` 提供三档文字基准，设置仍由 `MediaQuery.textScaler` 统一缩放；不按字号档位改写界面文案。
 
 | 角色 | 基准 | 行高 |
-|---|---|---|
-| 正文 `body` | 14 | 24 |
-| 次级 `secondary` | `min(size−1, max(13, size−2))` = 13 | 20 |
+|---|---:|---:|
+| 正文 `body` | 15 | ~24.6（行高约 1.64） |
+| 界面 / 按钮 / 披露行（`secondary`） | 13.5 | 20 |
+| 元数据（`caption`） | 12 | — |
 | 标题 h1 / h2 / h3 | 21 / 19 / 18 | 30 / 28 / 26 |
-| caption | 11（Apple HIG 的 iOS 最小字号也是 11） | — |
-| 代码 | 12（固定，不跟角色表） | — |
+| 代码 | 12 | 固定角色基准，仍跟随系统与 App 缩放 |
 
-调用点写 `context.dshType.body`，语义是"正文那一档"，不是"14px"。
+标题层级沿用专用样式，不另建第四档正文刻度。速度、百分比、Token 与计时数字使用 `FontFeature.tabularFigures()`，避免数值变化导致列宽跳动。调用点写 `context.dshType.body` 等语义角色，不把字号值散落在页面代码中。
 
 ## 4. 图标跟随
 
@@ -67,9 +63,9 @@ truncation to a minimum as font size increases."*
 
 ## 6. 判据
 
-- `app/test/type_scale_test.dart`：角色表逐档（10/14/15/22）对 DSH 公式；四档倍率表；
-  落盘 / 越界夹取 / 重启读回（垃圾值退回默认）；390dp × 1.3 的 Markdown 与用户气泡**不溢出**
-  且高度确实变大。
+- `app/test/type_scale_test.dart`：三档角色基准（15 / 13.5 / 12）与独立标题阶梯、等宽数字特性、
+  四档倍率表；落盘 / 越界夹取 / 重启读回（垃圾值退回默认）；390dp × 1.3 的 Markdown 与用户气泡
+  **不溢出**且高度确实变大。
 - `app/test/settings_font_size_test.dart`：设置行默认「标准」、sheet 四档带百分比、选完落到 `AppModel`。
 - 真机（`d61cf622`，系统字号 1.0）：`ui-scale-90-chat.png` / `ui-scale-100-chat.png` /
   `ui-scale-130-chat.png` 与 `ui-scale-130-settings.png` —— 90/100/130 三档整屏等比放大，

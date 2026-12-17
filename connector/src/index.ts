@@ -69,6 +69,7 @@ import {
 import { enrollConnector } from './enroll.js'
 import {
   REQUIRED_SERVICES,
+  attachmentsAvailable,
   changesAvailable,
   filesAvailable,
   pluginsAvailable,
@@ -138,6 +139,7 @@ import { createReferencesFace } from './dsh/references.js'
 import { createPluginsFace } from './dsh/plugins.js'
 import { createTeamFace } from './dsh/team.js'
 import { createChangesFace } from './dsh/changes.js'
+import { createAttachmentsFace } from './dsh/attachments.js'
 import { createFilesFace } from './dsh/files.js'
 import { createPluginInstallFace } from './dsh/plugin-install.js'
 import { LEGACY_CONNECTOR_ID, isConnectorId, newConnectorId, resolveConnectorId } from './connector-id.js'
@@ -1236,6 +1238,16 @@ function buildSteps(assembly: Assembly): LifecycleStep[] {
           handlerDeps.files = createFilesFace(ctx, {
             sessionOf: (sid) => aliases?.sessionOf(sid),
           })
+        }
+
+        /**
+         * 会话图片附件面（`attachment.read`）。
+         *
+         * 判据是 `dsh/caps.ts` 的 `attachmentsAvailable(ctx)`（**与 `caps.attachments` 同一个函数**）：
+         * 宿主 `attachments` 服务（`LocalAttachmentStore`）在不在。
+         */
+        if (attachmentsAvailable(ctx)) {
+          handlerDeps.attachments = createAttachmentsFace(ctx)
         }
 
         /**

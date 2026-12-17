@@ -548,193 +548,229 @@ window.__ModuleLoader__.load({
       skippedOnline: 'Skipped {n} online device(s) — the one in use is left alone',
     }
 
-    /** 只引用 `--dsw-alias-*`：token 是唯一允许共享的样式依赖（practices.md:35）。 */
+    /** 只引用 `--dsw-alias-*`：token 是唯一允许共享的样式依赖（practices.md:35）。
+     *  Note: 视觉升级规格见 `.agents/notes/implemented/2026-12-16-ui-redesign-v3-ocean-craft.md`。 */
     const S = {
-      // **`position: relative` 是对话框的定位基准**：见下面 `mask` 的注释。
-      wrap: { display: 'flex', flexDirection: 'column', gap: 16, margin: '12px 0', position: 'relative' },
+      wrap: { display: 'flex', flexDirection: 'column', gap: 14, margin: '6px 0 0', position: 'relative' },
       card: {
-        border: '1px solid var(--dsw-alias-border-inverted)',
-        borderRadius: 10,
-        // 卡片用 DSH 的图层底色（`layer-1`）：以前是纯描边，在深色底上像一块虚线框，
-        // 视觉层级全靠字重硬撑。
-        background: 'var(--dsw-alias-bg-layer-1)',
+        border: '1px solid var(--dsw-alias-border-l2)',
+        borderRadius: 14,
+        background: 'var(--dsw-alias-bg-layer-2)',
         padding: '14px 16px',
       },
-      /** 分段选择（两档，替代原生 `<select>`：原生弹层没法用 token 上色）。 */
+      bentoGrid: (narrow) => ({
+        display: 'grid',
+        gridTemplateColumns: narrow ? '1fr' : '1fr 1fr',
+        gap: 12,
+      }),
+      modeGrid: (narrow) => ({
+        display: 'grid',
+        gridTemplateColumns: narrow ? '1fr' : 'repeat(3, 1fr)',
+        gap: 8,
+        marginTop: 8,
+      }),
+      modeCard: (selected, disabled) => ({
+        display: 'flex',
+        flexDirection: 'column',
+        gap: 4,
+        padding: '10px 12px',
+        borderRadius: 12,
+        cursor: disabled ? 'default' : 'pointer',
+        border: selected
+          ? '1.5px solid var(--dsw-alias-state-business-primary)'
+          : '1px solid var(--dsw-alias-border-l2)',
+        background: selected
+          ? 'var(--dsw-alias-state-business-tertiary)'
+          : 'var(--dsw-alias-bg-layer-1)',
+        transition: 'border-color 140ms ease, background 140ms ease',
+      }),
+      /** 分段选择（两档，替代原生 `<select>`）。 */
       segment: {
         display: 'inline-flex', flex: 'none',
-        border: '1px solid var(--dsw-alias-border-inverted)',
-        borderRadius: 8, overflow: 'hidden',
+        padding: 3, gap: 2,
+        background: 'var(--dsw-alias-bg-layer-1)',
+        border: '1px solid var(--dsw-alias-border-l2)',
+        borderRadius: 999,
       },
       row: { display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
-      /** 卡里的分区标题：比正文高一档字重，不再靠 inline 拼。 */
-      h3: { margin: '0 0 10px', fontSize: 13, fontWeight: 600, color: 'var(--dsw-alias-label-primary)' },
-      /** 卡头：标题 + 右侧动作（保存 / 批量 / 清空都在这条线上，不沉到卡底）。 */
+      h3: { margin: '0 0 10px', fontSize: 13.5, fontWeight: 600, color: 'var(--dsw-alias-label-primary)' },
       cardHead: { display: 'flex', alignItems: 'center', gap: 8, margin: '0 0 10px' },
-      /** 顶部总览条：中转 / 在线 / 直连三件事一行读完。 */
       hero: {
-        display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap',
-        padding: '10px 14px', borderRadius: 10,
+        display: 'flex', flexDirection: 'column', gap: 8,
+        padding: '14px 16px', borderRadius: 14,
         background: 'var(--dsw-alias-bg-layer-2)',
-        border: '1px solid var(--dsw-alias-border-inverted)',
+        border: '1px solid var(--dsw-alias-border-l2)',
       },
-      sep: { width: 1, height: 16, background: 'var(--dsw-alias-border-inverted)', flex: 'none' },
-      /** 字段行：`[标签 64px][控件][值]`，卡内所有行同一套。 */
+      sep: { width: 1, height: 14, background: 'var(--dsw-alias-border-l2)', flex: 'none' },
       field: { display: 'flex', alignItems: 'center', gap: 10, minHeight: 30, flexWrap: 'wrap' },
       fieldK: { width: 64, flex: 'none', fontSize: 12, color: 'var(--dsw-alias-label-tertiary)' },
-      /** 列表行：状态点 + 两行文字 + 行尾动作。 */
       rowLine: {
         display: 'flex', alignItems: 'center', gap: 10,
-        padding: '8px 0', borderTop: '1px solid var(--dsw-alias-border-inverted)',
+        padding: '9px 10px', borderRadius: 10, marginTop: 6,
+        background: 'var(--dsw-alias-bg-layer-1)',
+        border: '1px solid var(--dsw-alias-border-l1)',
       },
-      /** 输入框获得焦点：DSH 的焦点环（`--dsw-focus-ring-*` 的等价形态）。 */
       inputFocus: {
         borderColor: 'var(--dsw-alias-state-business-primary)',
-        boxShadow: '0 0 0 1px var(--dsw-alias-state-business-primary)',
+        boxShadow: '0 0 0 1.5px var(--dsw-alias-state-business-primary)',
       },
-      /** 空态 / 失败态：同一套造型，只换颜色（不再一处一句散装小字）。 */
       notice: (color) => ({
         display: 'flex', alignItems: 'flex-start', gap: 8,
-        padding: '12px 14px', borderRadius: 8, fontSize: 12.5, lineHeight: 1.6,
-        color, border: `1px solid ${color}`, background: 'transparent',
+        padding: '10px 14px', borderRadius: 12, fontSize: 12.5, lineHeight: 1.55,
+        color, border: `1px solid ${color}`, background: 'var(--dsw-alias-bg-layer-1)',
       }),
-      /** 窄窗下的设备行（表格换成卡片）。 */
-      devCard: {
-        display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8,
-        padding: '10px 2px', borderTop: '1px solid var(--dsw-alias-border-inverted)',
-      },
-      /** 胶囊（已设置 / 台数 / 在线态）。 */
+      devCard: (online) => ({
+        display: 'flex', flexDirection: 'column', gap: 8,
+        padding: '12px 14px', borderRadius: 12,
+        background: 'var(--dsw-alias-bg-layer-1)',
+        border: online
+          ? '1px solid var(--dsw-alias-state-business-primary)'
+          : '1px solid var(--dsw-alias-border-l2)',
+      }),
+      devList: { display: 'flex', flexDirection: 'column', gap: 8 },
       pill: (color) => ({
-        fontSize: 11, lineHeight: 1.5, padding: '2px 8px', borderRadius: 999,
-        color, background: 'transparent', border: `1px solid ${color}`,
+        fontSize: 11, lineHeight: 1.4, padding: '2px 8px', borderRadius: 999, fontWeight: 500,
+        color, background: 'var(--dsw-alias-bg-layer-1)', border: `1px solid ${color}`,
+        whiteSpace: 'nowrap',
       }),
-      /** 卡里的小分区（传输方式 / 上报地址）：一条细分隔线 + 一档更弱的标题。 */
-      subhead: { margin: '12px 0 6px', fontSize: 12, color: 'var(--dsw-alias-label-tertiary)' },
+      subhead: { margin: '10px 0 6px', fontSize: 12, fontWeight: 600, color: 'var(--dsw-alias-label-tertiary)' },
       dot: (color) => ({
         width: 8, height: 8, borderRadius: '50%', background: color, flex: 'none',
       }),
       label: { color: 'var(--dsw-alias-label-secondary)', fontSize: 12 },
       value: { color: 'var(--dsw-alias-label-primary)', fontSize: 13 },
-      table: { width: '100%', borderCollapse: 'collapse', fontSize: 13 },
-      th: {
-        textAlign: 'left', padding: '4px 8px', fontWeight: 500, fontSize: 11.5,
-        color: 'var(--dsw-alias-label-tertiary)',
-        borderBottom: '1px solid var(--dsw-alias-border-inverted)',
-      },
-      td: {
-        padding: '7px 8px', color: 'var(--dsw-alias-label-primary)', fontSize: 12.5,
-        borderBottom: '1px solid var(--dsw-alias-border-inverted)',
-      },
       dim: { color: 'var(--dsw-alias-label-caption)' },
       warn: { color: 'var(--dsw-alias-state-warn-label)' },
       err: { color: 'var(--dsw-alias-state-error-primary)' },
       ok: { color: 'var(--dsw-alias-state-success-primary)' },
-      /** 文本/数字输入框（「连接」卡与上报地址那两处共用这一份）。 */
       input: {
         flex: 1,
         minWidth: 0,
-        padding: '6px 8px',
-        borderRadius: 8,
-        border: '1px solid var(--dsw-alias-border-inverted)',
-        background: 'transparent',
+        padding: '7px 10px',
+        borderRadius: 10,
+        border: '1px solid var(--dsw-alias-border-l2)',
+        background: 'var(--dsw-alias-bg-layer-1)',
         color: 'inherit',
         font: 'inherit',
-        fontSize: 12,
+        fontSize: 12.5,
       },
       btn: {
-        font: 'inherit', fontSize: 12.5, cursor: 'pointer', borderRadius: 6,
-        border: '1px solid var(--dsw-alias-border-inverted)',
+        font: 'inherit', fontSize: 12.5, fontWeight: 500, cursor: 'pointer', borderRadius: 8,
+        border: '1px solid var(--dsw-alias-border-l2)',
         background: 'var(--dsw-alias-interactive-bg-hover)',
         color: 'var(--dsw-alias-label-primary)',
-        padding: '4px 11px', whiteSpace: 'nowrap',
+        padding: '5px 12px', whiteSpace: 'nowrap',
       },
-      /** 软停用：描边红。可逆，但确实会打断那台手机。 */
+      btnPrimary: {
+        font: 'inherit', fontSize: 12.5, fontWeight: 600, cursor: 'pointer', borderRadius: 9,
+        border: '1px solid var(--dsw-alias-state-business-primary)',
+        background: 'var(--dsw-alias-state-business-primary)',
+        color: 'var(--dsw-alias-label-primary-foreground)',
+        padding: '6px 14px', whiteSpace: 'nowrap',
+      },
+      btnGhost: {
+        font: 'inherit', fontSize: 12, fontWeight: 500, cursor: 'pointer', borderRadius: 8,
+        border: '1px solid transparent',
+        background: 'transparent',
+        color: 'var(--dsw-alias-label-secondary)',
+        padding: '4px 10px', whiteSpace: 'nowrap',
+      },
       btnDanger: {
-        font: 'inherit', fontSize: 12.5, cursor: 'pointer', borderRadius: 6,
+        font: 'inherit', fontSize: 12, fontWeight: 500, cursor: 'pointer', borderRadius: 8,
         border: '1px solid var(--dsw-alias-state-error-primary)',
         background: 'transparent',
         color: 'var(--dsw-alias-state-error-primary)',
-        padding: '4px 11px', whiteSpace: 'nowrap',
+        padding: '4px 10px', whiteSpace: 'nowrap',
       },
-      /** 硬删：实心红（照 DSH `dangerButton` 把 primary fill 换成 error 的做法）。 */
       btnDangerSolid: {
-        font: 'inherit', fontSize: 12.5, cursor: 'pointer', borderRadius: 6,
+        font: 'inherit', fontSize: 12.5, fontWeight: 600, cursor: 'pointer', borderRadius: 8,
         border: '1px solid var(--dsw-alias-state-error-primary)',
         background: 'var(--dsw-alias-state-error-primary)',
         color: 'var(--dsw-alias-label-primary-foreground)',
-        padding: '4px 11px', whiteSpace: 'nowrap',
+        padding: '5px 14px', whiteSpace: 'nowrap',
       },
-      btnDisabled: { opacity: 0.5, cursor: 'default' },
-      /** 分段里的一个选项（选中的那一档用 active 底色，未选的是透明）。 */
+      btnDisabled: { opacity: 0.48, cursor: 'default' },
       segBtn: (active) => ({
-        font: 'inherit', fontSize: 12.5, cursor: 'pointer', border: 'none',
-        padding: '5px 12px',
+        font: 'inherit', fontSize: 12.5, fontWeight: active ? 600 : 500, cursor: 'pointer', border: 'none',
+        borderRadius: 999,
+        padding: '5px 14px',
         background: active ? 'var(--dsw-alias-interactive-bg-active)' : 'transparent',
         color: active ? 'var(--dsw-alias-label-primary)' : 'var(--dsw-alias-label-secondary)',
       }),
-      /** 标签页条：复用 `segment` 的容器造型，里面两个 `segBtn`。 */
       tabBar: {
         display: 'inline-flex', flex: 'none', alignSelf: 'flex-start',
-        border: '1px solid var(--dsw-alias-border-inverted)',
-        borderRadius: 8, overflow: 'hidden',
+        padding: 3, gap: 2,
+        background: 'var(--dsw-alias-bg-layer-2)',
+        border: '1px solid var(--dsw-alias-border-l2)',
+        borderRadius: 999,
       },
-      /** 多选浮现栏：不占行高，只在有勾选时出现。 */
       bar: {
         display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap',
-        margin: '0 0 8px', padding: '6px 8px', borderRadius: 6,
-        background: 'var(--dsw-alias-interactive-bg-active)',
+        margin: '0 0 10px', padding: '8px 12px', borderRadius: 10,
+        background: 'var(--dsw-alias-state-business-tertiary)',
+        border: '1px solid var(--dsw-alias-border-l2)',
       },
-      /** 确认对话框的遮罩：**挂到 body 上 + `position: fixed`**（渲染处用
-       *  `ReactDOM.createPortal`，与主面板同一个做法）。
-       *
-       *  早先这里是 `position: absolute` 于面板自己的 `.wrap` 上，理由是"内嵌页可能
-       *  带 transform"。代价是：**清单很长时，对话框钉在内容顶部**——用户滚到下面点
-       *  「停用」，框出现在他看不见的地方（用户原话："居然弹框在上面都被遮挡了？
-       *  不是屏幕居中？？"）。挂到 body 之后既居中又不会被任何滚动容器裁掉。 */
+      versionBar: {
+        display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap',
+        padding: '9px 14px', borderRadius: 12,
+        background: 'var(--dsw-alias-bg-layer-2)',
+        border: '1px solid var(--dsw-alias-border-l1)',
+      },
+      qrPanel: (narrow) => ({
+        display: 'grid',
+        gridTemplateColumns: narrow ? '1fr' : 'auto 1fr',
+        gap: 16,
+        alignItems: 'center',
+        marginTop: 12,
+        padding: 14,
+        borderRadius: 14,
+        background: 'var(--dsw-alias-bg-layer-1)',
+        border: '1px solid var(--dsw-alias-border-l2)',
+      }),
+      countdownTrack: {
+        height: 4, borderRadius: 999, overflow: 'hidden',
+        background: 'var(--dsw-alias-border-l2)', marginTop: 8,
+      },
       mask: {
         position: 'fixed', inset: 0, zIndex: 1000,
         display: 'flex', alignItems: 'center', justifyContent: 'center',
         background: 'var(--dsw-alias-bg-mask-1)',
+        backdropFilter: 'blur(6px)',
       },
       dialog: {
-        boxSizing: 'border-box', width: 'min(400px, calc(100vw - 48px))',
-        background: 'var(--dsw-alias-bg-layer-2)',
-        border: '1px solid var(--dsw-alias-border-inverted)',
-        borderRadius: 8, padding: '16px 18px',
+        boxSizing: 'border-box', width: 'min(420px, calc(100vw - 48px))',
+        background: 'var(--dsw-alias-bg-layer-1)',
+        border: '1px solid var(--dsw-alias-border-l2)',
+        borderRadius: 16, padding: '18px 20px',
       },
-      // **这里不能写 `...S.value` / `...S.label`**：`S` 自己还在初始化（TDZ），
-      // 向前引用会抛 `Cannot access 'S' before initialization` —— 而 `node --check`
-      // 查不出来。要复用就写在组件里（那里 `S` 已经建好了）。
       dialogTitle: {
-        margin: '0 0 8px', fontSize: 15, fontWeight: 500,
+        margin: '0 0 8px', fontSize: 15, fontWeight: 600,
         color: 'var(--dsw-alias-label-primary)',
       },
       dialogDesc: {
-        margin: '0 0 16px', lineHeight: 1.6, fontSize: 12,
+        margin: '0 0 18px', lineHeight: 1.6, fontSize: 12.5,
         color: 'var(--dsw-alias-label-secondary)',
       },
       dialogFooter: { display: 'flex', justifyContent: 'flex-end', gap: 8 },
-      /** 主面板弹框的遮罩：**fixed** —— 面板是框架根级区域，没有带 transform
-       *  的祖先（插件页内嵌卡片才需要 absolute，见 `mask` 的注释）。 */
       fixedMask: {
         position: 'fixed', inset: 0, zIndex: 1000,
         display: 'flex', alignItems: 'center', justifyContent: 'center',
         background: 'var(--dsw-alias-bg-mask-1)',
+        backdropFilter: 'blur(8px)',
       },
       fixedBox: {
         boxSizing: 'border-box',
-        // **宽**：这个弹框里有一张五列设备表（勾选/名称/配对于/最后活跃/状态）
-        // 加一排操作钮，520px 下表格挤成一团（2026-10-17 用户原话："你这个UI
-        // 你看没搞这么窄干啥"）。留 48px 边距给小屏。
-        width: 'min(760px, calc(100vw - 48px))',
-        maxHeight: 'calc(100vh - 96px)', overflowY: 'auto',
-        background: 'var(--dsw-alias-bg-layer-2)',
-        border: '1px solid var(--dsw-alias-border-inverted)',
-        borderRadius: 10, padding: '14px 18px 18px',
+        width: 'min(640px, 92vw)',
+        maxHeight: 'calc(100vh - 72px)', overflowY: 'auto',
+        background: 'var(--dsw-alias-bg-layer-1)',
+        border: '1px solid var(--dsw-alias-border-l2)',
+        borderRadius: 18, padding: '16px 20px 20px',
       },
       dialogHead: {
         display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-        gap: 12, marginBottom: 10,
+        gap: 12, paddingBottom: 12,
+        borderBottom: '1px solid var(--dsw-alias-border-l1)',
+        marginBottom: 8,
       },
     }
 
@@ -970,40 +1006,44 @@ window.__ModuleLoader__.load({
               h('span', { style: { ...S.value, wordBreak: 'break-all' } }, props.connectorId))
           : null,
 
-        // ⓪ **连接模式**（唯一的"走哪几条腿"开关，2026-12-08）。
-        // 为什么把它放在最上面：它是这张卡上唯一会改变"另一条腿在不在跑"的旋钮，
-        // 而下面那些（地址 / 令牌 / 端口）都只是它的参数。
-        h('div', { key: 'mode', style: { margin: '0 0 10px' } },
+        // ⓪ **向导式三选一连接模式卡片**（自动 / 仅局域网 / 仅中转）。
+        h('div', { key: 'mode', style: { margin: '0 0 12px' } },
           h('div', { style: S.row },
-            h('span', { style: S.fieldK }, t('modeTitle')),
+            h('span', { style: { ...S.subhead, margin: 0 } }, t('modeTitle')),
           ),
-          h('div', { role: 'radiogroup', 'aria-label': t('modeTitle'), style: { display: 'flex', flexDirection: 'column', gap: 6, marginTop: 6 } },
+          h('div', { role: 'radiogroup', 'aria-label': t('modeTitle'), style: S.modeGrid(props.narrow) },
             ...MODE_CHOICES.map((choice) => {
               const text = modeText(t, choice)
+              const selected = draft.connectionMode === choice
               return h('label', {
                 key: choice,
-                style: { ...S.row, cursor: editable ? 'default' : 'pointer', alignItems: 'flex-start' },
+                style: S.modeCard(selected, editable),
               },
-                h('input', {
-                  type: 'radio',
-                  name: 'dsh-mobile-connection-mode',
-                  value: choice,
-                  checked: draft.connectionMode === choice,
-                  disabled: editable,
-                  onChange: () => props.onDraft({ connectionMode: choice }),
-                }),
-                h('span', { style: { display: 'flex', flexDirection: 'column', gap: 1 } },
-                  h('span', { style: S.value }, text.label),
-                  h('span', { style: { ...S.label, fontSize: 11 } }, text.note),
+                h('span', { style: { display: 'flex', alignItems: 'center', gap: 6 } },
+                  h('input', {
+                    type: 'radio',
+                    name: 'dsh-mobile-connection-mode',
+                    value: choice,
+                    checked: selected,
+                    disabled: editable,
+                    onChange: () => props.onDraft({ connectionMode: choice }),
+                  }),
+                  h('span', { style: { ...S.value, fontWeight: 600, fontSize: 12.5 } }, text.label),
                 ),
+                h('span', { style: { ...S.label, fontSize: 11.5, lineHeight: 1.45 } }, text.note),
               )
             }),
           ),
-          // **跨网 P2P**：模式的补充，只在「自动」下生效（电脑侧判据是
-          // `config.ts` 的 `p2pAvailable`）。关掉 = 跨网一律经中转，局域网直连不受影响。
+          // **跨网 P2P**：只在「自动」下生效。
           h('label', {
             key: 'p2p',
-            style: { ...S.row, cursor: editable ? 'default' : 'pointer', marginTop: 8, alignItems: 'flex-start' },
+            style: {
+              ...S.rowLine,
+              marginTop: 10,
+              cursor: editable ? 'default' : 'pointer',
+              alignItems: 'flex-start',
+              opacity: draft.connectionMode === 'auto' ? 1 : 0.55,
+            },
           },
             h('input', {
               type: 'checkbox',
@@ -1011,9 +1051,9 @@ window.__ModuleLoader__.load({
               disabled: editable,
               onChange: (event) => props.onDraft({ enableP2p: Boolean(event.target.checked) }),
             }),
-            h('span', { style: { display: 'flex', flexDirection: 'column', gap: 1 } },
-              h('span', { style: S.value }, t('p2pToggle')),
-              h('span', { style: { ...S.label, fontSize: 11 } }, t('p2pToggleNote')),
+            h('span', { style: { display: 'flex', flexDirection: 'column', gap: 2 } },
+              h('span', { style: { ...S.value, fontWeight: 500 } }, t('p2pToggle')),
+              h('span', { style: { ...S.label, fontSize: 11.5 } }, t('p2pToggleNote')),
             ),
           ),
           errorOf('connectionMode') === null
@@ -1741,58 +1781,94 @@ window.__ModuleLoader__.load({
           ? t('relayConnected')
           : relayView.running ? t('relayConnecting') : t('relayStopped')
       /**
-       * 「配对新手机」卡。**抽成变量是为了它能排在「概览」第一位** ——
-       * 打开面板最常见的目的是"把手机连上"，而它以前压在最底下（要先滚过
-       * 设备表与版本卡）。内容一个字没改，只换了位置。
+       * 概览顶部双列 Bento 区：左「通道状态」卡 + 右「配对新手机」卡，
+       * 出码后下方平滑展开双栏大圆角二维码 + 倒计时进度条 + 路由与局域网可拨地址卡。
        */
-      const pairCard = h(
+      const leftPct = qr === null ? 0 : Math.max(0, Math.min(100, ((qr.expiresAt - now) / (5 * 60 * 1000)) * 100))
+      const overviewBento = h(
         'div',
-        { key: 'pair', style: S.card },
-        // 卡头就是操作行：出码是这张卡唯一的主按钮，放标题右边。
-        h('div', { key: 'h', style: S.cardHead },
-          h('span', { style: { fontSize: 13, fontWeight: 600 } }, t('pairTitle')),
-          h('span', { style: { flex: 1 } }),
-          h('button', {
-            key: 'b', type: 'button',
-            style: busy !== '' || (capacityKnown && !anyRoute) ? { ...S.btn, ...S.btnDisabled } : S.btn,
-            disabled: busy !== '' || (capacityKnown && !anyRoute),
-            onClick: () => pair(),
-          }, busy === 'pair' ? t('pairing') : t('pair')),
-        ),
-        h('p', { key: 'd', style: { ...S.label, margin: 0 } }, t('pairHint')),
-        // **只报告，不选择**（2026-11-17）：码里写哪几条路由能力决定，
-        // 选哪条是手机上的事（扫完先测两条再选）。这一行是"这次会出什么"，
-        // 不是一道要人答的题。
-        h('p', {
-          key: 'rl',
-          style: { ...S.label, margin: '8px 0 0', ...(anyRoute ? {} : S.warn) },
-        }, routeLine),
-        lanLine === ''
-          ? null
-          : h('p', { key: 'lu', style: { ...S.label, margin: '4px 0 0' } }, lanLine),
-        // 「还没装 App？」——放在出码按钮下面：走到这一步的人正好缺这个。
-        h('div', { key: 'dl', style: { display: 'flex', alignItems: 'center', gap: 8, marginTop: 8 } },
-          h('span', { style: { ...S.label, margin: 0 } }, t('noAppHint')),
-          h('button', {
-            key: 'b', type: 'button',
-            style: S.btn,
-            onClick: () => window.open(APP_RELEASES, '_blank', 'noopener'),
-          }, t('downloadApp')),
+        { key: 'bento', style: { display: 'flex', flexDirection: 'column', gap: 10 } },
+        h(
+          'div',
+          { key: 'grid', style: S.bentoGrid(narrow) },
+          // 左卡：通道状态
+          h('div', { key: 'hero', style: S.hero },
+            h('div', { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 } },
+              h('span', { style: { display: 'inline-flex', alignItems: 'center', gap: 8 } },
+                h('span', { style: { ...S.dot(relayHeroColor), width: 10, height: 10 } }),
+                h('strong', { style: { ...S.value, fontSize: 14, fontWeight: 600 } }, relayHeroText),
+              ),
+              h('span', { style: S.pill('var(--dsw-alias-state-business-primary)') }, modeLabelOf(t, connection)),
+            ),
+            h('div', { style: { fontSize: 20, fontWeight: 700, color: 'var(--dsw-alias-label-primary)', fontVariantNumeric: 'tabular-nums' } },
+              `${onlineCount} / ${pairedCount} 台在线`),
+            h('p', { style: { ...S.label, margin: 0, lineHeight: 1.5, ...(anyRoute ? {} : S.warn) } }, routeLine),
+            lanLine === ''
+              ? null
+              : h('p', { style: { ...S.label, ...S.dim, margin: 0, fontSize: 11.5, wordBreak: 'break-all' } }, lanLine),
+          ),
+          // 右卡：配对新手机
+          h('div', { key: 'pair', style: { ...S.card, display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: 10 } },
+            h('div', null,
+              h('div', { style: S.cardHead },
+                h('span', { style: { fontSize: 13.5, fontWeight: 600, color: 'var(--dsw-alias-label-primary)' } }, t('pairTitle')),
+              ),
+              h('p', { style: { ...S.label, margin: 0, lineHeight: 1.5 } }, t('pairHint')),
+            ),
+            h('div', { style: { display: 'flex', flexDirection: 'column', gap: 8 } },
+              h('button', {
+                key: 'b', type: 'button',
+                style: busy !== '' || (capacityKnown && !anyRoute)
+                  ? { ...S.btnPrimary, ...S.btnDisabled, width: '100%' }
+                  : { ...S.btnPrimary, width: '100%' },
+                disabled: busy !== '' || (capacityKnown && !anyRoute),
+                onClick: () => pair(),
+              }, busy === 'pair' ? t('pairing') : t('pair')),
+              h('div', { key: 'dl', style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 } },
+                h('span', { style: { ...S.label, margin: 0, fontSize: 11.5 } }, t('noAppHint')),
+                h('button', {
+                  key: 'b', type: 'button',
+                  style: S.btnGhost,
+                  onClick: () => window.open(APP_RELEASES, '_blank', 'noopener'),
+                }, t('downloadApp')),
+              ),
+            ),
+          ),
         ),
         qr === null
           ? null
           : countdown === null
-            ? h('p', { key: 'x', style: { ...S.label, ...S.warn, marginTop: 10 } }, t('expired'))
-            : h('div', { key: 'q', style: { marginTop: 10 } },
-                h('img', { alt: '配对二维码', src: qr.src, width: 260, height: 260, style: { display: 'block', background: '#fff', borderRadius: 6 } }),
-                qr.lanOnly === true
-                  ? h('p', { key: 'lo', style: { ...S.label, ...S.warn, margin: '8px 0 0' } }, t('pairLanOnly'))
-                  : connection !== null && connection.relay !== undefined && connection.relay.connected === false
-                    // 登记会随连接器断开失效：出码后中转断了，不能再显示"已登记"。
-                    ? h('p', { key: 'ld', style: { ...S.label, ...S.warn, margin: '8px 0 0' } }, t('pairRelayDropped'))
-                    : h('p', { key: 'lr', style: { ...S.label, margin: '8px 0 0' } },
-                        qr.lanAvailable === true ? t('pairRelayReady') : t('pairRelayOnly')),
-                h('p', { key: 'c', style: { ...S.label, margin: '6px 0 0' } }, `${t('scanHint')} · ${t('expiresIn', { t: countdown })}`),
+            ? h('div', { key: 'x', style: S.notice('var(--dsw-alias-state-warn-label)') }, t('expired'))
+            : h('div', { key: 'q', style: S.qrPanel(narrow) },
+                h('img', {
+                  alt: '配对二维码',
+                  src: qr.src,
+                  width: 200,
+                  height: 200,
+                  style: { display: 'block', background: '#fff', padding: 8, borderRadius: 14 },
+                }),
+                h('div', { style: { display: 'flex', flexDirection: 'column', gap: 6, minWidth: 0 } },
+                  h('strong', { style: { ...S.value, fontSize: 13.5 } }, `${t('scanHint')} · ${t('expiresIn', { t: countdown })}`),
+                  h('div', { style: S.countdownTrack },
+                    h('div', {
+                      style: {
+                        width: `${leftPct}%`,
+                        height: '100%',
+                        background: 'var(--dsw-alias-state-business-primary)',
+                        transition: 'width 500ms linear',
+                      },
+                    }),
+                  ),
+                  qr.lanOnly === true
+                    ? h('p', { key: 'lo', style: { ...S.label, ...S.warn, margin: '4px 0 0', lineHeight: 1.5 } }, t('pairLanOnly'))
+                    : connection !== null && connection.relay !== undefined && connection.relay.connected === false
+                      ? h('p', { key: 'ld', style: { ...S.label, ...S.warn, margin: '4px 0 0', lineHeight: 1.5 } }, t('pairRelayDropped'))
+                      : h('p', { key: 'lr', style: { ...S.label, margin: '4px 0 0', lineHeight: 1.5 } },
+                          qr.lanAvailable === true ? t('pairRelayReady') : t('pairRelayOnly')),
+                  lanLine === ''
+                    ? null
+                    : h('p', { key: 'lu', style: { ...S.label, ...S.dim, margin: 0, fontSize: 11.5, wordBreak: 'break-all' } }, lanLine),
+                ),
               ),
       )
 
@@ -1800,30 +1876,7 @@ window.__ModuleLoader__.load({
         'div',
         { style: S.wrap },
 
-        // 失败与提示**放在面板顶部**，不放在某一张卡里：停用/删除失败了，
-        // 消息却出现在最下面那张配对卡上，用户根本不会往那儿看。
-        error !== ''
-          ? h('div', {
-              key: 'e', role: 'alert',
-              style: S.notice('var(--dsw-alias-state-error-primary)'),
-            }, error)
-          : null,
-
-        // **总览条**：模式 + 中转有没有连 + 几台在线 —— 一行读完。
-        // 以前这些散在两张卡里，要逐块读才知道这台电脑现在健不健康。
-        // 端口不在这里显示：它是「连接设置」里的参数，不是"此刻状态"。
-        h('div', { key: 'hero', style: S.hero },
-          h('span', { style: S.dot(relayHeroColor) }),
-          h('span', { style: S.value }, modeLabelOf(t, connection)),
-          h('span', { style: S.sep }),
-          h('span', { style: S.value }, relayHeroText),
-          h('span', { style: S.sep }),
-          h('span', { style: S.value }, `${onlineCount} / ${pairedCount} 台在线`),
-        ),
-
-        // 标签页。两个目的各自一屏：**连手机 / 看状态** 与 **改配置**。
-        // 用原生 button + aria-pressed 画分段（DSH 的 token 能吃，
-        // 且不引入第二套视觉组件）。
+        // 一体化分段头（概览 | 连接设置）
         h('div', { key: 'tabs', style: S.tabBar, role: 'tablist' },
           h('button', {
             key: 'ov', type: 'button', role: 'tab',
@@ -1839,11 +1892,23 @@ window.__ModuleLoader__.load({
           }, t('tabSettings')),
         ),
 
-        // ① 「连接设置」：连接模式 + 中转地址/令牌/端口（白名单四格）。
+        // 失败与提示**放在面板顶部**，不放在某一张卡里
+        error !== ''
+          ? h('div', {
+              key: 'e', role: 'alert',
+              style: S.notice('var(--dsw-alias-state-error-primary)'),
+            }, error)
+          : null,
+
+        // 概览 ①：顶部双列 Bento 状态与配对区
+        tab === 'overview' ? overviewBento : null,
+
+        // ① 「连接设置」：向导式连接模式卡片 + 中转地址/令牌/端口
         tab === 'settings'
           ? h(ConnectionCard, {
               key: 'conn-card',
               t,
+              narrow,
               view: connection,
               draft: draft || draftOf(connection),
               busy,
@@ -2063,96 +2128,79 @@ window.__ModuleLoader__.load({
           visible.length === 0
             ? h('div', { key: 'z', style: S.notice('var(--dsw-alias-label-tertiary)') }, status === null ? '…' : t('noDevices'))
             : h(
-                'table',
-                { key: 'tb', style: S.table },
-                h('thead', null, h('tr', null,
-                  h('th', { style: { ...S.th, width: 28 } }, ''),
-                  h('th', { style: S.th }, '名称'),
-                  // **配对于**：每次扫码都是一条新记录，用户要能认出"哪条是我现在
-                  // 这部手机"（2026-10-17 真机：同一个手机扫了 5 次，5 条同名行，
-                  //  用户问"我只有一个手机怎么显示五个"）。
-                  // **窄窗收起这两列**，把时间并进名称那一格（同一份数据，不复制）。
-                  narrow ? null : h('th', { style: S.th }, t('pairedAt')),
-                  // **最近答话**：`lastInteractedAt` 只在手机答过一次审批 / 提问时更新，
-                  // 不是"最后在线"。手机连上但没答过话，这一格就是「还没答过话」。
-                  narrow ? null : h('th', { style: S.th }, t('lastAnswered')),
-                  // **此刻连接**：presence 是内存态，连接器重启后清零 ——
-                  // 看到「未连接」不代表这行废弃，只代表这一刻没有活连接。
-                  h('th', { style: S.th }, t('connectionNow')),
-                  h('th', { style: { ...S.th, textAlign: 'right' } }, ''),
-                )),
-                h('tbody', null, visible.map((device) => h('tr', { key: device.id },
-                  // 行首勾选框。可访问名就是设备名，不另造词。
-                  h('td', { style: S.td },
-                    h('input', {
-                      type: 'checkbox',
-                      'aria-label': device.name,
-                      checked: selected.has(device.id),
-                      disabled: busy !== '',
-                      onChange: () => toggle(device.id),
-                    }),
-                  ),
-                  // 名字会重名（9 行全叫「我的手机」是常态）。认"哪台是我手里这部"靠两格
-                  // 现成数据：「最后活跃」(`lastInteractedAt`) 与「前台/后台」。**没有专门的
-                  // "本次"标记，也不该有** —— 电脑侧无从知道操作者手里拿的是哪一部，
-                  // 编一个出来就是替用户做决定。
-                  h('td', { style: S.td },
-                    device.name,
-                    // 安装码用于与本机设置对照；旧无code行明确标历史配对，不按名称归并。
-                    // Note: 显示码与鉴权代次分开 —— .agents/notes/implemented/2026-11-24-stable-device-code-and-pairing-continuity.md
-                    h('div', { style: { ...S.dim, fontSize: 11, marginTop: 2 } },
-                      t(device.deviceCode ? 'deviceShort' : 'legacyPairingShort', { code: (device.deviceCode || device.id).slice(0, 6) })),
-                    narrow
-                      ? h('div', { style: { ...S.dim, fontSize: 11, marginTop: 2 } },
-                          `${fmtWhen(device.pairedAt, t)} · ${device.revoked ? '—' : fmtAgo(device.lastInteractedAt, t)}`)
-                      : null,
-                  ),
-                  narrow ? null : h('td', { style: { ...S.td, ...S.dim } }, fmtWhen(device.pairedAt, t)),
-                  narrow ? null : h('td', { style: { ...S.td, ...S.dim } }, device.revoked ? '—' : fmtAgo(device.lastInteractedAt, t)),
-                  h('td', { style: S.td },
-                    device.revoked
-                      ? h('span', { style: S.dim }, t('disabled'))
-                      : h('span', { style: device.online ? S.ok : S.dim },
-                          deviceStateLine(device, t)),
-                  ),
-                  // 三个动作分开：**停用**是软的（断连、留记录、可解禁），
-                  // **删除**是硬的（抹掉行）。用户说"记录删不了"指的就是只有前者。
-                  // **启用不弹确认** —— 它不破坏任何东西（照 DSH）。
-                  h('td', { style: { ...S.td, textAlign: 'right', whiteSpace: 'nowrap' } },
-                    device.revoked
-                      ? h('span', { style: S.row },
-                          h('button', {
-                            type: 'button',
-                            style: busy === device.id ? { ...S.btn, ...S.btnDisabled } : S.btn,
-                            disabled: busy !== '',
-                            onClick: () => setEnabled(device, true),
-                          }, t('enable')),
-                          h('button', {
-                            type: 'button',
-                            style: busy === device.id ? { ...S.btnDanger, ...S.btnDisabled } : S.btnDanger,
-                            disabled: busy !== '',
-                            onClick: () => removeOne(device),
-                          }, t('remove')),
-                        )
-                      : h('span', { style: S.row },
-                          h('button', {
-                            type: 'button',
-                            style: busy === device.id ? { ...S.btn, ...S.btnDisabled } : S.btn,
-                            disabled: busy !== '',
-                            onClick: () => disableOne(device),
-                          }, t('disable')),
-                          // **还在用的那台也能删**（用户原话："连接的都不能删除？"）。
-                          // 点下去是"先停用、再删除"两步（见 `removeActive`）——
-                          // 顺序保证了那台手机先拿到终态，再丢掉记录。
-                          h('button', {
-                            type: 'button',
-                            style: busy === device.id ? { ...S.btnDanger, ...S.btnDisabled } : S.btnDanger,
-                            disabled: busy !== '',
-                            onClick: () => removeActive(device),
-                          }, t('remove')),
+                'div',
+                { key: 'devlist', 'data-device-list': 'true', style: S.devList },
+                visible.map((device) => {
+                  const statusDotColor = device.revoked
+                    ? 'var(--dsw-alias-state-idle-primary)'
+                    : device.online
+                      ? 'var(--dsw-alias-state-success-primary)'
+                      : 'var(--dsw-alias-state-idle-primary)'
+                  return h('div', {
+                    key: device.id,
+                    'data-device-row': device.id,
+                    style: S.devCard(!device.revoked && device.online),
+                  },
+                    h('div', { style: { display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' } },
+                      h('input', {
+                        type: 'checkbox',
+                        'aria-label': device.name,
+                        checked: selected.has(device.id),
+                        disabled: busy !== '',
+                        onChange: () => toggle(device.id),
+                      }),
+                      h('span', { style: S.dot(statusDotColor) }),
+                      h('div', { style: { flex: 1, minWidth: 140 } },
+                        h('div', { style: { display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' } },
+                          h('strong', { style: { ...S.value, fontWeight: 600 } }, device.name),
+                          h('span', { style: S.pill('var(--dsw-alias-label-tertiary)') },
+                            t(device.deviceCode ? 'deviceShort' : 'legacyPairingShort', { code: (device.deviceCode || device.id).slice(0, 6) })),
+                          device.revoked
+                            ? h('span', { style: S.pill('var(--dsw-alias-label-caption)') }, t('disabled'))
+                            : h('span', {
+                                style: S.pill(device.online
+                                  ? 'var(--dsw-alias-state-success-primary)'
+                                  : 'var(--dsw-alias-label-tertiary)'),
+                              }, deviceStateLine(device, t)),
                         ),
-                  ),
-                ))),
+                      ),
+                      device.revoked
+                        ? h('span', { style: S.row },
+                            h('button', {
+                              type: 'button',
+                              style: busy === device.id ? { ...S.btn, ...S.btnDisabled } : S.btn,
+                              disabled: busy !== '',
+                              onClick: () => setEnabled(device, true),
+                            }, t('enable')),
+                            h('button', {
+                              type: 'button',
+                              style: busy === device.id ? { ...S.btnDanger, ...S.btnDisabled } : S.btnDanger,
+                              disabled: busy !== '',
+                              onClick: () => removeOne(device),
+                            }, t('remove')),
+                          )
+                        : h('span', { style: S.row },
+                            h('button', {
+                              type: 'button',
+                              style: busy === device.id ? { ...S.btn, ...S.btnDisabled } : S.btn,
+                              disabled: busy !== '',
+                              onClick: () => disableOne(device),
+                            }, t('disable')),
+                            h('button', {
+                              type: 'button',
+                              style: busy === device.id ? { ...S.btnDanger, ...S.btnDisabled } : S.btnDanger,
+                              disabled: busy !== '',
+                              onClick: () => removeActive(device),
+                            }, t('remove')),
+                          ),
+                    ),
+                    h('div', { style: { display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap', paddingLeft: 26, fontSize: 11.5, ...S.dim } },
+                      h('span', { 'data-paired-at': 'true' }, `${t('pairedAt')} ${fmtWhen(device.pairedAt, t)}`),
+                      h('span', null, `${t('lastAnswered')} ${device.revoked ? '—' : fmtAgo(device.lastInteractedAt, t)}`),
+                      h('span', null, `${t('connectionNow')} ${device.revoked ? t('disabled') : deviceStateLine(device, t)}`),
+                    ),
+                  )
+                }),
               ),
           // 已停用折叠行：默认收起，避免列表无限变长。
           revoked.length > 0
@@ -2179,38 +2227,29 @@ window.__ModuleLoader__.load({
         )
           : null,
 
-        // ③ 版本与更新 —— 只读查询，用户点一下才查（电脑代查 npm，见 admin/update.ts）
+        // ③ 底部精简单行版本栏（不再占整张卡片高度）
         tab === 'overview'
           ? h(
-          'div',
-          { key: 'version', style: S.card },
-          h('div', { key: 'h', style: S.cardHead },
-            h('span', { style: { fontSize: 13, fontWeight: 600 } }, t('versionTitle')),
-            h('span', { style: S.pill('var(--dsw-alias-label-tertiary)') },
-              currentVersion),
-            h('span', { style: { flex: 1 } }),
-            h('button', {
-              key: 'check', type: 'button',
-              style: updateBusy ? { ...S.btn, ...S.btnDisabled } : S.btn,
-              disabled: updateBusy,
-              onClick: checkUpdate,
-            }, updateBusy ? t('versionChecking') : t('versionCheck')),
-          ),
-          h('p', { key: 'd', style: { ...S.label, margin: 0 } }, versionLine(t, updateInfo)),
-          updateInfo !== null && updateInfo.hasUpdate && typeof updateInfo.url === 'string'
-            ? h('button', {
-                key: 'open', type: 'button',
-                style: { ...S.btn, marginTop: 8, alignSelf: 'flex-start' },
-                onClick: () => window.open(updateInfo.url, '_blank', 'noopener'),
-              }, t('versionOpen'))
-            : null,
-        )
+              'div',
+              { key: 'version', style: S.versionBar },
+              h('span', { style: { fontSize: 12.5, fontWeight: 600, color: 'var(--dsw-alias-label-primary)' } }, t('versionTitle')),
+              h('span', { style: S.pill('var(--dsw-alias-label-tertiary)') }, currentVersion),
+              h('span', { style: { ...S.label, flex: 1, minWidth: 120 } }, versionLine(t, updateInfo)),
+              updateInfo !== null && updateInfo.hasUpdate && typeof updateInfo.url === 'string'
+                ? h('button', {
+                    key: 'open', type: 'button',
+                    style: S.btnPrimary,
+                    onClick: () => window.open(updateInfo.url, '_blank', 'noopener'),
+                  }, t('versionOpen'))
+                : null,
+              h('button', {
+                key: 'check', type: 'button',
+                style: updateBusy ? { ...S.btnGhost, ...S.btnDisabled } : S.btnGhost,
+                disabled: updateBusy,
+                onClick: checkUpdate,
+              }, updateBusy ? t('versionChecking') : t('versionCheck')),
+            )
           : null,
-
-        // ④ 配对新手机 —— 内容见上面的 `pairCard`（它排在「概览」第一位，
-        // 因为"把手机连上"是打开这个面板最常见的目的）。
-        // 这里只保留它进「概览」标签页的判据。
-        tab === 'overview' ? pairCard : null,
 
         // ④ 确认对话框 —— **页面内 DOM**，不用 `window.confirm`（2026-10-15 事故）。
         // 形状照 DSH `confirmUninstall`（`PluginManagerPage.tsx:1367-1390`）：
@@ -2306,11 +2345,14 @@ window.__ModuleLoader__.load({
             style: S.fixedBox,
             onClick: (event) => event.stopPropagation(),
           },
-            // 头：标题 + 关闭。状态与在线数在下面的状态卡里，不在这里重复一遍。
+            // 头：图标 + 标题 + 圆形关闭按钮
             h('div', { style: S.dialogHead },
-              h('strong', { style: { ...S.value, fontSize: 15 } }, t('title')),
+              h('span', { style: { display: 'inline-flex', alignItems: 'center', gap: 8 } },
+                h(EntryIcon, { size: 18, active: true }),
+                h('strong', { style: { ...S.value, fontSize: 15.5, fontWeight: 600 } }, t('title')),
+              ),
               h('button', {
-                type: 'button', style: { ...S.btn, padding: '3px 10px' },
+                type: 'button', style: { ...S.btn, borderRadius: 999, padding: '4px 12px' },
                 onClick: close,
               }, t('close')),
             ),

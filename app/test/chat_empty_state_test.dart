@@ -22,6 +22,16 @@ import 'package:flutter/material.dart' hide ConnectionState;
 import 'package:flutter_test/flutter_test.dart';
 import 'fake_sync_client.dart';
 
+/// 空态里的某段文字。
+///
+/// **必须限定在空态里**：顶栏副标（`电脑名 · 状态`）与空态头条说的是同一句
+/// （都来自 `connectionLabel`），不限定的话 `find.text('已断开')` 会命中两处，
+/// 而用例想问的是"空态怎么说的"。
+Finder emptyTextOf(String text) => find.descendant(
+  of: find.byKey(const ValueKey<String>('chat-empty-state')),
+  matching: find.text(text),
+);
+
 class _FakeClient extends FakeSyncClient {
   _FakeClient({ConnectionState state = ConnectionState.closed})
     : _state = state;
@@ -113,7 +123,11 @@ void main() {
     await tester.pumpWidget(host(app));
     await tester.pumpAndSettle();
 
-    expect(find.text('已断开'), findsOneWidget);
+    expect(
+      emptyTextOf('已断开'),
+      findsOneWidget,
+      reason: '空态头条说连接状态（顶栏副标说的是同一句，所以按空态取）',
+    );
     expect(find.text('2 个端点都拨不通（电脑可能不在线，或换了网络地址）'), findsOneWidget);
     expect(
       find.text('还没有会话'),
@@ -130,7 +144,7 @@ void main() {
     await tester.pumpWidget(host(app));
     await tester.pumpAndSettle();
 
-    expect(find.text('已断开'), findsOneWidget);
+    expect(emptyTextOf('已断开'), findsOneWidget);
     // 2026-10-26 改过这句：原来是"连上之后，会话列表会自动出现。"——
     // 它对"有凭据但连不上"的场景没有指引（用户不知道该重连还是重配对）。
     expect(
@@ -149,7 +163,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('还没有会话'), findsOneWidget);
-    expect(find.text('已断开'), findsNothing);
+    expect(emptyTextOf('已断开'), findsNothing);
     addTearDown(app.dispose);
   });
 

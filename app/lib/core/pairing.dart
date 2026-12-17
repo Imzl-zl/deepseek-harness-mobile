@@ -188,6 +188,27 @@ List<Endpoint> pairingEndpoints(PairingOffer offer) => [
   ),
 ];
 
+/// 配对 / 同机换 WiFi 重扫后的端点表：新码给的直连地址在前、中转在后；
+/// 同机重扫（保留原配对）时保留旧表里新表没有的地址（手填 `wss://` / 自定义中转），
+/// 按 URL 去重，避免一次扫码把用户手动加过的地址冲掉。
+/// 换另一台电脑时 [previous] 传空表。
+///
+/// Note: 为什么同机重扫保留旧地址、为什么入口不清凭据 —— 见
+/// `.agents/notes/implemented/2026-12-17-same-host-rescan-direct.md`。
+List<Endpoint> pairingEndpointsForPair(
+  PairingOffer offer, {
+  List<Endpoint> previous = const <Endpoint>[],
+}) {
+  final fresh = pairingEndpoints(offer);
+  final seen = <String>{for (final e in fresh) e.url};
+  return [
+    ...fresh,
+    for (final e in previous)
+      if (seen.add(e.url))
+        e.hostId.isEmpty ? e.withHost(offer.pcSignPubHex) : e,
+  ];
+}
+
 class PairingCandidate {
   const PairingCandidate({
     required this.offerId,

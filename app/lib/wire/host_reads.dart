@@ -24,6 +24,8 @@ import '../core/workspace_snapshot.dart';
 import '../model/agent_preset.dart' show AgentPresetRoster;
 import '../model/changes.dart' show ChangesSummary;
 import '../model/file_diff.dart' show FileDiff;
+import '../model/image_attachment.dart'
+    show AttachmentImage, ImageAttachmentRef, ImageProfile;
 import '../model/mention.dart' show AtCandidate;
 import '../model/model_catalog.dart' show ModelCatalog;
 import '../model/permission.dart' show PermissionCatalog;
@@ -31,6 +33,7 @@ import '../model/plugins.dart' show PluginJob;
 import '../model/skill.dart' show SkillEntry;
 import '../model/usage_summary.dart' show UsageSummary;
 import '../model/workspace_files.dart' show FileListing, FilePage;
+import 'rpc/attachment.dart' as wire;
 import 'rpc/changes.dart' as wire;
 import 'rpc/endpoint.dart' as wire;
 import 'rpc/file.dart' as wire;
@@ -91,6 +94,16 @@ final class WireHostReads implements HostReads {
 
   @override
   Future<PluginInventory?> plugins() => wire.loadPluginInventory(client);
+
+  @override
+  Future<AttachmentImage?> attachmentImage({
+    required ImageAttachmentRef attachment,
+    ImageProfile profile = ImageProfile.preview,
+  }) => wire.loadAttachmentImage(
+    client,
+    attachment: attachment,
+    profile: profile,
+  );
 
   @override
   Future<FileListing?> fileListing({

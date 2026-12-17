@@ -141,37 +141,49 @@ bool isAssistantSide(ChatItem item) => switch (item) {
   _ => false,
 };
 
-/// 该在哪些条目的**上方**画「助手」头：每一组里第一条助手侧条目。
+/// 该在哪些条目的**上方**画「助手」头：**每段连续助手回复只画一次**。
 ///
-/// ## 为什么头在最上面，而不是贴着最终回答
-///
-/// 用户 2026-10-23：「助手不应该是开始的时候显示吗？……不是一开始显示然后到输出完毕」。
-/// 主流与 DSH 都是**一轮一个助手块**：块头在轮次开始，块内是思考 / 工具 / 正文。
-/// 我们之前把头像钉在"最终回答"那条上，于是长轮次的头像出现在屏幕中间，
-/// 读起来像两段对话（用户原话「怎么你这个中间显示？」）。
-///
-/// 返回的是 itemId 集合：`_TurnView` 据此在那一条上方补一个 [AssistantHead]。
-/// **按"折叠后仍然可见的条目"算**：收起一轮时，被藏掉的那条（思考 / 工具）
-/// 不能是头像的落点 —— 那样头像会跟着过程一起消失，折叠后整轮就没有助手段了
-///（2026-10-23 widget 测抓到的）。
+/// 只有在遇到真人用户消息（`MessageRole.user`）时才重新开启下一段助手块，
+/// 连续多轮自主执行（工具调用、子任务唤醒、`/goal` 续跑等中间没有用户插话）
+/// 共享同一个助手头，不再反复出现多个 DeepSeek 标识。
+/// **按"折叠后仍然可见的条目"算**：被藏掉的过程不能让头跟着消失。
 Set<String> assistantHeadItemIds(List<ChatItem> visibleItems) {
   final out = <String>{};
-  int? run;
+  int? markedTurn;
   var marked = false;
   for (final item in visibleItems) {
-    // **只按"非空轮号变化"换段**：`turn == null` 的条目（`turn/end` 之后的
-    // `request/*` 之类记账事件）归当前段，不能把段打断 —— 否则同一轮里
-    // "思考(t1) → 记账(null) → 回答(t1)"会被切成两段、冒出两个头像。
-    final turn = item.turn;
-    if (turn != null && turn != run) {
-      run = turn;
-      marked = false;
+    if (item is MessageItem &&
+        item.role == MessageRole.user &&
+        !item.steering) {
+      // 只有真正开启新一段对话的用户消息才重新起头；同轮插话或同轮内同 seq 项不重置。
+      if (item.turn == null || item.turn != markedTurn) {
+        marked = false;
+      }
+      continue;
     }
     if (marked || !isAssistantSide(item)) continue;
     out.add(item.itemId);
     marked = true;
+    markedTurn = item.turn;
   }
   return out;
+}
+
+/// 末尾流式条（`LiveAssistantTurn`）是否需要画助手头。
+///
+/// 与 [assistantHeadItemIds] 共用同一判据：若最后一个非插话用户消息之后
+/// 已经出现过助手侧条目（思考 / 工具 / 上一段文本），则流式尾不重复画头。
+bool shouldShowLiveAssistantHead(List<ChatItem> visibleItems) {
+  for (var i = visibleItems.length - 1; i >= 0; i -= 1) {
+    final item = visibleItems[i];
+    if (item is MessageItem &&
+        item.role == MessageRole.user &&
+        !item.steering) {
+      return true;
+    }
+    if (isAssistantSide(item)) return false;
+  }
+  return true;
 }
 
 /// 可折叠的轮号集合（UI 用它决定哪些收口行要画箭头）。

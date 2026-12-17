@@ -29,33 +29,44 @@ import 'package:flutter_test/flutter_test.dart';
 import 'fake_sync_client.dart';
 
 void main() {
-  group('字号角色表（照 DSH 的派生）', () {
-    test('默认档：与改造前手写的字面量逐个相同', () {
+  group('Phase 1 三档字号基准', () {
+    test('正文 / 界面 / 元数据基准分别为 15 / 13.5 / 12', () {
       const type = DshType.standard;
-      expect(type.body, 14);
-      expect(type.bodyLine, 24);
-      expect(type.secondary, 13);
+      expect(type.body, 15);
+      expect(type.secondary, 13.5);
+      expect(type.caption, 12);
+    });
+
+    test('Material 文本主题与语义字号角色一致', () {
+      final theme = DshTheme.dark();
+      expect(theme.textTheme.bodyMedium?.fontSize, 15);
+      expect(theme.textTheme.bodySmall?.fontSize, 13.5);
+      expect(theme.textTheme.labelSmall?.fontSize, 12);
+    });
+  });
+
+  group('字号角色表', () {
+    test('默认基准固定为三档正文角色及独立标题阶梯', () {
+      const type = DshType.standard;
+      expect(type.body, 15);
+      expect(type.bodyLine, closeTo(24.6, 0.001));
+      expect(type.secondary, 13.5);
       expect(type.secondaryLine, 20);
+      expect(type.caption, 12);
       expect(type.h1, 21);
       expect(type.h1Line, 30);
       expect(type.h2, 19);
       expect(type.h2Line, 28);
       expect(type.h3, 18);
       expect(type.h3Line, 26);
+      expect(DshType.code, 12);
     });
 
-    test('secondary 的四档（10→9 / 14→13 / 15→13 / 22→20）', () {
-      expect(const DshType(10).secondary, 9);
-      expect(const DshType(14).secondary, 13);
-      expect(const DshType(15).secondary, 13);
-      expect(const DshType(22).secondary, 20);
-      expect(const DshType(22).secondaryLine, 20 + (20 - 13));
-    });
-
-    test('标题阶梯跟着同一个 delta', () {
-      expect(const DshType(22).h1, 21 + 8);
-      expect(const DshType(10).h2, 19 - 4);
-      expect(const DshType(18).h3, 18 + 4);
+    test('数字角色启用等宽数字 OpenType 特性', () {
+      expect(
+        DshType.tabularFigures,
+        contains(const FontFeature.tabularFigures()),
+      );
     });
   });
 
@@ -138,15 +149,15 @@ void main() {
       expect(at13, greaterThan(at10 * 1.15), reason: '等比放大真的生效');
     });
 
-    testWidgets('用户气泡：390dp / 1.3 不溢出、基准字号不被改', (tester) async {
+    testWidgets('用户气泡：390dp / 1.3 不溢出、正文基准字号为15', (tester) async {
       const text =
           'A very long single line of english words that must wrap inside '
           'the bubble instead of overflowing the right edge.';
       await pumpAt(tester, 1.3, const UserTurn(text));
       expect(tester.takeException(), isNull);
-      // 基准字号仍是 14（角色表没被改），实际渲染由 `TextScaler` 放大。
+      // 正文基准 15，实际渲染由系统 × App `TextScaler` 放大。
       final widget = tester.widget<Text>(find.text(text));
-      expect(widget.style?.fontSize, 14);
+      expect(widget.style?.fontSize, 15);
     });
   });
 }

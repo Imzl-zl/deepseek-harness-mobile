@@ -21,9 +21,9 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 const connectorRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const workspaceRoot = path.dirname(connectorRoot)
 const versions = [
-  { dsh: '0.2.2-rc.5', cordis: '4.1.0', schemastery: '3.19.0' },
-  { dsh: '0.3.0-rc.1', cordis: '4.2.0', schemastery: '3.20.0' },
-  { dsh: '0.3.0-rc.2', cordis: '4.2.0', schemastery: '3.20.0' },
+  { dsh: '0.3.0-rc.1', cordis: '4.2.1', schemastery: '3.20.1' },
+  { dsh: '0.3.0-rc.2', cordis: '4.2.1', schemastery: '3.20.1' },
+  { dsh: '0.3.0-rc.3', cordis: '4.2.1', schemastery: '3.20.1' },
 ]
 const connectorManifest = JSON.parse(await readFile(path.join(connectorRoot, 'package.json'), 'utf8'))
 const artifactPath = path.join(connectorRoot, 'lib', 'index.js')
@@ -53,13 +53,11 @@ function installHost(directory, host) {
     `@deepseek-ai/dsh-api-settings-controller@${host.dsh}`,
     `@deepseek-ai/dsh-session@${host.dsh}`,
     `@deepseek-ai/dsh-session-projection@${host.dsh}`,
+    `@deepseek-ai/dsh-session-store@${host.dsh}`,
+    `@deepseek-ai/dsh-agent-loop-testkit@${host.dsh}`,
     `@deepseek-ai/cordis@${host.cordis}`,
     `@deepseek-ai/schemastery@${host.schemastery}`,
   ]
-  if (host.dsh !== '0.2.2-rc.5') {
-    specs.push(`@deepseek-ai/dsh-session-store@${host.dsh}`)
-    specs.push(`@deepseek-ai/dsh-agent-loop-testkit@${host.dsh}`)
-  }
   const args = [
     'install', '--no-save', '--package-lock=false', '--ignore-scripts',
     '--no-audit', '--no-fund', '--no-progress', ...specs,
@@ -101,32 +99,21 @@ function probeModelServices() {
 
 async function probeSessionProjection(directory, host) {
   const cordis = await importPackage(directory, '@deepseek-ai/cordis')
-  const sessionPackage = await importPackage(directory, '@deepseek-ai/dsh-session')
-  const storePackageName = host.dsh === '0.2.2-rc.5'
-    ? '@deepseek-ai/dsh-session'
-    : '@deepseek-ai/dsh-session-store'
-  const storePackage = storePackageName === '@deepseek-ai/dsh-session'
-    ? sessionPackage
-    : await importPackage(directory, storePackageName)
+  const storePackage = await importPackage(directory, '@deepseek-ai/dsh-session-store')
   const projectionPackage = await importPackage(directory, '@deepseek-ai/dsh-session-projection')
+  const sessionTestkit = await importPackage(directory, '@deepseek-ai/dsh-agent-loop-testkit')
   assert.equal(typeof cordis.Context, 'function', 'host Cordis package must export Context')
-  assert.ok(storePackage.default, `${storePackageName} must export the SessionStore plugin`)
+  assert.ok(storePackage.default, '@deepseek-ai/dsh-session-store must export the SessionStore plugin')
   assert.ok(projectionPackage.default, 'host SessionProjectionRegistry plugin must be exported')
+  assert.equal(typeof sessionTestkit.MemorySessionDataService, 'function', 'new SessionStore requires the real test data provider')
+  assert.equal(typeof sessionTestkit.createLiveSession, 'function', 'testkit must create a Store-owned live Session')
 
   const ctx = new cordis.Context()
-  let sessionTestkit
-  if (host.dsh !== '0.2.2-rc.5') {
-    sessionTestkit = await importPackage(directory, '@deepseek-ai/dsh-agent-loop-testkit')
-    assert.equal(typeof sessionTestkit.MemorySessionDataService, 'function', 'new SessionStore requires the real test data provider')
-    assert.equal(typeof sessionTestkit.createLiveSession, 'function', 'testkit must create a Store-owned live Session')
-    await ctx.plugin(sessionTestkit.MemorySessionDataService)
-  }
+  await ctx.plugin(sessionTestkit.MemorySessionDataService)
   await ctx.plugin(storePackage.default)
   await ctx.plugin(projectionPackage.default)
   await new Promise((resolve) => setImmediate(resolve))
-  const session = host.dsh === '0.2.2-rc.5'
-    ? ctx.sessions.create()
-    : await sessionTestkit.createLiveSession(ctx, { id: 'host-compat-probe-session' })
+  const session = await sessionTestkit.createLiveSession(ctx, { id: 'host-compat-probe-session' })
   const snapshot = ctx.sessionProjections.snapshot(session)
   assert.ok(snapshot && typeof snapshot === 'object', `DSH ${host.dsh} must return a projection snapshot`)
   assert.ok(Object.hasOwn(snapshot, 'values'), `DSH ${host.dsh} snapshot must expose values`)
@@ -161,20 +148,12 @@ async function verifyHost(host) {
   ctx.provide('llm', probeModelServices())
   ctx.provide('agentDefaultModel', { currentSelection: () => ({ provider: 'default-provider', model: 'default-model' }) })
 
-  let catalog
-  if (host.dsh === '0.2.2-rc.5') {
-    assert.equal(typeof sessionPrototype.modelCatalog, 'function', 'rc5 catalog must be owned by SessionController')
-    const controller = new sessionApi.SessionController(ctx, {})
-    catalog = await controller.modelCatalog()
-    console.log('  model catalog: called real SessionController.modelCatalog()')
-  } else {
-    assert.equal(sessionPrototype.modelCatalog, undefined, '0.3 must remove the old SessionController catalog entry')
-    const settingsApi = await importPackage(directory, '@deepseek-ai/dsh-api-settings-controller')
-    assert.equal(typeof settingsApi.ModelController?.prototype.catalog, 'function', '0.3 catalog must move to ModelController')
-    const controller = new settingsApi.ModelController(ctx)
-    catalog = await controller.catalog()
-    console.log('  model catalog: called real ModelController.catalog()')
-  }
+  assert.equal(sessionPrototype.modelCatalog, undefined, '0.3 removes the old SessionController catalog entry')
+  const settingsApi = await importPackage(directory, '@deepseek-ai/dsh-api-settings-controller')
+  assert.equal(typeof settingsApi.ModelController?.prototype.catalog, 'function', '0.3 catalog lives on ModelController')
+  const controller = new settingsApi.ModelController(ctx)
+  const catalog = await controller.catalog()
+  console.log('  model catalog: called real ModelController.catalog()')
   const serializedCatalog = JSON.stringify(catalog)
   assert.ok(serializedCatalog.includes('host-compat-probe'), 'catalog must retain provider from real API call')
   assert.ok(serializedCatalog.includes('catalog-model'), 'catalog must retain model from real API call')

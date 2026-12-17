@@ -2,6 +2,11 @@
 
 Status: implemented
 
+> **被取代（2026-12-13，Phase 2）**：「统计条单行 + 横向滚动」这一项已由
+> `.agents/notes/implemented/2026-12-13-mobile-ui-phase2-topbar-and-stats-line.md` 取代 ——
+> 三枚横滑药丸改成输入卡下方**一行居中纯文字**（零横滑，手机只留速度 / 缓存命中 / 上下文）。
+> 本篇的其余结论（计数 chip 进顶栏、全文本退进 aria）仍然有效。本篇永久冻结。
+
 ## Problem
 
 用户 2026-10-17 真机反馈（原话）：

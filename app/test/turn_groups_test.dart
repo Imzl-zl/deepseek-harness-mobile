@@ -355,6 +355,29 @@ void main() {
       final visible = applyTurnCollapse(groups, isExpanded: (_) => true);
       expect(assistantHeadItemIds(visible), isEmpty);
     });
+
+    test('连续多轮自主执行（中间没有新用户消息）只画一个助手头，且流式尾不重复画头', () {
+      final items = [
+        start(1, 1),
+        user(2, '帮我修 bug'),
+        tool(3, 'read'),
+        answer(4, '先看下代码'),
+        process(1, 5),
+        // 第二轮由工具/子任务/目标续跑触发，没有新的真人用户消息
+        start(2, 6),
+        tool(7, 'edit'),
+        answer(8, '改完了'),
+        process(2, 9),
+      ];
+      final groups = buildTurnGroups(items);
+      final visible = applyTurnCollapse(groups, isExpanded: (_) => true);
+      expect(assistantHeadItemIds(visible), {'t:3'});
+      expect(shouldShowLiveAssistantHead(visible), isFalse);
+
+      // 新的真人用户提问之后才允许下一个流式尾或助手消息重新画头
+      final afterUser = [...visible, start(3, 10), user(11, '再测一下')];
+      expect(shouldShowLiveAssistantHead(afterUser), isTrue);
+    });
   });
 
   group('折叠藏什么', () {

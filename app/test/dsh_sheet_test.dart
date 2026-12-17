@@ -14,6 +14,7 @@ library;
 
 import 'package:dsh_mobile/theme/dsh_colors.dart';
 import 'package:dsh_mobile/theme/dsh_theme.dart';
+import 'package:dsh_mobile/ui/dsh_glass.dart';
 import 'package:dsh_mobile/ui/dsh_sheet.dart';
 import 'package:flutter/material.dart' hide ConnectionState;
 import 'package:flutter_test/flutter_test.dart';
@@ -24,6 +25,45 @@ Widget _wrap(Widget child) => MaterialApp(
 );
 
 void main() {
+  testWidgets('固定外壳玻璃有裁剪、高光描边且描边不吞点击', (tester) async {
+    var taps = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: DshTheme.dark(surfaceAlpha: 0.8),
+        home: Scaffold(
+          body: Center(
+            child: DshGlass.lightweight(
+              borderRadius: BorderRadius.circular(16),
+              child: SizedBox(
+                width: 120,
+                height: 44,
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () => taps += 1,
+                  child: const Center(child: Text('glass action')),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    expect(find.byType(BackdropFilter), findsOneWidget);
+    expect(find.byType(ClipRRect), findsOneWidget);
+    expect(
+      find.byWidgetPredicate(
+        (widget) =>
+            widget is DecoratedBox &&
+            widget.decoration is BoxDecoration &&
+            (widget.decoration as BoxDecoration).border != null,
+      ),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('glass action'));
+    expect(taps, 1);
+  });
+
   group('§7.9 选择类列表的行结构', () {
     testWidgets('勾位**恒占位**：选中与不选中时，名称右边界不动', (tester) async {
       // 这是 §7.9 的核心断言（原型 `verify-picker.mjs` 也测这个）。

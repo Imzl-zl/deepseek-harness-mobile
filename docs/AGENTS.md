@@ -26,6 +26,8 @@
 | `plugin-and-jobs-notes.md` | 插件体系与后台任务的移动端边界(含插件页为何无法通用渲染、Schemastery 过线范围) |
 | `standalone-mode-notes.md` | 本机运行模式(不连电脑)调研与设计草案 |
 | `subsystems/remote-channel.md` | 远程通道子系统规范:信封、配对与鉴权、端到端加密、修订号与恢复语义、存储边界、推送与前台优化 |
+| `subsystems/adaptive-layout.md` | 手机与平板自适应布局:手机 3 Tab 壳、768dp 平板 296dp 常驻分栏、首页双视图、统一会话面板 Sheet 与底部 Dock 收敛 |
+| `cookbook/ui-redesign-v3-plan.md` | 全端 UI 重构 v3（Crisp Ocean Craft）执行方案:手机 3 Tab + 平板双栏 + 电脑端插件弹框的视觉规范与 Phase 0–6 切片 |
 | `channel-review-notes.md` | 远程通道方案评审:优越性对照、DSH 侧关键事实与行号、协议待补六条、平台侧事实、可复现实测与证据等级 |
 | `mobile-surface-roadmap.md` | 移动端界面接线路线图:不变量(手机=Web 的接口透传,不重新设计)、三扇门、全景清单、接线顺序、单方法接线清单、已知陷阱 |
 | `subsystems/connector-and-relay.md` | 电脑侧桥接与中转的落地设计:工程配置与版本基线、目录与生命周期、存储 schema、中转接口与限流、里程碑 |
@@ -34,11 +36,12 @@
 | `cookbook/channel-bootstrap.md` | 开工实操:从零到真机连通的编号步骤与精确验证命令 |
 | `cookbook/relay-on-a-server.md` | 在服务器上用 Docker 跑中转(公网 wss):令牌签发、compose、Caddy、连接器与手机两端验证 |
 | `cookbook/direct-p2p.md` | 不经服务器:两条路(Tailscale 打洞 / 公网 IPv6)、如何证实真在点对点、为什么 App 不内置打洞 |
+| `cookbook/mobile-tablet-ui-redesign.md` | 手机与平板 UI 重构实施手册:技术栈红线、尺寸棘轮策略、全元素规格、Phase 0–5 切片与验收门禁 |
 | `subsystems/app-platform-boundaries.md` | 手机端多端边界:核心零平台分支、平台实现只住 `lib/platform/`、可机械判定的边界规则与校验命令 |
 | `subsystems/blank-session-hero.md` | 新会话页(blank 会话的 hero):落到这一屏的条件、结构、三样数据与标签链、写路径、有意偏离、验证 |
 | `subsystems/subagent-page.md` | 子智能体页:目录树(直接子级 + 展开才懒加载)、三态、行规格、子会话头部条与切换、一次性/未知的只读状态框、已知差异 |
 | `subsystems/agent-team.md` | 共享任务板与开关(Agent Teams):`agentTeam` 投影形状、哪三样是宿主的判断、tab 与开关何时出现、子会话为何是空板、界面规格、`team.setEnabled` 的写法与边界 |
-| `subsystems/trajectory-page.md` | 轨迹页:每轮一行的数据面(turnOutline + 本轮用时)、迷你条编码、条目详情 sheet、为什么没有甘特/调用明细、有意偏离 |
+| `subsystems/trajectory-page.md` | 轨迹页:每轮一行、10dp 三泳道与常驻图例、投影数据与详情 sheet |
 | `subsystems/input-focus.md` | 输入焦点:输入法只许用户点输入框引起、五个页面级转换点的收口、判据与已知副作用 |
 | `subsystems/session-ordering.md` | 会话与项目的顺序:谁拥有(会话=电脑侧、Web=浏览器本地)、拖动反馈规格(插入线/扫到即显示/松手提交最后格)、边界 |
 | `subsystems/running-cues.md` | 运行中动效:扫光参数(1.5s/0.3s/steps48/105°)、运行条与活时钟、"在跑吗"的事件流判据、有意不做 |
@@ -49,7 +52,8 @@
 | `subsystems/usage-page.md` | 用量页:一页五块(总量+构成条 / 四格分项 / 7·30·90 天活动热力图 / 可折叠项目段 / 扁平兜底)、`usage.summary` 的字段与口径去向(总量读列表行提示、按天活动按窗口另拉)、与 rikkahub 形态的两处有意偏离、已知边界 |
 | `subsystems/notifications.md` | 通知与后台保活:起服务的三条判据(后台 + 通知权限 + 服务态)、前台服务类型为何是 `remoteMessaging`、三类提醒的触发源与"审批可直接答"、撤销口径、`dsh/notifications` 通道、渠道归属、已知边界 |
 | `subsystems/composer-mentions.md` | 输入栏的候选面板(`@` / `/`):四种候选与插入文本、触发判据三条(与宿主 `TEXT_REF_RE` 对齐)、面板形状(浮层/分组/列表行/图标三档)、drill 与面包屑的判据、底部预算给出的高度上限、三态、通道层参数、能力位与已知边界 |
-| `subsystems/attachments.md` | 图片附件:选图这条链、两条上限与两个主人(宿主 `imageLimits` 投影 / 通道层单帧预算)、明确不判的两条(像素与长边)、已知边界 |
+| `subsystems/attachments.md` | 图片附件:上行选图/手机侧压缩、两条上限与两个主人、明确不判的两条、下行 `attachment.read` 回看与缩略图/lightbox | |
+| `subsystems/html-preview.md` | HTML 沙箱预览:对话代码块与文件页入口、Android 原生 WebView 离线沙箱边界、未接入平台的明示 |
 | `subsystems/files-page.md` | 文件页:工作区目录浏览 + 文本分页预览、路径规则(相对工作区、`scope` 走宿主 lookup)、不接 `readBytes` 与工作区 `changes` 流、三态与已知边界 |
 | `subsystems/changes-card.md` | 改动卡:数据来自桌面 `workspace/changes` 记录、条目身份按轮、标题/行/折叠/截断规则、三态、能力位与已知边界 |
 | `subsystems/session-fork.md` | 分支:坐标是收口 seq、`session.fork` 的请求/应答、标题后缀规则、别名与列表刷新、失败与重复点击 |

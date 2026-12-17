@@ -10,7 +10,7 @@
 
 - **手机负责控制,电脑负责执行。** 不是云端远控电脑;会话、任务在电脑本地跑,手机通过插件转发看进度、发消息、审批。
 - **通用插件、多用户**(非纯自用)。
-- **体验优先**:原生级手感 + 三端(iOS / 安卓 / 鸿蒙)视觉规格一致 + 视觉与 DSH 一模一样。
+- **体验优先**:原生级手感 + 三端(iOS / 安卓 / 鸿蒙)视觉规格一致 + 立足 DSH 真实能力与术语的原创移动视觉系统 **Crisp Ocean Craft（深海极简工程美学）**。
 - **不做**(第一版):Admin、账单、知识库、MCP/Skill 的复杂编辑(与 DEEIX 移动端边界一致,见其 `docs/ARCHITECTURE.md`)。
 - **应用名 = `DeepSeek Harness`**,定义一处(`app/lib/ui/dsh_brand.dart` 的 `kAppName`)、
   显示六处:安卓 `android:label`(原生资源里手写同一串)、iOS `CFBundleDisplayName`、
@@ -26,30 +26,28 @@
 
 ---
 
-### 渲染策略:是 DSH,但更精致
+### 渲染策略:原创深海极简（Crisp Ocean Craft），语义锚定 DSH
 
-DSH 桌面的内容渲染偏朴素,移动端要更好看。原则分两层,避免"改到不像 DSH":
+DSH 桌面是宽屏工程工作台，移动端放开「逐像素照搬桌面皮肤」的束缚，建立原创的 **Crisp Ocean Craft** 视觉系统，同时把能力与语义牢牢锚定在 DSH 真实协议上：
 
-- **保持一致(照搬 DSH)**:主题 token(§5)、配色、信息架构、页面结构、术语、状态语义 —— 一眼就是 DSH。
-- **可以更精致(借 rikkahub / DEEIX)**:Markdown 排版、代码块(语法高亮/复制/折叠/横滑)、消息气泡与间距、流式打字动效、图片/附件卡、加载骨架、手势与过渡。质感往上提,但只用 DSH 的色板和圆角,不引入异色。
+- **语义守恒（严格来自 DSH）**：信息真值、术语（如 `标准模式` / `聊天模式` / `PTC 模式` / `极简模式` / `创造模式`）、状态语义、权限与审批边界、统一「会话面板」分组（`ui-session-panel`）全部 100% 源自 DSH 真实协议与投影，严禁伪造任何字段或假 0。
+- **视觉升级（原生移动工程美学）**：DeepSeek 深海蓝核心强调色、冰川白画布与黑曜石深色双主题、无框轻步骤披露、冰蓝行内代码胶囊、柔和弥散阴影与轻液态玻璃固定外壳；杜绝框套框、通栏硬底线、输入框滚动条与社交 IM 彩色圆头像。
 
-一句话:**视觉基调和骨架跟随 DSH,渲染质感对齐 rikkahub / DEEIX 的水准。**
+一句话:**DSH 决定「真实能力与术语」，Crisp Ocean Craft 决定「移动原生质感」。**
 
 ### 移动端交互与布局规范(不是把桌面缩小)
 
-DSH 桌面是宽屏、鼠标 hover、信息密集。移动端**皮肤跟 DSH,交互壳按手机习惯重构**:
+移动端按手机与平板的触控习惯组织交互壳：
 
-- **触摸目标 ≥ 44×44pt(iOS)/ 48dp(安卓)**:图标按钮、列表行、tab 都要够大点得中。内容字号仍按 DSH(正文 13、可调),但**可点区域独立放大**,不跟着字号缩。
-- **拇指热区**:高频操作(发送、新建、审批、切模型)一律**底部锚定**;顶部只放返回/标题/更多。
-- **聊天即主页 + 抽屉**(照 rikkahub `ChatPage.kt` 的 `ModalNavigationDrawer`):主屏就是当前会话,左上角 ☰ 开**抽屉**看会话历史/新建/设备/进设置;`新建` 在顶栏图标。这是成熟 AI 聊天 App 的主流做法,比"列表优先 + 底部导航"更顺手;大屏用永久抽屉。
-- **底部 sheet 替代 popover / tooltip**:会话统计 / Token / 上下文、模型+权限选择、消息操作、轮次大纲,全部从底部滑出(可拖拽高度)。
-- **手势**:列表左滑归档;**长按行拖动排序**（行尾「…」出置顶 / 上移 / 下移 / 归档菜单）;`对话 ⇄ 轨迹` 左右滑切换;下拉刷新会话列表;消息**长按**出操作菜单(替代桌面 hover)。
-- **原生组件**:分段控件、bottom sheet、下拉刷新、SnackBar/Toast、系统级图片查看器(捏合缩放)、键盘感知(输入栏随键盘上移)。
-- **安全区**:适配刘海/灵动岛与底部 Home 指示条;输入栏、底部导航吃 safe-area inset,内容不被遮挡。
-- **一屏一焦点**:桌面并排的多栏(会话 + 侧栏 + 终端)在手机拆成可切换的独立页,不并排硬塞。
-- **反馈与动效**:点击涟漪/高亮、流式打字、骨架屏、过渡,用 Flutter 原生手感,别做出网页感。
+- **触摸目标 ≥44×44dp**：顶栏按钮、底栏 Tab、状态入口、输入区图标与展开钮的实际可点区域不随图标或字号缩小。
+- **拇指热区**：一级导航（手机 3 Tab 底栏）、发送、审批与输入区选项底部锚定；进入对话页/二级详情页自动收起底栏，避免与输入卡叠罗汉。
+- **浮层跟随入口**：全局 `+` 弹选项目新建 Sheet，筛选弹分组/排序/归档 Sheet，会话面板与统计详情用底部圆角 Sheet。
+- **手势**：列表左滑归档、长按拖动排序、下拉刷新；消息长按出操作菜单。所有核心入口都有显式按钮，手势只做快捷方式。
+- **原生组件**：分段控件、bottom sheet、下拉刷新、SnackBar/Toast、系统级图片查看器（捏合缩放）、键盘感知（输入栏随键盘上移）。
+- **安全区**：适配刘海/灵动岛与底部 Home 指示条；输入栏、贴边毛玻璃底栏吃 safe-area inset。
+- **一屏一焦点**：手机按「首页（项目 | 动态）→ 对话页 → 会话面板/详情」分层；平板 `≥768dp` 走 `LayoutBuilder` 常驻双栏。
 
-一句话:**DSH 决定"长什么样",手机习惯决定"怎么摸"。**
+一句话:**手机分层聚焦、平板双栏常驻，所有交互遵循原生触控直觉。**
 
 ---
 
@@ -124,29 +122,26 @@ dsh-mobile/
 
 ---
 
-## 5. 设计系统(从 DSH 源码抽取的真实 token → Flutter)
+## 5. 设计系统（Crisp Ocean Craft 双套 token → Flutter）
 
-来源:`deepseek-harness/packages/client/ui-theme/src/styles/design-platform.css` 的 `body[data-ds-dark-theme]` 等。以下为**深色**取值(DSH 默认深色)。
+移动端采用 **Crisp Ocean Craft（深海极简工程美学）** 浅/深双主题 token，作为对 DSH 桌面 `design-platform.css` 的**有意偏离**（原因：桌面低对比灰层与重 1px 边线在手机高反光屏与触控密度下显脏且层次弱）。所有 Flutter 界面只消费 `context.dshColors`（`app/lib/theme/dsh_colors.dart`），严禁裸 hex。
 
-### 5.1 颜色
+### 5.1 颜色（浅色主推 + 黑曜石深色）
 
-| 用途 | DSH alias | 值(hex) |
-|---|---|---|
-| 根背景 | `bg-base` | `#151517` |
-| 侧栏 | `sidebar-fill` | `#1B1B1C` |
-| 卡片/面板/主表面 | `bg-layer-1` | `#232324` |
-| 抬升表面 | `bg-layer-2` | `#2C2C2E` |
-| 最高表面/中性 chip | `bg-layer-3` / `module` | `#353638` |
-| 浮层/菜单(半透明) | `menu-surface` | `rgba(67,69,74,0.45)`,不透明近似 `#43454A` |
-| 分隔线 | `border-l1/l2/l3/l4` | 白 6% / 12% / 16% / 20%,常用 `0.5px` 发丝线 |
-| 主文字 | `label-primary` | `#F9FAFB` |
-| 次文字 | `label-secondary` | `#CFD3D6` |
-| 弱文字 | `label-tertiary` | `#ADB2B8` |
-| 说明文字 | `label-caption` | `#81858C` |
-| 强调蓝(accent) | `brand-primary-new` | `#5686FE` |
-| 业务蓝/焦点/链接 | `business-primary` / `link` | `#7AAAFF` |
-| 主按钮填充(深色近白) | `brand-primary` | `#F9FAFB`(文字用 `#0F1115`) |
-| hover / active 叠加 | — | 白 8% / 白 14% |
+| 语义角色 | 浅色（冰川白） | 深色（黑曜石） | 说明 |
+|---|---|---|---|
+| 根画布 / 侧栏 | `#F6F7FB` | `#0C0E13` | 首页底画布与平板左侧栏 |
+| 对话画布 | `#FFFFFF` | `#0C0E13` | 干净阅读面 |
+| 浮层白卡 / layer1 | `#FFFFFF` | `#141720` | 柔和弥散阴影，无重灰外框 |
+| 抬升表面 / layer2 | `#F0F2F7` | `#1C202B` | 深色配顶部 `0.5px` 极细高光 |
+| 用户气泡（底 / 字） | `#EEF2FF` / `#131B36` | `#1C2542` / `#EEF2FF` | 轻海蓝底，告别灰气泡 |
+| 分隔 / 描边 | `rgba(15,23,42,0.075)` | `rgba(255,255,255,0.085)` | 发丝级轻边，禁止通栏硬底线 |
+| 主 / 次 / 弱 / 说明文字 | `#10141F` / `#434B5C` / `#646E82` / `#8B95A8` | `#F2F4F8` / `#B6BFCE` / `#8792A6` / `#636D80` | 正文与常规说明对实际表面均须 ≥4.5:1 |
+| 深海蓝强调色 | `#3B5BFF`（柔底 10%） | `#5C7CFA`（柔底 17%） | DeepSeek 品牌识别色 |
+| 行内代码胶囊（底 / 字） | `#EEF2FA` / `#26439E` | `rgba(92,124,250,0.14)` / `#9DB5FF` | 冰蓝灰胶囊 |
+| 状态色（成功 / 警告 / 危险） | `#16A34A` / `#D97706` / `#DC2626` | `#22C55E` / `#F59E0B` / `#EF4444` | 各自配 10%–16% 柔底 |
+
+**对比度底线**：浅/深两套主题里的正文、次要、弱化、说明文字对其承载的实际不透明表面均由单测强制校验 **≥4.5:1**（若需微调说明色深浅，以通过 ≥4.5:1 为准）。
 
 ### 5.2 角色 / 徽标色(时间线、轨迹)
 
@@ -186,11 +181,12 @@ dsh-mobile/
 
 ### 5.5 圆角 / 字体 / 动效
 
-- 圆角:`xs 4 / sm 8 / md 12 / lg 16 / xl 20 / panel 28`;全圆胶囊 999。
-- 字号(weight size/line):body 默认 **13/20**;说明 11–12;标题 20/28、24/32;正文内容可缩放,默认 14。
-- 字体:Sans 含 `PingFang SC / Microsoft YaHei`;**等宽(代码/工具参数)**:`SF Mono / JetBrains Mono / Fira Code / Consolas`(故意不落 `monospace`)。
+- 圆角:`xs 4 / sm 8 / md 12 / lg 16 / xl 20 / composer 24 / panel 28`;全圆胶囊 999。
+- 字号基准见 `subsystems/type-scale.md`：正文 15、界面 / 按钮 / 披露行 13.5、元数据 12；标题沿用独立层级，系统字号与 App 四档倍率统一缩放，数值启用 `tabularFigures`。
+- 字体:Sans 含 `PingFang SC / HarmonyOS Sans SC / Microsoft YaHei`;**等宽(代码/工具参数)**:`SF Mono / JetBrains Mono / Fira Code / Consolas`(故意不落 `monospace`)。
 - 动效:`cubic-bezier(0.4,0,0.2,1)`,时长 0.1 / 0.2 / 0.3s。SegmentedControl 指示器 160ms 滑动。
-- **缺口**:阴影 elevation token(soft/prominent)DSH 引用上游 `deepsuite`,本仓库没有 → 需从运行态量或找设计平台要;暂用 Material 轻阴影占位并标 TODO。
+- **轻液态玻璃限域**：`BackdropFilter` 仅限小面积固定外壳（悬浮顶栏、悬浮输入卡、贴边底部导航、接管卡与弹出 Sheet）；正文、代码块、会话卡片与滚动子项保持实色高对比，禁止在滚动列表项挂 `BackdropFilter`。壁纸透明度规则见 `subsystems/appearance-wallpaper.md`。
+- **柔和弥散阴影**：卡片与悬浮输入卡使用轻柔弥散阴影（浅色低不透明冷灰影，深色配顶部 `0.5px` 极细高光），替代 1px 重灰外框。
 
 ### 5.6 diff 配色(代码变更,深色)
 
@@ -217,64 +213,56 @@ dsh-mobile/
 
 ---
 
-## 6. 信息架构(聊天即主页 + 抽屉,照 rikkahub)
+## 6. 信息架构（手机 3 Tab 壳 + 平板 `≥768dp` 常驻双栏）
 
-不是"列表优先 + 底部导航",而是成熟 AI 聊天 App 的主流结构(rikkahub `ChatPage.kt` 用 `ModalNavigationDrawer`):
-
-- **主屏 = 当前会话**(聊天页)。顶栏:**☰ 左抽屉 / 标题 / ● 连接状态点 / ⊕ 新建**。两个抽屉**都还能从边跟手拖出**:左缘 `drawer`、右缘 `endDrawer`,拖出区取 `min(28% 屏宽, 64dp)` —— 默认的 20px 太窄,而 vs 底部统计条的横滑会打架,所以有 64dp 硬顶;右缘另有一条 4×40 的**棒棒**当"这侧能划"的标识,**右抽屉开着时它消失**。与**系统返回手势**的冲突用官方 `View.setSystemGestureExclusionRects`(API 29+)解决 —— 只排除左右各 32×192dp 的**上半屏**边带(`platform/gesture_exclusion.dart`),下半屏整条留给系统。
-- **左侧抽屉** = 会话历史(搜索/切换/置顶/**拖动排序**/归档,按**工作区可折叠**分组,组头常显会话数)+ 新建 + 设备与中转连接状态 + 底栏四个出口**文件 / 归档 / 用量 / 设置**。大屏(横屏/平板)用**永久抽屉**常驻左侧。
-  - 置顶 / 组内排序 / 工作区排序走 Host 的四条 `workspace.*` 方法（契约 §5.7：`insertSessionBefore` / `insertBefore` / `pin` / `unpin`），置顶项只在**各自分组**内领先。
-  - **排序手势 = 拖动**（2026-10-21 用户原话「会话和工作区都可以拖拽换位置而不是弹框啊」）：长按行或项目头起拖，落到目标的上半/下半决定插在它前/后；跨置顶分区不接受（与 Web 的 `drag.pinned === node.pinned` 同一条）。行尾「…」保留菜单（置顶/上移/下移/归档），长按不再开菜单 —— 两个手势不能抢同一个动作。取舍见 `.agents/notes/implemented/2026-10-21-drawer-drag-and-counts.md`。
-- **归档面**(2026-10-16 接上 `workspace.archive` / `unarchive` + 抽屉底栏「归档」):归档过的会话**默认不列**(照 Web 的默认过滤档,`ui-workspace/src/client/tree.ts:247-248`);它们在底栏「归档」那张列表里,行上只有「取消归档」——已归档的**不能直接打开**(DSH 同一条:`toast.archivedNotOpenable`)。左滑归档一个**还在跑**的会话时宿主会拒(`workspace/session-active`),界面弹「停止并归档」(照 Web 的门,`ui-workspace/src/client/index.ts:190-208`)。
-- 设置 / 用量 / 归档 是从抽屉进入的**独立页**(路由栈),不并排硬塞。**文件没有独立页**(看右抽屉的「文件」面板);**终端只存在于电脑侧**。
+- **手机（`<768dp`）**：一级导航为**贴边原生毛玻璃 3 Tab 底栏（`会话` / `电脑` / `设置`）**；进入对话页、Diff、轨迹、用量、插件等二级页面时底栏自动收起，不与输入卡叠罗汉。
+- **平板（`>=768dp`）**：用 `LayoutBuilder` 可用宽度切到**左侧常驻 `296dp` 导航栏**（顶部主机快切 + 项目/动态双视图会话列表 + 底部电脑/设置入口）+ **右侧圆角浮起主画布**（消息流 `maxWidth: 720dp` 居中），右侧画布不重复摆电脑选择器。
+- **导航真值共享**：电脑目录直接读 `PairingStore.hosts()`，会话来自既有 `HostSessions` 池化切换，严禁复制第二份清单或状态。工作区沿用既有折叠、置顶、watermark 与排序语义。
+- **统一「会话面板」Sheet**：1:1 对齐 DSH 0.3 `ui-session-panel`，单张底部圆角 Sheet 整合 **环境（目录 / 分支 / 本地变更 `+N -M`）+ 子智能体 + 后台任务**，右上角直达执行轨迹；详情见 `subsystems/adaptive-layout.md`。
+- 终端只存在于电脑侧；用量、插件、文件与 Diff、轨迹均为独立页面或 Sheet，全面统一 Crisp Ocean Craft 卡片规范。
 
 ---
 
 ## 7. 逐屏设计
 
-### 7.1 会话列表(首页)
+### 7.1 会话首页（项目 | 动态）与电脑 Tab
+
+- **会话首页顶栏**：`深海蓝鲸标 + 原生分段 [项目 | 动态] + 搜索 / 筛选 / 实心深海蓝 +`。
+- **当前主机状态条**：位于顶栏下方，显示 `● 主机名 · 延迟/线路`（点击可切主机）+ `运行中 N` / `待审批 N` 快筛胶囊（有待处理时高亮）。
+- **项目视图**：按工作区折叠的白卡分组，组头自带 `···`（重命名 / 归档全部 / 删除）与 **`+` 组内直建新会话**，保留 watermark 展开与手动排序。
+- **动态视图**：按时间流排列的单列表，每行首部仅留极简状态呼吸点，预览首部挂低饱和**冰蓝工作区微标签**。
+- **全局 `+` 与「筛选」Sheet**：点全局 `+` 弹「选择项目新建会话 Sheet」（带搜索与最近使用置顶）；点「筛选」弹「分组 / 排序（最近更新·手动）/ 归档筛选（隐藏·全部·仅归档）Sheet」。
+- **电脑 Tab（`hosts_tab_page`）**：展示已配对电脑卡片（当前连接高亮、局域网/P2P/中转线路、延迟、DSH 宿主版本）+ 扫码配对 `+` + 进入 `connection_mode_page`；维持**任意状态 ≤2 步可达「重新配对」**。
+
+### 7.2 会话详情 · 对话与悬浮输入卡
 ```
-┌──────────────────────────┐
-│ ☰  会话           ⊕ 新建 │
-│ [活跃] [归档] [设备]      │  分段(AA: Active/Archived/Devices)
-│ 🖥 我的电脑 · 已连接 🟢   │  中转连接状态条(离线要显眼)
-│ ● 会话标题                │
-│   claude-opus · 3分钟前   │
-│   1轮 · 516 tok/s     ›  │  卡片带迷你指标
-└──────────────────────────┘
+┌────────────────────────────────┐
+│ ← 标题 · ● 主机·工作区  面板 N │  左对齐轻玻璃顶栏
+│  助手：Markdown + 冰蓝行内代码  │  正文保持实色
+│  ▸ 已完成 N 步过程 · Xs        │  无框轻步骤披露
+│  ┃ 变更审查 / 交付物卡          │  左深海蓝竖轨
+│ ┌────────────────────────────┐ │
+│ │ [附件轨(有附件才出现)]       │ │  ★ 附件在输入卡片内部上方
+│ │ 输入消息…(无滚动条)          │ │  ★ 文字独占一行
+│ │ ＋ 权限 模型·等级 思考  ↑   │ │  ★ 左组去描边 / 右圆深海蓝主键
+│ └────────────────────────────┘ │
+│ ● 主机名      tok/s · 缓存 · ◯ │  左主机切换 / 右真实 DSH 遥测
+└────────────────────────────────┘
 ```
 
-### 7.2 会话详情 · 对话
-```
-┌──────────────────────────────┐
-│ 标题(≤140,13px,省略) 👥3 ☑2 ● ⊕ │ 顶栏一行:☰ / 标题 / 计数 chip / ● / ⊕
-│ [对话]   轨迹                │  顶部分段(对应 conversation.view: chat/trajectory)
-│  用户气泡(右)                │
-│  助手:Markdown + 代码块      │  复用 DSH 渲染规格
-│  ▸ 工具 glob …(折叠卡)       │  工具调用默认折叠
-│──────────────────────────────│
-│ ┌──────────────────────────┐ │
-│ │ [附件轨(有附件才出现)]     │ │  ★ 附件在输入卡片**内部**上方
-│ │ 输入消息…                 │ │  ★ 文字独占一行
-│ │ ＋ 权限 模型·等级      ↑ │ │  ★ 左一组 / 右只有发送(手机主流,偏离桌面)
-│ └──────────────────────────┘ │
-│ ⏱1轮 3步·20tok/s 🗄302K… ◔3% │  dock:统计在输入卡片**下面**(DSH InputBar.tsx:499),
-└──────────────────────────────┘  一行横滚(滑得到、不换行),点弹 sheet(7.4)
-```
+对话顶栏左对齐轻玻璃：`←` + 标题 + `● 主机 · 工作区` 轻副标 + 右侧清爽 **`面板 N`** 胶囊（撤去 `panelLeft` 图标）；子会话显示返回键 + 子智能体名切换器。正文流采用无框过程披露、冰蓝行内代码胶囊、左深海蓝竖轨「变更审查 / 交付物」卡与极简单行轮尾。
 
 **输入区的三条硬规则**(踩过坑,写死):
 
 1. **附件在卡片内部上方**,不是卡片外单独一行 —— 卡片外会被状态行和输入框夹住,视觉上像"被顶上去的一块"。
 2. **文字独占一行**,`＋` 和发送键**不进文字行** —— 否则占位符被迫折行、模型名被截成 `claude-...`。
-3. **控制行按手机主流排:左边一组(`＋` / 权限图标 / 模型 chip / 推理等级 chip),右边只有发送键。**
-   - **这是有意偏离 DSH 桌面结构**:桌面 `InputBar` 把模型放在 `.trailing`(右侧),和发送键一组;手机上主流是左侧集中、右侧单发送,所以不照抄。
-   - **权限在模型之前**:权限是这一轮的**约束**(先定能干什么),模型是**怎么干**。两者各是 34px 恒宽图标/chip —— 保证**长模型名不会挤走它们或发送键**。
-   - **推理等级是独立的一枚 chip**(只在有等级时出现):换模型与换等级是两个动作,挤在一枚 chip 里要点开才知道哪一半可点。
-   - 模型 chip 可压缩(名字长了省略号),上限是**左组剩余空间的 62%**(不是整行的 62% —— 权限与等级各占 34px,按整行算会把长模型名更早截断)。
-   - 权限名字与说明进 aria-label/title;**完全权限 / Auto review 用告警色**(`is-warn`)一眼看出当前是危险档。
-   - 后台任务不常驻输入栏,只看顶栏那一行里的计数 chip(§7.8)。
+3. **控制行按手机触控结构排**：左组为 `＋ / 权限 / 模型 chip / 思考程度独立 chip`，右组仅纯圆深海蓝发送或停止主键。
+   - **这是有意偏离 DSH 桌面结构**：桌面 `InputBar` 把模型放在 `.trailing`（右侧）；手机把控制项集中左侧，右侧只留主键。
+   - 权限在模型之前；思考程度独立成 chip（有等级才显）。模型名称可省略，宽度最多占**左组可用空间的 62%**。
+   - 控制行内部按钮去掉冗余白框描边，仅**完全权限 / Auto review 用柔红告警胶囊**(`is-warn`)一眼警示。
+   - 后台任务不常驻输入栏，统一收在顶栏 **`面板 N`** 入口的会话面板（§7.8）。
 
-**输入卡片的视觉分层**:卡片用 `--dsw-specific-input-major` + `--dsw-elevation-soft` 浮在页面上;输入栏外层与顶栏都不垫色带,顶栏只有 0.5px `border-l3` 下边线。
+**悬浮输入卡视觉**：`24dp` 大圆角柔光白卡（深色为抬升黑曜石 + `0.5px` 顶部高光）、禁用输入框滚动条、不给外层垫整宽色带。
 
 **发送模式**(排队 / 插话)是**偏好**,在设置页「通用」组选,输入栏不摆图标;运行中的模式由发送键(此时是**停止**)与它的 tooltip 体现。详见 `docs/settings-porting-notes.md` 的「繁忙时的发送行为」行。
 
@@ -296,7 +284,7 @@ dsh-mobile/
 **思考过程 / 附件 / 工具明细 / 插话标**(2026-10-17 补齐,形状照真实会话日志):
 
 - 助手消息的 `{type:'reasoning'}` 块渲染成可折叠的「思考过程」(默认收起);展开后正文**不封顶**,标题行**钉在列表顶部**(照 DSH 的 `position: sticky`,Flutter 侧的等价实现见 `subsystems/turn-groups.md` §4);
-- 用户消息的图片/文件块**计数显示**(读附件要 `session/attachment`,本期未接);
+- 用户消息的图片块渲染为缩略图(走 `attachment.read` 按需加载,点开全屏预览);非图片文件块仍计数显示;
 - 工具卡展开区显示**结果输出预览**;`metadata.diffs` hunks 折成 +N/−M 小计;
 - 轮次跑到一半插进去的用户消息带「插话」标(判据逐字移植 DSH `SteeringHistory`)。
 
@@ -344,10 +332,10 @@ dsh-mobile/
 
 **sheet 切 sheet 的返回栈约束**(踩过,安全相关):`openSheet` 内部**复用同一个 sheet 层**(`topLayer().kind === 'sheet'` 时不压新栈),`perm-set → 风险确认门` 这类"关一个 sheet 立刻开另一个"的路径**不要先 `closeSheet()`** —— `closeSheet` 会 `history.back()`,与 `openSheet` 的 `pushState` 交错后,晚到的 popstate 会按"层数自愈"把**刚打开的风险门**弹掉(等于确认门永远打不开)。只换 DOM 不压栈,是最稳的做法。
 
-### 7.3 会话详情 · 轨迹
+### 7.3 工作区检查器 · 轨迹
 ```
 ┌──────────────────────────┐
-│  对话   [轨迹]           │
+│ 工作区检查 · 轨迹        │
 │ 共 12 轮 · 已知用时 8 分… │  汇总行(有未加载的轮要说明)
 │ 第 12 轮      2 分 36 秒 ›│ ┐ 一轮一行,轮次为主
 │ ▓▓▓▓▓▓▓░░░░░░░░░░░░░░░░░ │ ┤ 迷你条 = 该轮/最长一轮,色见 5.2
@@ -359,90 +347,24 @@ dsh-mobile/
 甘特与「调用」明细要每步起止:事件里有 `time`(Web 就是客户端现算的),手机侧投影还没留起点 ——
 来源、缺哪一步与做法见 `subsystems/trajectory-page.md` §1。
 
-### 7.4 状态 chip → 三个底部 sheet(照搬 DSH 三浮层)
-```
-⏱ 会话统计            🗄 Token 用量           ◔ 上下文已用 34%
-模型用时  llmTime      缓存命中 cacheHit       ▓▓░░ ~32.6K/1M
-工具用时  toolTime     未缓存输入 input        系统提示词(灰)
-首token TTFT ttft      缓存读取 cacheRead      工具定义(紫)
-输出速度 TPS speed     缓存写入/输出 output    对话消息(蓝)
-```
-桌面 popover → 手机 bottom sheet,内容与 DSH 一致(源:`StatsPills` / `TurnUsagePanel` / `ContextMeter`)。
+### 7.4 底栏状态条与三合一详情 Sheet
 
-**数值全部来自投影,哪项没有数据就不摆那一行**(与 Web 的 `stats.llmMs > 0 && …` 同一个门)——
-2026-10-17 之前这三个 sheet 是写死的五个数(`12.4 / 3.8 / 420 / 516 / 1 · 3`),与电脑侧毫无关系。
-文案与 Web 逐字一致:用量 pill 是 `{total} tok · 缓存命中 {percent}%`
-(`locale.ts:78` 的 `stats.cacheHit`;合计 = `billedInput + output`,`StatsPills.tsx:295`);
-命中率用 Web 的 `formatCacheHitPercent`(**部分命中绝不四舍五入成 100**,补小数位直到诚实)。
-布局是**单行 + 横向滚动**:三项宽度都随数字变(四位数 token、三位数百分比、十几轮),
-411dp 真机上合计 **632.6dp**、可用仅 **391.4dp** —— 换行会让"哪一项掉到第二行"随数字漂,
-而缩字号最多省约 71dp,填不平 237dp 的差。横滚时读数**滑得到**(不是被裁掉),chip 的点击不受影响。
-上下文 chip 带 14px 小环(照 `ContextMeter.tsx:119-129`)。`简洁` 档(性能与用量偏好)只留
-速率与缓存命中两个读数(Web 的 `usePerformanceUsage === 'compact'`)。
+输入卡下方为一行无底色无边框的状态条，不横滑：左侧为 **`● 主机名`**（点击切电脑/线路），右侧为 100% 真实 DSH 遥测（手机：`tok/s · 缓存 % · ◯ 上下文 %`；平板：完整五项）。全零或无投影时右侧遥测收起不摆假 0；当主机与遥测均无内容时整行收起。
 
-### 7.5 设置 / 模型 / 插件
+点击遥测区打开三合一详情 Sheet：会话统计（模型用时 / 工具用时 / TTFT / TPS）、Token 四桶与缓存命中、上下文三段条。数值全部来自真实投影，缺失字段不渲染占位值。
+
+### 7.5 设置 / 用量 / 插件
 
 **逐项清单见 `docs/settings-porting-notes.md`**(42 项,每项带 DSH 源码 `路径:行号`、控件形态、取值来源、处置与理由)。本节只定原则与边界。
 
 **处置分四档**:搬(19)/ 只读(2)/ 不做(6)/ 必须分叉(15)。
 
-**一、DSH 的设置面是六个平面,不是一个页面**
-
-`settings.section` 只有五项:`account`(-10,仅已登录时注册)/ `general`(0)/ `models`(10)/ `plugins`(15)/ `agent-presets`(20)。**子智能体 / Agent 循环 / 终端 / 网页搜索不在设置页里** —— 它们注册在侧边栏 Plugins 面板的 `plugins.item` 上。插件安装/启停/卸载同样在侧边栏面板(`PANEL_ID='plugins'`),而设置页里的"内置插件"只是个只读清单外壳。手机端按这六个平面分别落页,不压成一页。
-
-**二、纯 UI 偏好:有意偏离 DSH,改存手机本地**
-
-外观 / 语言 / 字号 / 工作步骤展示 / 性能与用量 / 网页链接打开方式 / 繁忙时发送行为 —— 在 DSH 里这些**全部存电脑**(Host user-settings 文档),只有快捷键是本地。手机端把这七项改存**手机本地**,理由:它们只影响这台手机的呈现,下发到电脑既无意义也会和电脑上的设置互相覆盖。这是**有意偏离**,不是漏做。
-
-**三、模型与密钥(必须分叉)**
-
-连电脑模式下模型目录来自电脑;本机运行模式下手机自持(见 §13)。密钥按下面四条,由 DSH 源码结构强制:
-
-- 读半侧**结构上装不下密钥值**:`CredentialInfo` 只有 `configured`/`source`/`writable`,注释写明没有任何字段能承载值。
-- 写半侧**单向**:`credentials.set/unset` 有写无读,值只朝一个方向过线。
-- 因此手机**能加/改/删密钥,但拿不到密钥值**;改密钥只发新值(经中转端到端加密)。
-- bridge 侧照抄 DSH 既有方法名 `credentials.describe/set/unset` 与 `settings.describe/update/replace/mutate` 即可。
-
-**四、一个决定性约束:DSH 有意关闭了"非本机改设置"**
-
-DSH 客户端对**非 loopback** 的浏览器把持久化降级为 `memory`,该模式下**所有写操作被直接拒绝**,表单永久 `unavailable`。也就是说"从手机改电脑设置"在 DSH 当前设计里是**被有意关掉的路径**,不是漏做的接口。我们的 bridge 是 DSH 插件(有完整 ctx),可以绕开这一层直接调 `ctx.settings`,但必须知道:这不是"补个 RPC",而是**扩展一个 DSH 明确设了边界的面**,要按 `settings-write-path-integrity` / `config-boundaries` 的约束做,并接受 DSH 升级时被影响的可能。
-
-**五、配置状态有四种,不是"只读"两种**
-
-`readOnly`(本部署只读)/ `unavailable`(该插件当前未加载)/ `overridden` + 重置(已覆盖可恢复默认)/ `saveFailed`(保存失败)。手机端四态都要表达,尤其 `unavailable` —— 插件没加载是常见情况,不能显示成空表单。
-
-**六、bridge 现状与工作量**
-
-- **已有**:`settings-controller` 已实现完整 `settings.describe/update/replace/mutate` + `credentials.describe/set/unset`,**读半侧已按 secret 脱敏**。bridge 的主要工作是**转发**既有 Remote 方法,不是从零设计协议。
-- **落点**:`dsh-bridge/src/bridge-service.ts` 的 `static inject` 加 `settings` / `credentials`,并同步扩写路径白名单。
-- **注意契约与实现的落差**:`contracts/dsh-bridge/1.0/schemas/request.schema.json` 列了 `catalog.listAgentPresets`、`runtime.sync.*`,但当前 `dsh-bridge` 的 switch **未实现**(只在 `dsh-bridge-next`)。**别按契约枚举估工作量**,按实际要用的那份实现估。
-- `runtime.getConfig` 返回的是 **bridge 插件自身配置**,不是 DSH 用户设置,别误用。
-- 另有两条已确认落地:`session.steer`(插话)与 `session.startTurn`(排队)**都已实现** → "繁忙时发送行为"无需扩 bridge。
-
-**第一版设置页只做 5 组**:通用(含权限与 Session Log,视模式决定是否下发)、模型、内置插件、Agent 预设、关于/连接。逐组形态见下方"已落地形态"。
-
-**落地端实际落了三组 + 一块页顶连接块**(2026-12-08 收口):通用(工作步骤展示 / 性能与用量 / 繁忙时发送,三项全部**落手机本地**,是有意偏离)、模型(只读 + 拉取失败的 provider)、关于与连接(App 版本 + 电脑侧版本 + 设备短码);**页顶「当前连接」块点进「连接方式」页**(策略三档 + 地址列表 + 手动添加)—— 设置页**不再有**第二份「连接方式」行、端点管理卡与「连接状态」行(三处指向同一件事,且点行语义相反)。**账号 / 内置插件 / Agent 预设不进本版** —— 三者都要先扩连接器方法面(账号状态、插件清单、预设目录今天都没有查询方法),摆一行点下去只弹"还没做"的假入口比没有这一行更糟。判据 = **这一行点了真的有作用**。取舍见 `.agents/notes/implemented/2026-10-17-settings-page-v1-four-groups.md` 与 `implemented/2026-12-08-connection-mode-is-the-only-switch.md`。
-
-**导航顺序按 DSH `settings.section` 排序**:账号与余额(仅已登录时,order -10) → 通用设置(0) → 模型(10) → 内置插件(15) → Agent 预设(20)。手机额外的「关于与连接」在末尾;插件管理与自动化任务属于独立主面板,不混入设置组。依据:`packages/client/ui-settings-account/src/client/index.ts:289-296`、`ui-settings-general/src/client/index.ts:231-238`、`ui-settings-models/src/client/index.ts:138-148`、`ui-settings-plugins/src/client/index.ts:76-83`、`ui-agent-preset/src/client/index.ts:223-226`、`ui-schedule/src/client/index.ts:64-65`。
-
-**目标、任务清单和自动化任务是三种不同的会话能力**:
-
-- 目标:DSH `ui-goal/src/client/GoalBar.tsx:1-8,138-176` 挂在 `conversation.input.dock`,展示当前目标与阶段,提供暂停/恢复、内联编辑、清除;新建走 `/goal`,不在条上创建。手机这一版**变更也走 `/goal pause|resume|clear|edit <objective>` 斜杠命令**(DSH 那四个 `ctx.remote.goals.*` 不在本仓方法面上;CAS 的 id+revision 由宿主按当前状态取),规格见 `subsystems/goal-bar.md` §4。手机原型只模拟动作并标示演示,不把本地状态说成电脑已变更。
-- 任务清单:DSH `ui-conversation/src/client/skeleton/TodoPanel.tsx:65-108` 同样挂在输入区 dock,默认收起,点击标题展开;列表来自 `useProjection('todos')`,状态仅 pending/in_progress/completed。它是**只读进度**而非「自动化任务」,不能给每项虚构停止/删除按钮。
-- 自动化任务:DSH `ui-schedule/src/client/TaskManagerPage.tsx:99-211` 是独立主面板(schedules),有全部/已开启/已结束、搜索、详情;`TaskDetail.tsx:761-847,850-863` 允许编辑规则与确认删除,删除会停止后续触发并删除记录,保留原会话(`task-manager-locales.ts:269-278`)。不能把「删除」标成「暂停」;任务结束后只读。当前 AA `dsh-bridge/src/bridge-service.ts` 与 `dsh-bridge-next/src/host/dsh-runtime/router.ts` 未找到 goals/schedule/todos 方法,这些远端动作须补桥接,原型不得假装已远程提交。
-
-**移动端页面形态已在 `mock/proto` 落地**:
-
-- 设置首页 = 连接卡 + 六组入口(账号与余额 / 通用设置 / 模型与服务商 / 内置插件 / Agent 预设 / 关于与连接),不平铺 42 项。
-- 通用二级页 = 权限 / 显示 / 输入与性能 / 日志四组,行序照 DSH `settings.general.item` 的 order(逐行顺序见 `settings-porting-notes.md` §33,不在此复抄)。本地偏好用开关/值 chip,并明确"不覆盖电脑 DSH 同名偏好"。
-- 权限是通用设置里的一组,不是顶层设置组:「新会话默认权限」(候选不含 Auto review)与「当前会话权限」是两个设置项,前者改动仍需风险确认门;当前会话档复用输入栏盾牌的访问模式 sheet,风险门不复制第二套。依据 `ui-permission-presets/src/client/index.ts:159-165,167-174`。
-- 模型 / 内置插件 / Agent 预设 / 关于与连接四个二级页:模型只读展示当前模型与 provider(密钥只显示"已设置/不回传",添加 provider 标"需 bridge");插件为只读清单 + 运行中/unavailable,自定义页面标"电脑端编辑";预设列表 + 当前默认,配置只读;关于页给连接状态、版本(手机 App;电脑端 DSH 版本需 bridge)与配置文件入口。
-- 自动化任务页 = 独立主面板,入口在左会话抽屉底栏(DSH 侧栏面板的对应位):全部/已开启/已结束筛选 + 搜索 + 行内频率与下次计划时间;详情做规则(名称/内容)与删除确认,已结束任务整块只读;不做时间规则编辑(cron 与时区选择器)与任务运行记录(`schedule.records` 未进 bridge)。依据 `ui-schedule/src/client/TaskManagerPage.tsx:114-203`、`ui-schedule/src/client/TaskDetail.tsx:758-863`。
-- **有意偏离(2026-10-16)**:落地端(`app/`)的抽屉底栏只有 **文件 / 归档 / 设置** 三项 ——「演示」「自动化」已删。理由:自动化所属的 `schedule.*` 是范围决定里的 C 类(不上手机),留着只能给一句"还没做";演示数据对"已配对"这个主要状态没用(示例会话混进真实列表)。原型(`mock/proto`)保留五项与完整的自动化任务演示页 —— 原型是 IA 基线,展示 DSH 侧栏的完整形态,`verify-tasks.mjs` 的 53 项断言依赖它。取舍见 `.agents/notes/implemented/2026-10-16-drawer-foot-drops-demo-and-automation.md`。
-
-**不进第一版**:快捷键(无物理键盘,且录键保护是桌面原生能力)、子智能体 / Agent 循环 / 终端 / 网页搜索(属侧边栏插件面板,且需先扩 bridge)、桌面更新、预览版说明、首次引导。
-
-**关于"从手机装插件"**:装插件的信任判断由用户自己做,与直接在电脑上装是同一个决定 —— 中转只把命令送过去,不改变这件事,**不需要**为插件安装单独加二次审批。要守的是**通道本身**(仅配对设备 + 端到端加密 + 设备可吊销)。唯一例外:**安装脚本批准**(`approvedBuilds` 会执行任意包脚本)必须保留显式确认,它是插件安装里唯一能执行代码的权限。
+- **设置页结构**：顶部「当前连接」单一入口卡 + **用量统计 / 插件管理 / 已归档**三联捷径卡 + **移动端外观与交互**（主题 / 背景壁纸 / 表面透明度 / 4 档界面字号 / 繁忙时发送 / 通知与后台保活）+ **DSH 宿主同步设置**（默认权限含风险门 / 默认模式 / 工作步骤展示 / 性能与用量 / 模型目录 / Session Log）+ **关于与版本**（App 与 DSH 双版本 + 设备短码复制 + 检查更新）。
+- **手机本地偏好**：外观、壁纸、透明度、语言、字号、工作步骤、性能与用量、链接打开方式和发送行为仅影响本机呈现，保存在设备侧（有意偏离）。
+- **模型与密钥**：连接模式下模型目录来自电脑，本机模式由手机管理（§13）；API 密钥只允许单向写入，经端到端加密发送，密钥值不回传手机（`settings-controller/src/credentials.ts:83-113`）。
+- **电脑设置边界与状态**：DSH 设置客户端仅在 loopback 创建持久化 `SettingsDocumentStore`（`ui-settings-general/src/client/index.ts:180-190`）；经 bridge 暴露真实能力并区分 `readOnly`、`unavailable`、`overridden`、`saveFailed`（见 `subsystems/settings-and-versions.md`），不为未接通能力造假入口。
+- **独立用量页与插件页**：统一采用 Crisp Ocean Craft 卡片规范；用量页展示累计总量、7/30/90 天窗口、输入/缓存/输出构成、每日柱图与按项目分布；插件页按组合包分组，含安装/卸载二次确认与组件级启停。
+- **基线按面划分**：会话页与输入栏以 `mock/proto/` 为交互金样；首页双视图、电脑、用量、插件、轨迹、文件、设置、配对以专项 `docs/` + `app/` 为基线。不进第一版：快捷键、桌面更新、预览版说明和首次引导。
 
 ---
 
@@ -454,7 +376,7 @@ DSH 会话里不止文字,还有这些内容类型,移动端都要还原(括号=
 - **文件 diff / 审查视图**(`ui-deliverables/FileDiff`):行号 + hunk 头 + 行号槽标记;支持 unified 与 split(`data-diff-side`)。**手机默认 unified**(split 太宽),横屏/宽屏可切 split。状态要处理:loading / missing / binary(二进制) / oversized(过大) / created(新建) / deleted(删除) / unchanged(无变更) / coarse(粗粒度);超长按 `MAX_RENDERED_LINES` 截断,提示"只显示前 N 行"。
 - **变更文件列表 + 审查 tab**(`ui-deliverables` ChangedFiles/ReviewTab):列出改了哪些文件 + 每个 +N/−M。桌面 hover 预览 → 手机改成点击进入 diff 页。
 - **工具行 diff 统计**(`ui-tool` ToolRow):工具行右侧 +N/−M 小计,增绿删红。
-- **图片**(`ui-attachment` MessageImage):消息内缩略图(多图 64px 方块、单图按比例),点开**全屏 lightbox 原图预览**(手机加双指缩放 / 滑动切换);草稿附件在输入区也有预览。
+- **图片**(`ui-attachment` MessageImage):消息内缩略图(多图 64px 方块、单图按比例),点开**全屏 lightbox 预览**(宿主按 `thumb`/`preview` 档压缩,手机加双指缩放 / 滑动切换);草稿附件在输入区也有缩略图预览。
 - **交付物预览**(`ui-deliverables` PresentedFileCard):docx/pdf/表格等产出物,桌面"在侧栏预览"。手机无侧栏 → **全屏预览页 / 底部 sheet**(文本/markdown 直接渲染;office/pdf 走系统预览或转图)。
 - **Prompt diff**(`ui-trajectory` promptDiff):系统提示词变更的分段 diff,轨迹里展示。
 
@@ -468,84 +390,25 @@ DSH 右侧有一条**轮次导航轨**(`ui-chat/TurnNavigator.tsx`):每一轮一
 - 另给一个"大纲/跳转"入口(标题栏图标或 ⋮)→ 打开**底部 sheet / 全屏的轮次大纲列表**(每轮:提问 + 回复摘要 + 时间),点一条跳过去。手指操作比细轨更稳。
 - 状态照搬:当前轮高亮、加载中脉冲、点击 `navigateToTurn`。
 
-### 7.8 右侧抽屉:一个抽屉,三个面板(文件 / 任务 / 子代理)
+### 7.8 统一「会话面板」Sheet（1:1 对齐 DSH 0.3 `ui-session-panel`）
 
-桌面 DSH 是宽屏:右侧栏放 diff 与交付物,会话里内联任务区。手机**没有右侧栏**,而"看一眼就走"的东西有三类,分散在对话流里既占屏又割裂,所以合并成**一个右抽屉**:
+对话顶栏右侧 **`面板 N`** 胶囊打开单一圆角底部 Sheet（`packages/client/ui-session-panel/src/client/SessionPanel.tsx`、`EnvironmentSection.tsx`、`ActivitySection.tsx`），整合三段：
 
-```
-┌──────────────────────────────┐
-│ ☰ 会话标题(≤140,13px,省略) 👥3 ☑2 ● ⊕ │  顶栏一行(§7.8)
-├──────────────────────────────┤
-│ ›  chat_page.dart        ⋯   │  抽屉抬头:标题随面板变;+N/−M 只对文件有意义
-│ [文件] [任务 ②] [子代理 ①]    │  面板切换(计数徽标只在有运行中时出现)
-├──────────────────────────────┤
-│ 已修改 dart 1.8 KB  [统一][换行] │  面板 1:文件 —— 差异 ⇄ 文件内容 + 工具条
-│ @@ -112,9 +112,14 @@ …        │
-├──────────────────────────────┤
-│ 进行中                        │  面板 2:任务 —— 两行(进行中)/ 一行(已结束)
-│ ○ flutter build apk  02:48 ■  │     停止 = 图标按钮 + 二次点击"确认停止"
-│ ● flutter pub get  exit code:0│
-├──────────────────────────────┤
-│ agent Research DSH plugins …  │  面板 3:子代理 —— 目录树(直接子级+展开才读)
-└──────────────────────────────┘     行/三态/只读框**按触屏重排**,见 `subsystems/subagent-page.md`
-```
+1. **环境**：工作目录、分支与本地变更 `+N -M`（点按直达文件与 Diff 审查页）；
+2. **子智能体**：运行状态、耗时与只读子会话入口；
+3. **后台任务**：状态图标、相对时间、展开输出流与两段式停止（宿主启用 Agent Teams 且为根会话时内嵌共享任务板）。
 
-**宽度与全屏是两件事,都照 DSH 的数**:右抽屉**永远**是抽屉,宽 `min(300dp, 屏宽×0.86)`(300 是 DSH 的 `RIGHTBAR_MIN`,`ui-layout/src/client/columns.ts:25`;不用它的 45% —— 390dp 的 45% = 175dp,低于它自己的最小可用宽)。**全屏由头部那枚钮切换**(`SidebarRight.tsx:263-296`),全屏时不画圆角与左边框。三个面板**同宽**,切换面板宽度不跳。收起手势跟着换边:右抽屉右缘往右划;全屏时左缘往右划。
-
-**入口只有一个,而且不跨抽屉**:
-
-- **顶栏三件 + 两条边**(2026-10-16 定稿;"旧状态位"分法见下方偏离说明):
-  - `☰` **左抽屉**(图标在**顶栏左侧** —— 用户纠正过我把它移到屏幕边缘那一版):
-    点它开;也能从**左缘跟手拖出**(原生 `drawer` + `drawerEdgeDragWidth`)。
-  - `●` **连接状态点**:服务中=绿点、连接中/握手中/重连中=转圈、其余(未连接/已断开/连接不上)=红点。
-    形状与颜色照 DSH `ui-primitives/src/StateDot.tsx:44-77` 与 `StateDot.module.css:1-45`(10px 槽里画 6px 核;转圈 14px、1.5s 匀速);三档语义照
-    `ui-primitives/src/ConnectionIndicator.tsx:7-11`。**点它弹「连接操作」面板**(当前连接 / 连接方式 / 切换电脑 / 重新连接 / 重新配对 / 断开)——
-    照 DSH 的按钮语义:`ConnectionIndicator` 的异常/重连态本身就是"立即重连"按钮(`:75-81`)。
-    「连接方式」进独立一页(策略三档 + 地址列表);**右抽屉不在这里开** —— 右缘一滑就到。
-  - `⊕` 新建会话。
-  - **右边不加图标**:右缘一条 **4×40 的棒棒**(`ui/edge_stick.dart`)当"这侧能划"的标识,
-    从**右缘跟手拖出**右抽屉(原生 `endDrawer`);**右抽屉开着时棒棒整条消失**。
-- **与系统返回手势的冲突:用官方排除 API**,不是把把手往里挪 ——
-  `platform/gesture_exclusion.dart` 把左右各 32×192dp 的**上半屏**边带报给
-  `View.setSystemGestureExclusionRects`(Android 10+;限制**每条边最多 200dp**,
-  见 <https://medium.com/androiddevelopers/gesture-navigation-handling-gesture-conflicts-8ee9c2665c69>)。
-  上半屏归我们、**下半屏整条留给系统返回**(真机实测:下半屏划一下 App 退到桌面,正是要的)。
-- **标题限宽 `140px`、字号 `13px` / `粗细 w500`** —— 形态照 DSH 的 `.crumb`
-  (`max-width:220px; font-size:14px; line-height:20px`,`ui-conversation/src/client/skeleton/ConversationRoot.module.css:125-139`),
-  手机按同形态**收窄一档**,好把计数 chip 放进同一条宽度里。标题可省略,但**不许吃掉整行**。
-- **子智能体 / 后台任务计数是顶栏同一行里的两枚 chip**,结构同 DSH header 的 actions band
-  (`ConversationSession.tsx:127-129` 的 `conversation.session.header.actions`,由 `ui-subagent` / `ui-jobs` 注册)。
-  手机放不下 DSH 的**全文本** chip(`3 个子智能体` 137.8dp、`2 个后台任务运行中` 174.5dp,
-  而顶栏留给标题 + chip 的只有 285.4dp),故 chip 取**图标 + 计数**(每枚约 57dp),全文本退进 aria/tooltip;
-  点它照旧开右抽屉对应面板。
-- 文件变更那一档**仍未接**(手机的文件面没接 `workspace-files`);显示"0 个文件变更"是把"没接"说成"没有"。
-- **已否决**:左抽屉里再放一个「任务」入口去开右抽屉 —— 两个抽屉互相跳没有道理;也否决了在对话流里内联铺开任务明细(占屏)。
-- 审批 / 提问**接管输入栏**(§7.8 之外的 composer takeover),本来就在眼前,**不占顶栏**。
-
-> **有意偏离(2026-10-16)**:**连接正常时仍显示绿点**(Web 的连接指示器只在异常 / 重连 / 刚恢复三态出现,正常时什么都不显示):
-> 用户明确要求"显示个绿点啥的就行",且手机没有第二个地方能一眼确认连线。**代价**:顶栏常驻一个 10px 的点。
-> 取舍见 `.agents/notes/archived/2026-10-16-topbar-connection-dot-and-title-cap.md`
-> 与 `.agents/notes/implemented/2026-10-17-topbar-single-row-and-stats-scroll.md`。
-
-**多会话并行:一个会话一队**(2026-10-13 对齐 DSH 原生):
-
-- DSH 的待处理是 **per-session** 的:`PendingApproval` / `PendingQuestion` 都带 `sessionId`,注册进**那个会话**的 composer(`packages/client/ui-session/src/client/index.ts:391`、`ui-approval/src/client/contract/slots.ts:101`),scope 不到会话就 `next()` 不接(`ui-approval/src/client/index.ts:43-44`)。电脑上并行开着几个会话时,每个会话各有各的待处理,**切到哪个会话就处理哪个**。
-- 手机侧同构:`TakeoverController` 按 sid 分桶,当前会话显示该会话的队首(一次只处理队首的瀑布语义不变);切会话 = 换桶,另一个会话的待处理不插到眼前、也不丢。
-- 跨会话必须可见,否则用户没有理由知道要切:① 会话行副标题显示「N 个待处理」(本地从投影数,`AppModel`);② 本会话输入栏空着时,显示一行「其他会话还有待处理,去会话列表切换」。
-- 同一会话多个待处理的先后照 DSH 的确定性优先级,**大的赢**:计划审查 2 > 提问 1 > 审批 0(`ui-user-questions/src/client/index.ts:372`、`ui-approval/src/client/index.ts:89`)。**不自己发明"审批最急"**。
-- 收束(电脑侧答了 / 会话被替换)**不带 sid、全桶找**:迟到事件可能属于另一个会话,限定当前桶会让那张卡永远挂着。
-
-**为什么不做第二个独立页**:同一件事两个入口 + 换页没有到位反馈,用户会以为没做(已发生并被指出)。抽屉的切换必须有明确反馈:tab 高亮 + 计数徽标 + 标题随面板变。
+面板右上角提供直达**执行轨迹时间轴**入口；审批与提问仍由输入栏接管，按会话隔离队列。详规见 `subsystems/adaptive-layout.md`。
 
 ## 8. DSH → 移动端 组件对照表
 
 | DSH 包 / 组件 | 移动端对应 |
 |---|---|
-| `ui-conversation` skeleton + `conversation.view` slot | 会话详情容器 + 对话/轨迹 分段 |
+| `ui-conversation` skeleton + `conversation.view` slot | 会话详情容器；手机不常驻轨迹分段，轨迹进入工作区检查器 |
 | `ui-chat` ChatView/MessageItem/AssistantMarkdown | 对话消息列表 + Markdown/代码渲染 |
-| `ui-chat` StatsPills / stat-dialog / TurnUsagePanel | 状态 chip + 会话统计/Token sheet |
-| `ui-conversation` ContextMeter | 上下文环 + 上下文 sheet |
-| `ui-trajectory` Toolbar/Timeline/Table | 轨迹子分段 + 迷你甘特 + ledger |
+| `ui-chat` StatsPills / stat-dialog / TurnUsagePanel | 输入卡下单行统计 + 三合一详情 Sheet |
+| `ui-conversation` ContextMeter | 上下文三段条 + 详情 Sheet |
+| `ui-trajectory` Toolbar/Timeline/Table | 工作区检查器的轨迹页：10dp 三泳道 + 常驻图例 + 轮次账本 |
 | `ui-primitives` SegmentedControl/tabs/code card | 通用分段控件/标签/代码卡 |
 | `ui-primitives` DiffBlock / `ui-deliverables` FileDiff | 内联 diff 卡 / 文件 diff(unified 优先) |
 | `ui-deliverables` ChangedFiles/ReviewTab/PresentedFileCard | 变更文件列表 + 审查 + 交付物预览 |
@@ -599,14 +462,14 @@ DSH 右侧有一条**轮次导航轨**(`ui-chat/TurnNavigator.tsx`):每一轮一
 
 1. **交互基线**(已完成):`mock/proto/` 可运行原型 + 验证脚本,覆盖抽屉、文件预览、授权接管、输入栏、任务与子代理。
 2. **协议规格与回环**(已完成):`protocol/` 的 16 条 fixtures + 参考实现 + 三个校验脚本(恢复只有两种结果、三角色回环、**中转状态清空后重启仍能收敛**、跨端密码学向量)。
-3. **电脑侧插件骨架**(已完成):`connector/` 做成 npm bundle,数据取自 DSH 已有服务(`sessionController.follow/page/prompt/cancel`、`approval`、`userQuestions`、`ctx.jobs`),对着同一批 fixtures 跑(275 项全绿)。**工程形态照参考插件的形状定**:`dsh.bundle.patch` 指向 4 行 `cordis.patch.yml`(`insert: [{ id, name, config }]`),`engines.dsh` 写 `>=0.2.2-rc.1 <0.2.3-0`(**兼容性判据是它**:存在即单独决定、忽略 `@deepseek-ai/dsh*` 的 peer,见 `boot/app-boot/src/plugin-compatibility.ts:55-61`),`peerDependencies` 用精确版本,DSH 各包(`0.2.2-rc.1` 线)以 devDependencies 供类型检查。
+3. **电脑侧插件骨架**(已完成):`connector/` 做成 npm bundle,数据取自 DSH 已有服务(`sessionController.follow/page/prompt/cancel`、`approval`、`userQuestions`、`ctx.jobs`),对着同一批 fixtures 跑(275 项全绿)。**工程形态照参考插件的形状定**:`dsh.bundle.patch` 指向 4 行 `cordis.patch.yml`(`insert: [{ id, name, config }]`),`engines.dsh` 对 rc5 / 0.3.0-rc.1 / rc2 使用精确 OR 白名单(**兼容性判据是它**:存在即单独决定、忽略 `@deepseek-ai/dsh*` peer,见 `boot/app-boot/src/plugin-compatibility.ts:55-61`),开发类型基线为 DSH 0.3.0-rc.2；模型目录按服务存在选择 `sessionController.modelCatalog` / `modelController.catalog`。
 4. **连通验证**:**分两件事**。① 传输层连通:目前只有**测试替身**(`connector/tests/support/phone.ts`)在真 socket 上跑通过,**仓库里没有任何可运行的客户端**;要真跑一次得先写一个临时客户端(纯 Node,不碰 Flutter,比手机端小得多)。② *真机*跑通"发一句/回一句"——**前置是第 5 步整条链**,没有 App 就没有东西能发起握手。本条排在第 5 步之前只表示"验证手段先备好",**不表示它先完成**。
 5. **Flutter 工程 + 骨架 + 主题**:先 `flutter create` 建出工程(`app/` 只有主题层,连 `pubspec.yaml` 都没有),再把 §5 token 与原型交互在 Dart 复刻骨架,一屏 Demo 对比原型验收还原度。**前置:先装 Flutter SDK**。**这是当前唯一"零进度"的部分,也是第 4 步②与所有手机端工作的闸门。**
 6. **只读会话**:接通道,手机看会话列表 + 对话 + 轨迹(不可发)。
 7. **可操作**:发消息 / 打断 / 插话 / 提问与审批回应。
 8. **后台任务面板**:投影 `ctx.jobs`(清单 + 状态 + 按需输出流 + 停止 + 清空为本地隐藏)。
 9. **每端专属表达**(体验上限,按 `subsystems/app-platform-boundaries.md` §2 分端做):iOS 锁屏实时活动 + 通知上直接审批;安卓进度通知(提升通知只用于**本机发起**的任务)+ 厂商通道;鸿蒙关键节点通知 + 服务与通讯类权益。
-10. **轨迹甘特**:迷你横滑甘特 + 三个统计 sheet。
+10. **轨迹与统计**：工作区检查器中的轮次轨迹（10dp 三泳道 + 图例）与输入卡下方单行统计、三合一详情 Sheet。
 11. **设置页第一版**:5 组(通用 / 模型 / 内置插件 / Agent 预设 / 关于连接),逐项处置见 `docs/settings-porting-notes.md`。
 12. **中转产品化**:自建中转替掉 Tailscale,补齐配对 / 鉴权 / 限流 / 吊销。
 13. **鸿蒙目标**:接 Flutter OHOS(锁同一条版本线),过一遍三方库适配(安全存储 / 本地库 / 推送)与 §5 的鸿蒙已知问题清单。
@@ -642,7 +505,7 @@ DSH 右侧有一条**轮次导航轨**(`ui-chat/TurnNavigator.tsx`):每一轮一
 - **三条策略**:不做逐插件页面适配;给插件作者正路(声明 `.volatile()` + `description` 即自动进手机表单);其余标"在电脑端打开"。
 - 手机**可做**:只读清单 + 状态、行级开关、安装日志、安装卸载(两段确认)。**不该做**:静默批准 build script、安装做成一次点击。
 
-> **有意偏离 DSH 插件管理器范式(2026-10-15)**:电脑侧设备管理面支持**行首 checkbox + 顶部浮现操作栏的多选删除**(DSH 插件管理器逐行开关 + 逐个确认、无多选)。**原因**:真机联调会攒几十行"配对过、连过一次、再没连过"的记录,挑几台删是真实场景;不选"编辑模式"是因为多选是临时动作,模式切换会改变整个列表的交互语义。**其余仍照 DSH 范式**:停用/启用一对布尔端点(照 `setBundleEnabled`)、启用不确认、硬删走命名确认对话框(照 `confirmUninstall`,不用 `window.confirm`)、失败带原因。取舍见 `.agents/notes/implemented/2026-10-15-device-admin-face-dsh-house-style.md`。
+> **电脑端 DSH 插件管理弹框（`connector/client.js`）**：严格遵守 `window.__ModuleLoader__.load` 闭包格式、仅 `require('react')` / `require('react-dom')`、仅引用 `--dsw-alias-*` CSS token、`sidebar.panellist`（`order: 5`）+ `main` 弹框槽与 `/api/dsh-mobile/*` 契约。采用 `min(640px, 92vw)` 轻玻璃圆角弹框、一体化分段头（`概览 | 连接设置`）、双列 Bento 状态与配对卡（大圆角二维码 + 倒计时条 + 可拨地址清单）、现代设备卡片列表、精简单行版本栏与三选一向导式连接模式卡片；保留行首 checkbox + 顶部浮现多选批量栏、页面内 DOM 确认对话框（禁用 `window.confirm`）及按状态清跳过在线设备安全红线。详见 `cookbook/ui-redesign-v3-plan.md` §3 与 `.agents/notes/implemented/2026-10-15-device-admin-face-dsh-house-style.md`。
 
 > **设备删除与确认框(2026-11-01)**:在用的行也能删(界面先停用、再删除两步);确认框挂 body 居中;中转地址改成选择框(内置 / 自定义)。取舍见 `.agents/notes/implemented/2026-11-01-dsh-panel-owns-the-delete.md`。
 
@@ -656,4 +519,3 @@ DSH 右侧有一条**轮次导航轨**(`ui-chat/TurnNavigator.tsx`):每一轮一
 - **推理档位**:rikkahub 是跨 provider 统一的 7 档枚举 + 离散滑杆;**DSH 是按模型的能力**(`reasoning.efforts`/`defaultEffort`,菜单两格钻取)。手机端**跟随 DSH 这套**;本机模式再退回滑杆。风险:7 档在各家语义**不等价** → 第一版只做兜底 `reasoning_effort` + 白名单,并在 UI 标注翻译可能与预期不同。
 - **不照抄 rikkahub 的两处**:密钥它**完全明文**(DataStore + 备份 ZIP 明文含 Key)→ 我们走 iOS Keychain / Android Keystore / 鸿蒙 HUKS;附件它把二进制当文本读 → 不要重复这个坑。
 - 两模式共存时,密钥库里**绝不能出现 DSH 凭据**(§7.5:密钥不回传手机)。
-

@@ -118,11 +118,10 @@ test('目录：原样过线，available 跟随能不能拿到', async () => {
     '拿不到目录要明说；给空数组会让手机读成"没有可用模型"')
 })
 
-test('目录：优先使用 0.3 的 modelController.catalog', async () => {
+test('目录：通过 0.3 的 modelController.catalog 原样读取', async () => {
   const face = createModelFace(
     fakeCtx({
       modelController: { catalog: async () => CATALOG },
-      sessionController: { modelCatalog: () => { throw new Error('旧入口不应被调用') } },
     }),
     { sessionOf: () => undefined },
   )
@@ -133,28 +132,17 @@ test('目录：优先使用 0.3 的 modelController.catalog', async () => {
   })
 })
 
-test('目录：rc5 继续通过 sessionController.modelCatalog 原样读取', async () => {
-  const face = createModelFace(
-    fakeCtx({ sessionController: { modelCatalog: async () => CATALOG } }),
-    { sessionOf: () => undefined },
-  )
-  const handlers = createHandlers(depsWith(face))
-  assert.deepEqual(await handlers['session.modelCatalog']!({}, undefined as never), {
-    available: true,
-    catalog: CATALOG,
-  })
-})
+test('目录：缺少 modelController 或抛错时保持展示降级返回 undefined', async () => {
+  const missing = createModelFace(fakeCtx({}), { sessionOf: () => undefined })
+  assert.equal(await missing.catalog(), undefined)
 
-test('目录：新版目录失败不回退旧入口，保持展示降级', async () => {
-  const failure = new Error('catalog failed')
-  const face = createModelFace(
+  const failing = createModelFace(
     fakeCtx({
-      modelController: { catalog: async () => { throw failure } },
-      sessionController: { modelCatalog: async () => CATALOG },
+      modelController: { catalog: async () => { throw new Error('catalog failed') } },
     }),
     { sessionOf: () => undefined },
   )
-  assert.equal(await face.catalog(), undefined)
+  assert.equal(await failing.catalog(), undefined)
 })
 
 test('models 缺席时整个方法不挂（repo.info 自然也不报它）', () => {
@@ -206,7 +194,7 @@ test('modelOf：待定优先（宿主 state 的 pending 经 wire view 变成 nex
         'dsh-neither': { lastUsed: null, pending: null },
       }),
       agents: { get: (id: string) => ({ session: id }) },
-      sessionController: { modelCatalog: async () => CATALOG },
+      modelController: { catalog: async () => CATALOG },
     }),
     { sessionOf: (sid) => sid.replace('sid-', 'dsh-') },
   )

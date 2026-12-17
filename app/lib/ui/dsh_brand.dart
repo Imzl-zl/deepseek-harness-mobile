@@ -51,11 +51,18 @@ class DshBrandMark extends StatelessWidget {
       height: size,
       padding: EdgeInsets.all(size * 0.12),
       decoration: BoxDecoration(
-        // 图标本身就是白底（与启动图标同形）；浅色主题下靠这圈 hairline 分层，
-        // 否则白底贴在浅色抽屉上会看不出边界。
         color: const Color(0xFFFFFFFF),
         borderRadius: BorderRadius.circular(size * 0.34),
-        border: Border.all(color: c.layer1),
+        border: Border.all(color: c.borderL2, width: 0.6),
+        boxShadow: [
+          BoxShadow(
+            color: c.labelPrimary.withValues(
+              alpha: c.brightness == Brightness.dark ? 0.20 : 0.06,
+            ),
+            blurRadius: 4,
+            offset: const Offset(0, 1),
+          ),
+        ],
       ),
       child: Image.asset(
         kDshWhaleAsset,

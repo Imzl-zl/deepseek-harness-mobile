@@ -38,6 +38,7 @@ import type { ModelFace } from './dsh/models.js'
 import type { EndpointsPort } from './endpoints.js'
 import type { ProjectionsPort } from './dsh/projections.js'
 import type { ChangesFace } from './dsh/changes.js'
+import type { AttachmentsFace } from './dsh/attachments.js'
 import type { FilesFace } from './dsh/files.js'
 import { installableFromPhone, type PluginInstallFace } from './dsh/plugin-install.js'
 import type { PluginsFace } from './dsh/plugins.js'
@@ -327,6 +328,13 @@ export interface HandlerDeps {
    * `application`（`overridden` 时请求值不是终态）。安装 / 卸载 / 升级 **不做**。
    */
   plugins?: PluginsFace
+  /**
+   * 会话图片附件读取面（`attachment.read`，可选服务 `attachments`）。
+   *
+   * 手机按事件内容块里的 `ImageAttachmentRef` 按需拉缩略图 / 预览图；压缩与缓存由宿主
+   * `readImageRequest` 完成。缺了就不挂这个方法、`caps.attachments` 同时为 false。
+   */
+  attachments?: AttachmentsFace
   /**
    * 工作区文件面（`file.list` / `file.read`，可选服务 `workspaceFiles` + `typert`）。
    *
@@ -1686,6 +1694,17 @@ export function createHandlers(deps: HandlerDeps): Partial<Record<MethodName, Me
       await team.setEnabled(sid, enabled)
       return {}
     }
+  }
+
+  // 会话图片附件面（契约 §5.7）：按引用拉压缩后的缩略图 / 预览图。**只读**，不带幂等键。
+  if (deps.attachments !== undefined) {
+    const attachments = deps.attachments
+    handlers['attachment.read'] = async (params) => ({
+      image: await attachments.read(
+        paramOf(params, 'attachment'),
+        paramOf(params, 'profile'),
+      ),
+    })
   }
 
   // 工作区文件面（契约 §5.7）：目录清单 + 文本按行分页。**只读**，不带幂等键。

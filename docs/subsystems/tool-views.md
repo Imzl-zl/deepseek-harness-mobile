@@ -70,7 +70,8 @@
 瞬时回执，答完就撤，与这里的历史条目不共用任何判据。
 
 另外两处已知缺口：
-- **图片结果不渲染**（`attachmentCount` 只数不画，读附件要 `session/attachment` 面，尚未接）；
+- 工具结果里的图片块已渲染为工具卡内的缩略图组（`ToolCallItem.images` → `SessionImageGallery`，
+  点击全屏预览，见 `attachments.md`）；非图片文件附件仍只计数不画；
 - `DiffLine` / `DiffKind` 这两个类型还住在 `ui/dsh_diff.dart`，而 `model/diff.dart`
   依赖它们（数据在 model、画在 ui 才对）。把类型下移是一件独立的整理，没混在这一轮做。
 

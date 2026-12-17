@@ -100,6 +100,7 @@ const SAMPLED_METHODS = [
   'job.kill',
   'job.follow',
   'job.unfollow',
+  'attachment.read',
   'file.list',
   'file.read',
   'file.changes',
@@ -203,6 +204,22 @@ const SAMPLES: Record<SampledMethod, readonly WireSample[]> = {
   'job.kill': [{ params: { sid: sidOf('dsh-1'), jobId: 'j1' } }],
   'job.follow': [{ params: { sid: sidOf('dsh-1'), jobId: 'j1' } }],
   'job.unfollow': [{ params: { sid: sidOf('dsh-1'), jobId: 'j1' } }],
+  // 会话图片附件：`image` 信封 + 压缩后的 base64 图片（宿主 `readImageRequest` 产物）。
+  'attachment.read': [
+    {
+      params: {
+        attachment: {
+          attachmentId: `sha256:${'a'.repeat(64)}`,
+          mediaType: 'image/png',
+          bytes: 68,
+          width: 16,
+          height: 16,
+          name: 'screen.png',
+        },
+        profile: 'thumb',
+      },
+    },
+  ],
   // 文件面：两个信封各一层（`{listing}` / `{page}`）。
   'file.list': [{ params: { sid: sidOf('dsh-1'), path: 'app' } }],
   'file.read': [{ params: { sid: sidOf('dsh-1'), path: 'README.md' } }],

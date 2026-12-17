@@ -46,6 +46,9 @@
 - 预览页：等宽字体、可选中复制、左列**文件行号**（从 1 起；末尾换行不算一行；
   按最大号补齐宽度）；按行分页，`eof` 之前有「加载更多」；底部报已读行数
   （到末尾时写「共 N 行（已到末尾）」）。
+- `.html` / `.htm` 文件在预览页默认走「预览」态（Android 原生 WebView 离线沙箱，
+  见 `html-preview.md`），并可切到「源码」态查看带行号分页；非 Android 平台显示
+  「HTML 预览目前仅支持在 Android 上渲染」，源码态照常可用。
 
 ## 5. 能力位
 
@@ -77,5 +80,6 @@
   其余按等宽代码字体（`text/index.ts:16` 的纯文本兜底）。
 - **代码高亮**：认得出的后缀上 `re_highlight`（纯 Dart，28 种语言，
   `app/lib/ui/dsh_code_highlight.dart`），认不出按纯文本；聊天里的围栏代码块同一套。
-  图片 / PDF / Excel / Office 需要 `file.readBytes`，它不在能力位里
-  （`connector/src/dsh/files.ts:14`、`caps.ts:146`：原样字节撞单帧预算），属于协议扩展，未做。
+  图片 / PDF / Excel / Office 在文件页仍要 `file.readBytes`，它不在能力位里
+  （`connector/src/dsh/files.ts:14`、`caps.ts:146`：原样字节撞单帧预算），属于协议扩展，未做；
+  会话事件里的图片走 `attachment.read`（`attachments.md`）。

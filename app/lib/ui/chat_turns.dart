@@ -19,8 +19,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../core/live_message.dart';
+import '../data/attachment_images.dart';
 import '../data/projection.dart';
 import '../model/chat_item.dart';
+import '../model/image_attachment.dart';
 import '../model/session_stats.dart'
     show formatCacheHitPercent, formatTokenCount;
 import '../model/tool_view.dart';
@@ -32,6 +34,7 @@ import 'dsh_brand.dart';
 import 'dsh_markdown.dart';
 import 'dsh_sheet.dart';
 import 'dsh_shimmer.dart';
+import 'image_gallery.dart';
 import 'sticky_note.dart';
 import 'tool_views.dart';
 
@@ -41,14 +44,19 @@ class UserTurn extends StatelessWidget {
     this.text, {
     super.key,
     this.attachmentCount = 0,
+    this.images = const <ImageAttachmentRef>[],
+    this.imageCache,
     this.steering = false,
   });
 
   final String text;
 
-  /// 附件个数（图片 + 文件）。**只计数不渲染**（读附件要 `session/attachment`，
-  /// 本期未接）—— 但"带了 2 张图"这个事实必须说出来。
+  /// 附件个数（图片 + 文件）。图片展示为缩略图，文件仍只计数说明。
   final int attachmentCount;
+
+  /// 图片块引用（事件记录里的持久引用）；[imageCache] 为 `null` 时只呈示占位。
+  final List<ImageAttachmentRef> images;
+  final AttachmentImageCache? imageCache;
 
   /// 这是一条插话（轮次跑到一半插进去的）。
   final bool steering;
@@ -58,54 +66,31 @@ class UserTurn extends StatelessWidget {
     final c = context.dshColors;
     final type = context.dshType;
     return Padding(
-      // `.turn { margin: 18px 0 }`
-      padding: const EdgeInsets.symmetric(vertical: 18),
+      padding: const EdgeInsets.only(top: 16, bottom: 10),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.end,
         children: [
           Flexible(
             child: Container(
-              // `.turn--u .b { max-width:82%; padding:11px 15px;
-              //   border-radius:22px 22px 6px 22px; font-size:14.5px }`
-              // 右下角 6px 是"贴着发送者"的那一角 —— 这是聊天气泡的惯例，
-              // 四角同圆会看不出是谁说的。
               constraints: BoxConstraints(
-                // **`sizeOf`**：用户气泡在列表里，而 `MediaQuery.of(context).size`
-                // 会让**每一条气泡**都依赖整份 MediaQueryData —— 键盘弹起时
-                // 一屏气泡全部重建。这里只需要宽度。
-                //
-                // 实测复核（2026-11-26，`const` 子树 + 逐项改 `MediaQueryData`）：
-                //
-                // | 变更 | `of` | `paddingOf` | `sizeOf` |
-                // |---|---|---|---|
-                // | 键盘（viewInsets）| 重建 | 不重建 | 不重建 |
-                // | 安全区（padding）| 重建 | 重建 | 不重建 |
-                // | 旋转（size）| 重建 | 不重建 | 重建 |
-                //
-                // 所以这条注释成立，**别再写成"`of` 与 `sizeOf` 等价"** ——
-                // 第一版探针每轮 new 一个 widget，测到的是父级重建，得出过
-                // "三者等价"的错结论。
                 maxWidth: MediaQuery.sizeOf(context).width * 0.82,
               ),
               padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 11),
               decoration: BoxDecoration(
-                // **`bubble` 而不是 `layer3`**（2026-10-19 真机反馈
-                // "用户消息我刚开始一直以为渲染问题，后来才发现这个是用户消息"）：
-                // 浅色主题里 `layer1/2/3` 三条**全是纯白**（靠描边分层，
-                // 见 `dsh_colors.dart` 的 `DshLightColors`），气泡用 `layer3`
-                // 会与页面背景同色、完全看不见。DSH 因此有**专用**的
-                // `--dsw-specific-bubble`（`design-platform.css:268` 亮 =
-                // deepseek-50 `#EDF3FE`、`:386` 暗 = neutral-bluish-850
-                // `#2C2C2E`），我们照抄成 `bubble` token。
-                //
-                // 插话用工具色底：它是"轮次跑到一半的输入"，与开轮输入
-                // 视觉上分开（DSH Web 同样把 steering 与 user 分成两类节点）。
                 color: steering ? c.roleToolBg : c.bubble,
                 borderRadius: const BorderRadius.only(
-                  topLeft: Radius.circular(22),
-                  topRight: Radius.circular(22),
-                  bottomLeft: Radius.circular(22),
+                  topLeft: Radius.circular(20),
+                  topRight: Radius.circular(20),
+                  bottomLeft: Radius.circular(20),
                   bottomRight: Radius.circular(6),
+                ),
+                border: Border.all(
+                  color: steering
+                      ? c.roleTool.withValues(alpha: 0.24)
+                      : c.accentBlue.withValues(
+                          alpha: c.brightness == Brightness.dark ? 0.22 : 0.14,
+                        ),
+                  width: 0.7,
                 ),
               ),
               child: Column(
@@ -139,21 +124,35 @@ class UserTurn extends StatelessWidget {
                   // 所以这里与 DSH **一致，不是缺口**：用户打的是纯文本。
                   // 我们比 DSH 少的只是引用 chip（`@文件`/`/skill`），那是
                   // 另一条线（见 `.agents/notes/proposed/2026-10-20-rendering-issues-todo.md`）。
-                  Text(
-                    text,
-                    style: TextStyle(
-                      // 用户消息的正文 = **内容字号**（DSH 的 user text run 跟着
-                      // `--dsh-content-font-size` 走，行高 21+delta）。
-                      fontSize: type.body,
-                      height: (type.body + 7) / type.body,
-                      color: c.labelPrimary,
+                  if (images.isNotEmpty)
+                    Padding(
+                      padding: EdgeInsets.only(
+                        bottom: text.isEmpty && attachmentCount <= images.length
+                            ? 0
+                            : 6,
+                      ),
+                      child: SessionImageGallery(
+                        images: images,
+                        cache: imageCache,
+                        alignEnd: true,
+                      ),
                     ),
-                  ),
-                  if (attachmentCount > 0)
+                  if (text.isNotEmpty)
+                    Text(
+                      text,
+                      style: TextStyle(
+                        // 用户消息的正文 = **内容字号**（DSH 的 user text run 跟着
+                        // `--dsh-content-font-size` 走，行高 21+delta）。
+                        fontSize: type.body,
+                        height: (type.body + 7) / type.body,
+                        color: c.labelPrimary,
+                      ),
+                    ),
+                  if (attachmentCount > images.length)
                     Padding(
                       padding: const EdgeInsets.only(top: 6),
                       child: Text(
-                        '$attachmentCount 个附件（手机上不显示）',
+                        '${attachmentCount - images.length} 个文件附件（手机上不显示）',
                         style: TextStyle(fontSize: 11, color: c.labelTertiary),
                       ),
                     ),
@@ -175,12 +174,18 @@ class AssistantTurn extends StatelessWidget {
     this.reasoning = '',
     this.showReasoning = true,
     this.showHead = true,
+    this.images = const <ImageAttachmentRef>[],
+    this.imageCache,
     this.fileMentions,
     this.onOpenFile,
   });
 
+  /// 助手消息里的图片块引用（DSH `AssistantMarkdown` 的图片组）。
+  final List<ImageAttachmentRef> images;
+
+  final AttachmentImageCache? imageCache;
+
   /// `行内代码 → 路径`（这一轮产出过的文件）。`null` = 这条正文不认提及。
-  ///
   /// 表由 `AppModel.fileMentionsOf` 产出（解析只有 `model/file_mentions.dart` 一处）。
   final Map<String, String>? fileMentions;
 
@@ -198,7 +203,6 @@ class AssistantTurn extends StatelessWidget {
   final String reasoning;
 
   /// 要不要画这条思考行。
-  ///
   /// **轮组收起时为 false**：思考属于过程，DSH 折叠后也不显示
   /// （`ChatNodeSeat.tsx` 的 `compactAnswer` 就是"收起时答案不带思考"）。
   /// 不可折的轮（还在跑 / 没有过程）恒为 true。
@@ -207,21 +211,24 @@ class AssistantTurn extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 18),
+      padding: const EdgeInsets.symmetric(vertical: 8),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           if (showHead) const AssistantHead(),
-          // **思考过程**：折叠在正文上方。默认收起 —— 它经常比正文还长，
-          // 全展开会把对话冲掉（DSH 桌面端同样把它归入"过程"分组）。
           if (showReasoning && reasoning.isNotEmpty)
             ReasoningRow(text: reasoning),
-          // `.md`：Markdown 正文（代码块、列表、加粗都渲染）。
-          //
-          // **文件提及只在这一层给**：思考行（`ReasoningRow`）不给 ——
-          // DSH 那边 `ReasoningContent` 用的是不带 `fileMentions` 的
-          // `MarkdownText`，思考正文里长出可点链接会让人以为"那里改了什么"。
-          DshMarkdown(text, fileMentions: fileMentions, onOpenFile: onOpenFile),
+          if (text.isNotEmpty)
+            DshMarkdown(
+              text,
+              fileMentions: fileMentions,
+              onOpenFile: onOpenFile,
+            ),
+          if (images.isNotEmpty)
+            Padding(
+              padding: EdgeInsets.only(top: text.isNotEmpty ? 6 : 0),
+              child: SessionImageGallery(images: images, cache: imageCache),
+            ),
         ],
       ),
     );
@@ -229,11 +236,8 @@ class AssistantTurn extends StatelessWidget {
 }
 
 /// **流式尾条目**：正在生成的助手内容（思考 + 正文）。
-///
 /// ## 与 [AssistantTurn] 是同一个骨架
-///
 /// 头像、思考行、正文三段与持久条目**逐一对应**，只有两点不同：
-///
 /// 1. 思考行标 `running`（标题扫光、摘要走"最后完成段落"）；
 /// 2. 正文**不给选择器** —— 流式文本每 50 ms 整段重排，选择注册是这条链上
 ///    最贵的一段（`docs/subsystems/app-channel-client.md` §4）。
@@ -264,23 +268,18 @@ class LiveAssistantTurn extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 18),
+      padding: const EdgeInsets.symmetric(vertical: 8),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           if (showHead) const AssistantHead(),
-          // **思考**：与持久条目同一个折叠行，只是标 `running`。
-          // 正文不展开、标题扫光、摘要只说"最后完成那一段的首行"。
           if (message.reasoning.trim().isNotEmpty)
             ReasoningRow(text: message.reasoning, running: true),
-          // **正在生成的正文**（Markdown，与持久消息同一套渲染）。
           if (message.text.isNotEmpty)
             DshMarkdown(message.text, selectable: false)
-          // 两段都空才占位：只有思考时上面那行已经是反馈了。
           else if (message.reasoning.trim().isEmpty)
             Text(
               '正在生成…',
-              // 占位与正文同一档（它出现的下一帧就会被正文替换，字号跳一下更刺眼）。
               style: TextStyle(
                 fontSize: context.dshType.body,
                 color: context.dshColors.labelTertiary,
@@ -312,26 +311,21 @@ class AssistantHead extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.dshColors;
     final type = context.dshType;
-    // `.a-head { display:flex; align-items:center; gap:8px; margin-bottom:8px }`
-    // —— 那个 8 在 Flutter 里只能自己出（Row 没有 margin）。
     return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.only(top: 12, bottom: 4),
       child: Row(
         children: [
           const _AssistantAvatar(),
-          const SizedBox(width: 8),
-          // 名字可能比「助手」长得多（13 个字符）：给 `Flexible` + 省略号，
-          // 大字号（1.3 档）下也不会把这一行撑出界。
+          const SizedBox(width: 7),
           Flexible(
             child: Text(
               kAssistantSpeakerLabel,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
-                // 说话者标签是**贴在内容上**的（DSH 用 secondary 档）。
                 fontSize: type.secondary,
                 fontWeight: FontWeight.w600,
-                color: c.labelPrimary,
+                color: c.labelSecondary,
               ),
             ),
           ),
@@ -434,7 +428,7 @@ class _AssistantAvatar extends StatelessWidget {
   const _AssistantAvatar();
 
   @override
-  Widget build(BuildContext context) => const DshBrandMark(size: 26);
+  Widget build(BuildContext context) => const DshBrandMark(size: 22);
 }
 
 /// 工具调用卡片（`.tool`）。
@@ -453,8 +447,14 @@ class ToolCard extends StatefulWidget {
     this.detail = '',
     this.view,
     this.diffStat,
+    this.images = const <ImageAttachmentRef>[],
+    this.imageCache,
     this.initiallyOpen = false,
   });
+
+  /// 工具结果里的图片块引用（如 `read_image` / 截图；卡片内直接展示缩略图）。
+  final List<ImageAttachmentRef> images;
+  final AttachmentImageCache? imageCache;
 
   /// 工具名（`bash` / `edit` / …）—— 等宽字体、工具色。
   final String name;
@@ -494,52 +494,45 @@ class _ToolCardState extends State<ToolCard> {
   Widget build(BuildContext context) {
     final c = context.dshColors;
     final type = context.dshType;
-    final (icon, tone) = switch (widget.status) {
-      ToolCallStatus.running => ('loading', c.roleTool),
-      ToolCallStatus.completed => ('check', c.roleContext),
-      ToolCallStatus.failed => ('warningTriangle', c.error),
+    final (icon, tone, badgeBg) = switch (widget.status) {
+      ToolCallStatus.running => ('loading', c.accentBlue, c.brandSoft),
+      ToolCallStatus.completed => ('check', c.stateSuccess, c.stateSuccessSoft),
+      ToolCallStatus.failed => ('warningTriangle', c.error, c.stateErrorSoft),
     };
     final hasDetail = widget.detail.isNotEmpty || widget.view != null;
+    final failed = widget.status == ToolCallStatus.failed;
     return Container(
-      // `.tool { margin:12px 0; border:1px solid l1; border-radius:16 }`
-      margin: const EdgeInsets.symmetric(vertical: 12),
+      margin: const EdgeInsets.symmetric(vertical: 4),
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(DshRadius.lg),
-        border: Border.all(color: c.layer1),
+        color: c.codeBlock,
+        borderRadius: BorderRadius.circular(13),
+        border: Border.all(
+          color: failed ? c.error.withValues(alpha: 0.30) : c.borderL1,
+          width: 0.7,
+        ),
       ),
       clipBehavior: Clip.antiAlias,
       child: Column(
         children: [
           Material(
-            // `.tool-r { background: var(--tool-bg) }` —— 暖色底，
-            // 与助手正文的冷色底区分开（一眼看出"这不是模型说的话"）。
-            color: c.roleToolBg,
-            // 点这一下会展开 / 收起详情（只在带详情时有这回事）。
-            // 角色得自己报：`InkWell` 只装点击动作，朗读器念完工具名与状态就停。
+            color: Colors.transparent,
             child: Semantics(
               button: hasDetail,
               child: InkWell(
                 onTap: hasDetail ? () => setState(() => _open = !_open) : null,
                 child: Container(
-                  // `.tool-r { min-height:52; padding:13px 14px; gap:10 }`
-                  constraints: const BoxConstraints(minHeight: 52),
+                  constraints: const BoxConstraints(minHeight: 42),
                   padding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 13,
+                    horizontal: 12,
+                    vertical: 9,
                   ),
                   child: LayoutBuilder(
                     builder: (context, constraints) {
-                      // 工具名可能很长（`mcp__chrome-devtools__evaluate_script` 是 37 个
-                      // 字符），而它是这一行的标题：**不许把整行撑破**，也不该被参数挤没。
-                      // 上限按**可用宽度**算，不是一个写死的像素：固定件 = 图标 24 +
-                      // 两处间距 10/6 + 展开箭头 8+16 + diffStat 最坏 ~56。
-                      // 有参数时名字最多 55%（参数回答"它干了什么"）；没参数时用满 ——
-                      // 否则长 MCP 名会一直省略号，而右边空着。
                       final fixed =
-                          24 +
-                          10 +
+                          22 +
+                          9 +
                           6 +
-                          (hasDetail ? 8 + 16 : 0) +
+                          (hasDetail ? 8 + 15 : 0) +
                           (widget.diffStat != null ? 8 + 56 : 0);
                       final room = (constraints.maxWidth - fixed).clamp(
                         0.0,
@@ -550,24 +543,21 @@ class _ToolCardState extends State<ToolCard> {
                           : room * 0.55;
                       return Row(
                         children: [
-                          // `.tool-ic { 24×24; border-radius:8; 底色 rgba(tool,.16) }`
                           Container(
-                            width: 24,
-                            height: 24,
+                            width: 22,
+                            height: 22,
                             decoration: BoxDecoration(
-                              color: c.roleTool.withValues(alpha: 0.16),
-                              borderRadius: BorderRadius.circular(8),
+                              color: badgeBg,
+                              borderRadius: BorderRadius.circular(7),
                             ),
                             child: Center(
-                              child: DshIcon(icon, size: 13, color: tone),
+                              child: DshIcon(icon, size: 12, color: tone),
                             ),
                           ),
-                          const SizedBox(width: 10),
+                          const SizedBox(width: 9),
                           ConstrainedBox(
                             constraints: BoxConstraints(maxWidth: nameMax),
                             child: DshShimmer(
-                              // 只给**真的在跑**的工具行扫光（DSH 的
-                              // `ToolRow.tsx:181-182` 把 `running` 传给 `DisclosureRow`）。
                               active: widget.status == ToolCallStatus.running,
                               child: Text(
                                 widget.name,
@@ -576,17 +566,14 @@ class _ToolCardState extends State<ToolCard> {
                                 softWrap: false,
                                 style: TextStyle(
                                   fontFamily: 'monospace',
-                                  // 工具名是流程行标题，走 secondary 档（DSH 同一条：
-                                  // `--dsh-content-font-size-secondary`）。
                                   fontSize: type.secondary,
                                   fontWeight: FontWeight.w500,
-                                  color: c.roleTool,
+                                  color: failed ? c.error : c.labelPrimary,
                                 ),
                               ),
                             ),
                           ),
                           const SizedBox(width: 6),
-                          // `.tool-arg { flex:1; min-width:0; 等宽; 可省略 }`
                           Expanded(
                             child: Text(
                               widget.argument,
@@ -621,14 +608,13 @@ class _ToolCardState extends State<ToolCard> {
                           ],
                           if (hasDetail) ...[
                             const SizedBox(width: 8),
-                            // `.tool-cv` 展开时旋转 90°（`is-open` 那条规则）。
                             AnimatedRotation(
                               turns: _open ? 0.25 : 0,
                               duration: const Duration(milliseconds: 160),
                               child: DshIcon(
                                 'chevronRight',
-                                size: 16,
-                                color: c.labelTertiary,
+                                size: 15,
+                                color: c.labelCaption,
                               ),
                             ),
                           ],
@@ -640,64 +626,35 @@ class _ToolCardState extends State<ToolCard> {
               ),
             ),
           ),
+          if (widget.images.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
+              child: SessionImageGallery(
+                images: widget.images,
+                cache: widget.imageCache,
+              ),
+            ),
           if (hasDetail && _open)
             Container(
-              // 展开后的正文是一块**独立容器**（不是标题行那层暖色底的延续）。
-              //
-              // 出处：**`ui-tool/src/client/tool/components/ToolRow.module.css`
-              // 的 `.ioCard` / `.ioSection` / `.ioText`（:181-247）** ——
-              // 工具结果正文在 DSH 里是「输入/输出卡」，不是 `ToolDetails`
-              // （后者是 todo/goal/schedule 那种**结构化字段**的卡，
-              // `ToolDetails.module.css:1-9`）。我们的 `detail` 是
-              // `projection.dart:691` 摊平的**结果原文**，正对 `ioCard` 的
-              // 「输出」那一节。
-              //
-              //   .ioCard    { margin:4px 0 4px 4px; border:0.5px solid border-l1;
-              //                border-radius: radius-lg;
-              //                background: markdown-code-block;
-              //                font: --dsw-font-markdown-code-block-small }  ← 11/16 等宽
-              //   .ioSection { padding:12px 16px; max-height:150px; overflow-y:auto }
-              //   .ioText    { white-space:pre-wrap; word-break:break-word;
-              //                color: label-secondary }
-              //
-              // **2026-10-20 更正**：这里原来引的是 `ToolDetails.module.css` 的
-              // `.root`（13/20 比例字体、无高度上限）—— 那是结构化字段卡，
-              // 拿它套结果原文就成了"每一处看着都有出处、合起来却是另一样东西"。
-              //
-              // **偏离**：DSH 在正文左侧还有一列 `输出` gutter 标签
-              // （`.ioLabel`，:222-227；grid 列间距 14）。手机上那一列要吃掉
-              // 14+ 的横向空间，而卡片标题行已经说明了这是哪个工具的输出，
-              // 所以这一版不带 gutter 标签。
-              //
-              // Note: 为什么不是 `ToolDetails.module.css` 的 `.root` —— 见
-              // `.agents/notes/implemented/2026-10-20-render-alignment-to-dsh-spec.md`。
-              margin: const EdgeInsets.fromLTRB(4, 4, 0, 4),
               width: double.infinity,
               decoration: BoxDecoration(
-                color: c.codeBlock,
-                borderRadius: BorderRadius.circular(DshRadius.lg),
-                border: Border.all(color: c.borderL1, width: 0.5),
+                color: c.bgBase.withValues(
+                  alpha: c.brightness == Brightness.dark ? 0.55 : 0.72,
+                ),
+                border: Border(top: BorderSide(color: c.borderL1, width: 0.6)),
               ),
-              // **高度上限 150 + 自己滚动**：`.ioSection` 的
-              // `max-height:150px; overflow-y:auto`。没有它，一条 4000 字的
-              // 命令输出会把整段对话顶到屏幕外（`toolOutputOf` 的截断上限
-              // 是 4000 字符，仍是一屏多）。
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxHeight: 150),
                 child: SingleChildScrollView(
                   padding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 12,
+                    horizontal: 14,
+                    vertical: 10,
                   ),
-                  // **有专用视图就画它**（命令行 / 读文件 / 改文件），
-                  // 否则退回结果原文的通用文本。
                   child: widget.view == null
                       ? SelectableText(
                           widget.detail,
                           style: TextStyle(
                             fontFamily: 'monospace',
-                            // `.ioCard` 的 `--dsw-font-markdown-code-block-small`
-                            // = **11px/16px 等宽**（`gradient-shadow-text.css:178`）。
                             fontSize: 11,
                             height: 16 / 11,
                             color: c.labelSecondary,
@@ -1446,25 +1403,28 @@ class _Pill extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.dshColors;
     return Material(
-      color: c.layer2,
-      borderRadius: BorderRadius.circular(11),
+      color: c.codeBlock,
+      shape: StadiumBorder(side: BorderSide(color: c.borderL1, width: 0.6)),
+      clipBehavior: Clip.antiAlias,
       child: Semantics(
         button: true,
         child: InkWell(
-          // 触摸目标 ≥ 28（`MessageIconActions` 的命中区就是 28）。
           onTap: onTap,
-          borderRadius: BorderRadius.circular(11),
           child: Container(
             constraints: const BoxConstraints(minHeight: 28),
-            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                DshIcon(icon, size: 12, color: c.labelSecondary),
+                DshIcon(icon, size: 12, color: c.labelTertiary),
                 const SizedBox(width: 5),
                 Text(
                   label,
-                  style: TextStyle(fontSize: 11, color: c.labelSecondary),
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    color: c.labelSecondary,
+                    fontFeatures: DshType.tabularFigures,
+                  ),
                 ),
               ],
             ),
@@ -1560,42 +1520,45 @@ class TakeoverHint extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.dshColors;
-    // 结构同 `.tool`（它本来就是 `.tool` 的一个变体），状态用告警色。
     return Container(
-      margin: const EdgeInsets.symmetric(vertical: 12),
+      margin: const EdgeInsets.symmetric(vertical: 5),
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(DshRadius.lg),
-        border: Border.all(color: c.layer1),
+        color: c.codeBlock,
+        borderRadius: BorderRadius.circular(13),
+        border: Border.all(
+          color: c.roleTool.withValues(alpha: 0.28),
+          width: 0.7,
+        ),
       ),
       clipBehavior: Clip.antiAlias,
       child: Material(
-        color: c.roleToolBg,
+        color: Colors.transparent,
         child: InkWell(
           onTap: onTap,
           child: Container(
-            constraints: const BoxConstraints(minHeight: 52),
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+            constraints: const BoxConstraints(minHeight: 44),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
             child: Row(
               children: [
                 Container(
-                  width: 24,
-                  height: 24,
+                  width: 22,
+                  height: 22,
                   decoration: BoxDecoration(
-                    color: c.roleTool.withValues(alpha: 0.16),
-                    borderRadius: BorderRadius.circular(8),
+                    color: c.stateWarnSoft,
+                    borderRadius: BorderRadius.circular(7),
                   ),
                   child: Center(
-                    child: DshIcon(icon, size: 13, color: c.roleTool),
+                    child: DshIcon(icon, size: 12, color: c.stateWarn),
                   ),
                 ),
-                const SizedBox(width: 10),
+                const SizedBox(width: 9),
                 Text(
                   name,
                   style: TextStyle(
                     fontFamily: 'monospace',
                     fontSize: 13,
                     fontWeight: FontWeight.w500,
-                    color: c.roleTool,
+                    color: c.labelPrimary,
                   ),
                 ),
                 const SizedBox(width: 6),
@@ -1612,9 +1575,23 @@ class TakeoverHint extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(width: 8),
-                Text(
-                  statusText,
-                  style: TextStyle(fontSize: 11, color: c.roleTool),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 7,
+                    vertical: 2,
+                  ),
+                  decoration: BoxDecoration(
+                    color: c.stateWarnSoft,
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Text(
+                    statusText,
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w500,
+                      color: c.stateWarn,
+                    ),
+                  ),
                 ),
               ],
             ),

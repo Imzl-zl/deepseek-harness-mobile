@@ -165,6 +165,13 @@ window.Takeovers = (() => {
     host.classList.toggle("is-on", !!a);
     if (composerEl) composerEl.classList.toggle("is-hidden", !!a);
     if (api && api.setNeed) api.setNeed(queue.length);
+    if (api && api.onState) {
+      api.onState({
+        active: a,
+        minimized: !!(a && a.kind === "question" && qs && qs.minimized),
+        count: queue.length,
+      });
+    }
     if (!a) return;
 
     const wrap = document.createElement("div");
@@ -264,6 +271,27 @@ window.Takeovers = (() => {
         </div>`
       : `<div class="tk-block">${fieldHtml(q.id, draft.custom, "block")}</div>`;
 
+    const tabsHtml =
+      n > 1 && !qs.minimized
+        ? `<div class="tk-tabs" role="tablist" aria-label="问题列表">${item.questions
+            .map((qq, i) => {
+              const d = qs.drafts[qq.id];
+              const done =
+                d && (d.selected.length > 0 || d.custom.trim().length > 0);
+              const skipped = !!qs.skipped[qq.id];
+              const on = i === qs.index;
+              const lbl = qq.header ? esc(qq.header) : "问题 " + (i + 1);
+              return `<button class="tk-tab${on ? " is-on" : ""}${
+                done ? " is-done" : ""
+              }${skipped ? " is-skip" : ""}" role="tab" aria-selected="${on}"
+                data-tk="jump" data-qi="${i}">
+                <span class="tk-tab-i">${done ? ic("check", 11) : i + 1}</span>
+                <span class="tk-tab-l">${lbl}</span>
+              </button>`;
+            })
+            .join("")}</div>`
+        : "";
+
     return `
       <section class="tk${qs.minimized ? " is-min" : ""}" role="dialog"
         aria-labelledby="q-${item.key}-${qs.index}">
@@ -283,10 +311,11 @@ window.Takeovers = (() => {
             )}</button>
           </div>
         </header>
+        ${tabsHtml}
         <div class="tk-waits">${wait}</div>
         ${
           qs.minimized
-            ? ""
+            ? `<button class="tk-min-hint" data-tk="min">提问已收起（${qs.index + 1}/${n}） · 点击恢复作答</button>`
             : `<div class="tk-body" data-qscroll>
                 ${q.detail ? `<div class="tk-detail">${q.detail}</div>` : ""}
                 <div class="tk-opts" role="${
@@ -423,6 +452,14 @@ window.Takeovers = (() => {
         api && api.toast("已放弃整组问题");
         dequeue();
         break;
+      case "jump": {
+        const idx = Number(btn && btn.dataset.qi);
+        if (Number.isInteger(idx) && idx >= 0 && idx < item.questions.length) {
+          qs.index = idx;
+          render();
+        }
+        break;
+      }
       case "prev":
         if (qs.index > 0) {
           qs.index--;
@@ -807,6 +844,9 @@ window.Takeovers = (() => {
     },
     get waiting() {
       return active();
+    },
+    get minimized() {
+      return !!(qs && qs.minimized);
     },
     perms: PERMS,
     demo: DEMO,

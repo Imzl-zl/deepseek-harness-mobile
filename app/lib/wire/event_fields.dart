@@ -17,6 +17,7 @@ import '../core/event_fields.dart';
 import '../core/json_field.dart'
     show fieldOf, intField, nonEmptyString, stringField;
 import '../model/chat_item.dart' show TurnTokenUsage;
+import '../model/image_attachment.dart';
 import '../model/interaction.dart' show InteractionOption, InteractionQuestion;
 import '../model/tool_view.dart' show DiffHunk, FileTextLine, ToolResultMeta;
 import 'events.dart' as wire;
@@ -286,6 +287,9 @@ final class WireEventFields implements EventFields {
               _ => ContentBlockKind.other,
             },
             text: block['text'] is String ? block['text'] as String : null,
+            image: block['type'] == 'image'
+                ? ImageAttachmentRef.fromWire(block['attachment'])
+                : null,
           )
         else if (block is String)
           ContentBlock(kind: ContentBlockKind.text, text: block),

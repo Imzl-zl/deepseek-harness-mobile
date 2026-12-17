@@ -25,6 +25,7 @@ library;
 import 'dart:async';
 
 import '../model/chat_item.dart';
+import '../model/image_attachment.dart';
 
 /// 一个会话的条目表。
 class SessionStore {
@@ -230,6 +231,7 @@ class SessionStore {
         x.role == y.role &&
             x.text == y.text &&
             x.attachmentCount == y.attachmentCount &&
+            _sameImages(x.images, y.images) &&
             x.steering == y.steering &&
             x.reasoning == y.reasoning &&
             x.systemLabel == y.systemLabel &&
@@ -241,6 +243,7 @@ class SessionStore {
             x.status == y.status &&
             x.summary == y.summary &&
             x.detail == y.detail &&
+            _sameImages(x.images, y.images) &&
             _sameDiffStat(x.diffStat, y.diffStat),
       (final ApprovalItem x, final ApprovalItem y) =>
         x.title == y.title &&
@@ -257,6 +260,18 @@ class SessionStore {
   ) =>
       (a == null && b == null) ||
       (a != null && b != null && a.added == b.added && a.removed == b.removed);
+
+  static bool _sameImages(
+    List<ImageAttachmentRef> a,
+    List<ImageAttachmentRef> b,
+  ) {
+    if (identical(a, b)) return true;
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i += 1) {
+      if (!a[i].sameRef(b[i])) return false;
+    }
+    return true;
+  }
 
   /// 打脏标记，并把通知**合并到微任务**。
   ///

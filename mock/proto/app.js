@@ -63,8 +63,9 @@
   ];
   const HERO_PRESETS = [
     { id: "standard", name: "标准模式", desc: "处理代码、文件和资料，适合大多数任务。Agent 会按需使用检索、编辑和终端等工具。" },
+    { id: "chat", name: "聊天模式", desc: "接近 DeepSeek 网页端的对话体验：按需联网搜索、阅读链接后作答。不读写文件，也不运行命令。" },
     { id: "ptc", name: "PTC 模式", desc: "包含标准模式的所有能力，更适合批量调用工具，并对结果进行筛选、整理、去重、统计或汇总的任务。" },
-    { id: "minimal", name: "极简模式", desc: "Agent 仅使用终端工具完成任务，适合测试和对比其基础表现。" },
+    { id: "minimal", name: "极简模式", desc: "Agent 使用终端和图片读取工具，并支持上下文压缩，适合测试和对比其基础表现。" },
     { id: "cordis", name: "创造模式", desc: "用对话定制 DSH：让 Agent 编写插件，添加新功能或界面；也能组合工具和提示词，创建自己的模式。" },
   ];
   let heroWorkspace = HERO_WORKSPACES[0].id;
@@ -260,6 +261,8 @@
   const edgeOpen = $("#edgeOpen");
   const appRoot = $("#app");
 
+  const isTabletWidth = () => window.innerWidth >= 768;
+
   const D = {
     p: 0, // 0 关闭 → 1 打开
     anim: false,
@@ -267,9 +270,19 @@
       return drawer.offsetWidth;
     },
     isOpen() {
-      return this.p > 0.5;
+      return isTabletWidth() || this.p > 0.5;
     },
     render() {
+      if (isTabletWidth()) {
+        // 平板常驻左侧 292px 导航栏:清掉手势位移与遮罩,避免与手机抽屉状态串台。
+        drawer.style.transition = "none";
+        drawer.style.transform = "";
+        scrim.style.opacity = "0";
+        scrim.style.pointerEvents = "none";
+        drawer.setAttribute("aria-hidden", "false");
+        appRoot.classList.remove("drawer-open");
+        return;
+      }
       drawer.style.transform = `translate3d(${(this.p - 1) * this.width}px,0,0)`;
       scrim.style.opacity = String(this.p * 0.55);
       scrim.style.pointerEvents = this.p > 0.02 ? "auto" : "none";
@@ -277,6 +290,11 @@
       appRoot.classList.toggle("drawer-open", this.p > 0.02);
     },
     set(p, animate) {
+      if (isTabletWidth()) {
+        this.p = 0;
+        this.render();
+        return;
+      }
       this.anim = !!animate;
       drawer.style.transition = animate
         ? "transform var(--d3) var(--ease)"
@@ -286,11 +304,13 @@
       this.render();
     },
     open() {
+      if (isTabletWidth()) return;
       if (this.p === 1) return;
       this.set(1, true);
       openLayer("drawer", () => this.finishClose());
     },
     close() {
+      if (isTabletWidth()) return;
       if (this.p === 0) return;
       if (!closeLayer("drawer")) this.set(0, true); // 没有对应层(如边缘拖一半松手)时直接复位
     },
@@ -304,7 +324,7 @@
     onDrag(edgeOpen, {
       axis: "x",
       threshold: 4,
-      start: () => D.p === 0, // 抽屉盖住边缘后,左缘手势归抽屉自己
+      start: () => !isTabletWidth() && D.p === 0, // 抽屉盖住边缘后,左缘手势归抽屉自己;平板无左滑抽屉
       begin: () => D.set(0, false),
       move: (e, g) => D.set(g.dx / D.width, false),
       end: (e, g) => {
@@ -658,69 +678,6 @@
     });
   }
 
-  /* ---------------------------------------------------------- 分段控件 + 滑动切页 */
-  function setupPager(segEl, pagerEl) {
-    const track = pagerEl.querySelector(".pager-track");
-    const ind = segEl.querySelector(".seg-ind");
-    const btns = $$(".seg-btn", segEl);
-    const n = btns.length;
-    let index = 0;
-    let dragging = false;
-
-    const w = () => pagerEl.clientWidth;
-    const render = (pos, animate) => {
-      track.style.transition = animate
-        ? "transform var(--d3) var(--ease)"
-        : "none";
-      track.style.transform = `translate3d(${-pos * w()}px,0,0)`;
-      if (ind) {
-        ind.style.transition = animate ? "transform var(--d2) var(--ease)" : "none";
-        ind.style.transform = `translate3d(${pos * 100}%,0,0)`;
-      }
-      btns.forEach((b, i) =>
-        b.classList.toggle("is-on", Math.abs(pos - i) < 0.5)
-      );
-    };
-    const go = (i) => {
-      index = clamp(i, 0, n - 1);
-      render(index, true);
-      pagerEl.dispatchEvent(new CustomEvent("page", { detail: index }));
-    };
-    btns.forEach((b, i) =>
-      b.addEventListener("click", () => {
-        haptic();
-        go(i);
-      })
-    );
-    onDrag(pagerEl, {
-      axis: "x",
-      threshold: 10,
-      start: (e) => !e.target.closest("input, textarea, .gantt"),
-      begin: () => {
-        dragging = true;
-        render(index, false);
-      },
-      move: (e, g) => {
-        if (!dragging) return;
-        let pos = index - g.dx / w();
-        if (pos < 0) pos *= 0.3;
-        if (pos > n - 1) pos = n - 1 + (pos - (n - 1)) * 0.3;
-        render(pos, false);
-      },
-      end: (e, g) => {
-        if (!dragging) return;
-        dragging = false;
-        const pos = index - g.dx / w();
-        let target = index;
-        if ((g.vx < -0.4 || pos > index + 0.28) && index < n - 1) target = index + 1;
-        else if ((g.vx > 0.4 || pos < index - 0.28) && index > 0) target = index - 1;
-        go(target);
-      },
-    });
-    return { go, get index() { return index; } };
-  }
-  const mainPager = setupPager($("#mainSeg"), $("#pager"));
-
   /* ---------------------------------------------------------- bottom sheet */
   const sheetHost = $("#sheetHost");
   let sheetEl = null;
@@ -902,6 +859,7 @@
     if (items.length === 0) {
       queueDock.hidden = true;
       queueDock.innerHTML = "";
+      syncFullDock();
       return;
     }
     queueDock.hidden = false;
@@ -935,6 +893,7 @@
       : "";
     queueDock.innerHTML = head + rows;
     paintIcons(queueDock);
+    syncFullDock();
   }
   function escapeHtml(s) {
     return s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -1134,6 +1093,39 @@
     head.querySelector(".tgrp-st").textContent = turnStats(g);
   }
 
+  /** 过程披露条(Phase 3.0):把轮内上下文注入 / 思考 / 常规工具步收成一行可点开的摘要。
+      只挂在**已收口且可折的轮次**里(未归属组 / 运行中不画),插在第一条 `[data-proc]` 前。
+      点击与尾栏 `.tgrp-tgl` 走同一个 `data-act="turn-toggle"`,状态单真值。 */
+  function renderProcBar(g, foldable, expanded) {
+    let bar = g.querySelector(".proc-bar");
+    if (!foldable) {
+      if (bar) bar.remove();
+      return;
+    }
+    const procs = $$("[data-proc]", g);
+    const steps = procs.length;
+    const dur = g.dataset.dur ? ` · ${g.dataset.dur}` : "";
+    if (!bar) {
+      bar = document.createElement("button");
+      bar.className = "proc-bar";
+      bar.dataset.act = "turn-toggle";
+      bar.innerHTML =
+        `<span class="proc-cv" data-icon="chevronRight" data-icon-size="13"></span>` +
+        `<span class="proc-lb"></span>`;
+      const firstProc = procs[0];
+      if (firstProc && firstProc.parentNode === g) {
+        g.insertBefore(bar, firstProc);
+      } else {
+        g.appendChild(bar);
+      }
+    }
+    bar.setAttribute("aria-expanded", expanded ? "true" : "false");
+    bar.querySelector(".proc-lb").textContent = expanded
+      ? `收起 ${steps} 步过程${dur}`
+      : `已完成 ${steps} 步过程${dur}`;
+    setIcon(bar.querySelector(".proc-cv"), expanded ? "chevronDown" : "chevronRight", 13);
+  }
+
   /** 按当前状态刷一遍所有组:收起 / 展开、箭头朝向、aria。 */
   function applyTurnState() {
     const groups = turnGroups();
@@ -1141,6 +1133,7 @@
       const foldable = turnCollapsible(g);
       const expanded = foldable ? turnExpanded(g, i, groups) : true;
       g.classList.toggle("is-folded", foldable && !expanded);
+      renderProcBar(g, foldable, expanded);
       const tgl = g.querySelector(".tgrp-tgl");
       if (!tgl) return; // 运行中 / 未归属:没有组头
       tgl.setAttribute("aria-expanded", expanded ? "true" : "false");
@@ -1735,21 +1728,20 @@
   }
 
   let running = false;
-  /* 统计条第一格的原样:照 DSH 的 `stats.counts`(**没有「第」**)。
-     运行中临时换成「运行中…」,结束后**还原它** —— 这里曾经另写一份
-     `第 1 轮 · 3 步`,与 DSH 的写法冲突,而且同一句在两处各写一遍。 */
-  let statTurnIdle = null;
+  /* Phase 2:统计条是一行纯文字(速度 · 缓存命中 · 上下文占比),运行中**只换速度段**,
+     整行既不消失也不空;收口后还原那一段的原文。
+     (旧形态是把第一枚药丸整格换成「运行中…」,与"无图标、单行纯文字"冲突。) */
+  let statSpeedIdle = null;
   function setRunning(on) {
     running = on;
     if (!send) return;
     send.innerHTML = on ? STOP_SVG : SEND_SVG;
     send.setAttribute("aria-label", on ? "停止生成" : "发送消息");
     send.disabled = on ? false : ta.value.trim().length === 0 && drafts.length === 0;
-    /* 运行中不再占一行提示:底栏统计片已经用转圈图标表达了 */
-    const first = $(".stat");
-    if (first) {
-      if (statTurnIdle == null) statTurnIdle = first.innerHTML;
-      first.innerHTML = on ? ic("loading", 13) + " 运行中…" : statTurnIdle;
+    const speedEl = $("#statSpeed");
+    if (speedEl) {
+      if (statSpeedIdle == null) statSpeedIdle = speedEl.textContent;
+      speedEl.textContent = on ? "运行中…" : statSpeedIdle;
     }
   }
   send &&
@@ -2271,16 +2263,23 @@
      形状照 DSH 的 StateDot:10px 槽里画 6px 核(StateDot.module.css:1-15)。
      原型是静态演示,永远画"服务中"这一档;`.is-off` 是"没连上"那一档。 */
   function renderStatusDot() {
-    const dot = $("#statusDot");
-    if (!dot) return;
-    dot.className = "statusdot";
-    dot.setAttribute("aria-label", "连接状态:中转已连接 · 空闲,点按查看连接操作");
+    const btn = $("#statusDot");
+    const orb = $("#statusOrb");
+    const host = typeof currentHost === "function" ? currentHost() : null;
+    const online = host ? host.online : true;
+    if (orb) orb.classList.toggle("is-off", !online);
+    if (btn) {
+      btn.setAttribute(
+        "aria-label",
+        "连接状态:" + (host ? `${host.name} · ${host.state}` : "已连接") + ",点按查看连接操作"
+      );
+    }
   }
 
   /* 计数 chip(§7.8):子智能体 / 后台任务计数,**有才显示**,点它开右抽屉对应面板。
-     **在顶栏那一行里、与标题同行** —— DSH 的 header actions band 就是这个形态
+     **在顶栏控制行里、位于标题块右侧** —— DSH 的 header actions band 就是这个形态
      (ConversationSession.tsx:127-129),所以只显"图标 + 计数":全文本放不下
-     (单枚 `3 个子智能体` 实测 137.8dp,而顶栏留给「标题 + chip」的只有 285.4dp)。
+     (单枚 `3 个子智能体` 实测 137.8dp,而顶栏留给「标题块 + chip」的只有 285.4dp)。
      计数口径与**全文本**仍逐字照 DSH:`{count} 个子智能体`(报总数,在跑另画转圈点)、
      `{count} 个后台任务运行中`(报**在跑的个数**)/ `{count} 个后台任务`。出处:
      ui-subagent/src/client/locales.ts:36-39 + SubagentHeaderLineage.tsx:679-711;
@@ -3003,17 +3002,21 @@
     else renderContent(f);
   }
 
+  let sideManualFull = false;
   function layoutSidePane() {
-    /* 什么时候给右抽屉:横屏,或宽度 ≥700(平板/折叠屏展开)。
-       竖屏手机全屏 —— 390 宽里再切一块,会话和 diff 两边都不够用。 */
-    const w = window.innerWidth;
-    const h = window.innerHeight;
-    const full = !(w >= 700 || w > h);
-    appRoot.classList.toggle("side-full", full);
-    return { full };
+    /* 工作区检查器宽度规则(docs/subsystems/adaptive-layout.md §3):
+       手机(<768px)抽屉宽 min(300px, 86vw),平板(≥768px)宽 372px;
+       全屏是用户显式点的(sideManualFull),不是宽度派生的 —— 同一宽度下切页签不跳宽。 */
+    appRoot.classList.toggle("side-full", sideManualFull);
+    const fullBtn = $("#sideFullBtn");
+    if (fullBtn) {
+      fullBtn.setAttribute("aria-label", sideManualFull ? "退出全屏" : "全屏");
+      fullBtn.setAttribute("aria-pressed", sideManualFull ? "true" : "false");
+    }
+    return { full: sideManualFull };
   }
 
-  /* 一个抽屉三个面板:文件 / 任务 / 子代理 */
+  /* 一个工作区检查器四个页签:子智能体 / 轨迹(壳) / 文件 / 任务 */
   function setPanel(name) {
     sidePanel = name;
     $$(".stab", $("#sideTabs")).forEach((b) =>
@@ -3025,6 +3028,11 @@
     if (name === "file") {
       $("#sideTitle").textContent = curFile ? curFile.split("/").pop() : "文件预览";
       $("#sideSub").textContent = curFile || "";
+    } else if (name === "trajectory") {
+      $("#sideTitle").textContent = "轨迹";
+      $("#sideSub").textContent = "10dp 三泳道 · 完整内容见 Flutter 落地端";
+      $("#fileAdd").textContent = "";
+      $("#fileDel").textContent = "";
     } else if (name === "jobs") {
       const live = JOBS.filter(isLive).length;
       $("#sideTitle").textContent = "后台任务";
@@ -3160,6 +3168,7 @@
     if (DEMO_GOAL.deleted) {
       goalDock.innerHTML = `<button class="goal-dock" data-act="goal-reopen"><span class="goal-glyph">${ic("goal", 15)}</span><span class="goal-copy"><span class="goal-state">没有目标</span><span class="goal-objective">点按重新显示演示目标</span></span>${ic("chevronRight", 14)}</button>`;
       paintIcons(goalDock);
+      syncFullDock();
       return;
     }
     if (DEMO_GOAL.editing) {
@@ -3167,6 +3176,7 @@
       paintIcons(goalDock);
       const input = $("#goalEditInput");
       if (input) { input.focus(); input.setSelectionRange(input.value.length, input.value.length); }
+      syncFullDock();
       return;
     }
     const action = DEMO_GOAL.phase === "active"
@@ -3174,6 +3184,7 @@
       : `<button class="goal-action" data-act="goal-resume" aria-label="恢复目标">${ic("play", 14)}</button>`;
     goalDock.innerHTML = `<div class="goal-dock"><span class="goal-glyph">${ic("goal", 15)}</span><span class="goal-copy"><span class="goal-state">${goalStateLabel()}</span><span class="goal-objective">${DEMO_GOAL.objective}</span></span><div class="goal-actions">${action}<button class="goal-action" data-act="goal-edit" aria-label="编辑目标">${ic("edit", 14)}</button><button class="goal-action danger" data-act="goal-clear" aria-label="清除目标">${ic("trash", 14)}</button></div></div>`;
     paintIcons(goalDock);
+    syncFullDock();
   }
   function renderTodoDock() {
     if (!todoDock) return;
@@ -3183,8 +3194,132 @@
     todoDock.innerHTML = `<div class="todo-dock"><button class="todo-head" data-act="todo-toggle" aria-expanded="${todoExpanded}"><span class="todo-dot">${ic("checklist", 14)}</span><span class="todo-title">任务清单</span><span class="todo-progress">${done} 完成 · ${active} 进行中 · ${pending} 待办</span>${ic(todoExpanded ? "chevronUp" : "chevronDown", 14)}</button>${todoExpanded ? `<div class="todo-list">${DEMO_TODOS.map(item => `<div class="todo-item" data-status="${item.status}"><span class="todo-dot">${ic(item.status === "completed" ? "checkCircle" : item.status === "in_progress" ? "loading" : "clock", 14)}</span><span>${item.content}</span></div>`).join("")}</div>` : ""}</div>`;
     paintIcons(todoDock);
   }
+
+  /* ============================================================ 一体化悬浮指令岛 · 岛顶状态带
+     把目标 / 任务清单 / 排队消息收进输入岛顶部的附着抽屉(.island-tray):
+     - 常态默认收成一条极轻 34px 状态带(#dockSummary),底部只剩一座精致岛 + 一行细字元数据;
+     - 用户点击 #dockSummary 在岛顶原地展开/收起 #islandDrawer(完整目标操作 / 任务清单 / 排队插话);
+     - 没有任何附属项时整条 #islandTray 隐藏,底部彻底留白。 */
+  var fullDockReady = false;
+  var takeoverOpen = false;
+  var dockSummaryExpanded = false;
+
+  function syncFullDock() {
+    if (!fullDockReady) return;
+    const tray = $("#islandTray");
+    const summary = $("#dockSummary");
+    const drawerBox = $("#islandDrawer");
+    if (!tray || !summary || !drawerBox) return;
+    const hasGoal = !DEMO_GOAL.deleted && DEMO_GOAL.phase !== "complete";
+    const hasTodo = DEMO_TODOS.length > 0;
+    const qCount = queueState.items.length;
+    const anyItem = hasGoal || hasTodo || qCount > 0;
+    if (!anyItem) {
+      dockSummaryExpanded = false;
+      tray.hidden = true;
+      drawerBox.hidden = true;
+      return;
+    }
+    const parts = [];
+    if (hasGoal) parts.push(goalStateLabel());
+    else if (hasTodo) parts.push(`任务 ${DEMO_TODOS.length} 项`);
+    if (qCount > 0) parts.push(`${qCount} 条排队消息`);
+    tray.hidden = false;
+    summary.setAttribute("aria-expanded", dockSummaryExpanded ? "true" : "false");
+    summary.innerHTML =
+      `<span class="ds-ic">${ic(hasGoal ? "goal" : "queue", 14)}</span>` +
+      `<span class="ds-tx">${parts.join(" · ")}</span>` +
+      `<span class="ds-act">${dockSummaryExpanded ? "收起" : "展开"}${ic(
+        dockSummaryExpanded ? "chevronUp" : "chevronDown",
+        13
+      )}</span>`;
+    drawerBox.hidden = !dockSummaryExpanded;
+  }
+  fullDockReady = true;
   renderGoalDock();
   renderTodoDock();
+
+  /* ============================================================ 共享导航树 · 电脑列表(Phase 4.0)
+     手机左抽屉(<768px)与平板常驻 268px 左栏(≥768px)共用这一段演示数据;
+     行结构严守 [名称 / 其下标签组] [勾位(恒占位)],无同行第三列。 */
+  var DEMO_HOSTS = [
+    { id: "host-studio", name: "工作室-PC", online: true, route: "直连 12ms", state: "已连接", code: "A9F2" },
+    { id: "host-home", name: "家里台式机", online: true, route: "中转 48ms", state: "已连接", code: "C4E1" },
+    { id: "host-mac", name: "MacBook-Pro", online: false, route: "已配对", state: "连接不上", code: "7B0D" },
+  ];
+  var activeHostId = DEMO_HOSTS[0].id;
+
+  function currentHost() {
+    if (!DEMO_HOSTS) return null;
+    return DEMO_HOSTS.find((h) => h.id === activeHostId) || DEMO_HOSTS[0];
+  }
+
+  function renderHostNav() {
+    const list = $("#hostList");
+    const host = currentHost();
+    if (!host) return;
+    if (list) {
+      list.innerHTML = DEMO_HOSTS.map((h) => {
+        const on = h.id === activeHostId;
+        return `<button class="hrow${on ? " is-on" : ""}" data-act="host-pick" data-host="${h.id}" aria-pressed="${on}">
+          <span class="hrow-main">
+            <span class="hrow-name">${h.name}</span>
+            <span class="hrow-tags">
+              <span class="htag htag--state"><i class="hdot${h.online ? " is-on" : ""}"></i>${h.route}</span>
+              <span class="htag">${h.code}</span>
+            </span>
+          </span>
+          <span class="hrow-ck" aria-hidden="true">${on ? ic("check", 14) : ""}</span>
+        </button>`;
+      }).join("");
+    }
+    const subTx = $(".appbar .appsub-tx");
+    if (subTx) subTx.textContent = `${host.name} · ${host.state}`;
+    renderStatusDot();
+  }
+
+  /* ============================================================ 平板 ≥768px 自适应分栏(Phase 4.0)
+     docs/subsystems/adaptive-layout.md §1:
+     - <768px:手机抽屉 + 3 项统计行(速度 · 缓存命中 · 上下文占比)
+     - ≥768px:常驻 292px 左栏 + 圆角浮起主画布(内容限宽 720px) + 5 项统计行 + 372px 检查器
+     窄宽切换不丢会话与输入框草稿。 */
+  let lastTabletMode = null;
+
+  function syncStatsLine(tablet) {
+    const el = $("#statsLine");
+    if (!el) return;
+    const curSpeed = running ? "运行中…" : (statSpeedIdle || "20 tok/s");
+    if (tablet) {
+      el.innerHTML =
+        `<span id="statTurns">1 轮 3 步</span> · ` +
+        `<span id="statSpeed">${curSpeed}</span> · ` +
+        `<span id="statTotal">302K tok</span> · ` +
+        `<span id="statCache">缓存命中 96%</span> · ` +
+        `<span id="statCtx">上下文 34%</span>`;
+    } else {
+      el.innerHTML =
+        `<span id="statSpeed">${curSpeed}</span> · ` +
+        `<span id="statCache">缓存命中 96%</span> · ` +
+        `<span id="statCtx">上下文 34%</span>`;
+    }
+  }
+
+  function syncLayoutMode() {
+    const tablet = isTabletWidth();
+    appRoot.classList.toggle("is-tablet", tablet);
+    if (tablet !== lastTabletMode) {
+      if (tablet && D.p > 0) {
+        // 切进平板时收掉手机抽屉返回栈层,防止缩回手机时留幽灵层。
+        D.p = 0;
+        closeLayer("drawer", true);
+      }
+      lastTabletMode = tablet;
+      syncStatsLine(tablet);
+    }
+    D.render();
+    layoutSidePane();
+  }
+  window.addEventListener("resize", syncLayoutMode);
 
   /* ============================================================ 设置页
      Note: 设置首页与二级页为什么分层,以及为何不伪造插件页面,见
@@ -4112,12 +4247,6 @@
         closeSheet();
         Takeovers.gateSheet(openSheet, () => {});
         break;
-      case "tj-chip": {
-        const sib = t.parentElement.querySelectorAll(".chip");
-        sib.forEach((c) => c.classList.toggle("is-on", c === t));
-        haptic();
-        break;
-      }
       case "file-back":
       case "side-close":
         closeSide();
@@ -4127,6 +4256,27 @@
            只是不再经过 sheet —— 入口本身就该一步到。 */
         openSide("file");
         break;
+      case "side-fullscreen":
+        sideManualFull = !sideManualFull;
+        layoutSidePane();
+        haptic();
+        break;
+      case "dock-summary-toggle":
+        dockSummaryExpanded = !dockSummaryExpanded;
+        syncFullDock();
+        haptic();
+        break;
+      case "host-pick": {
+        const hid = t.dataset.host;
+        if (hid && DEMO_HOSTS.some((h) => h.id === hid)) {
+          activeHostId = hid;
+          renderHostNav();
+          toast("已切换到 " + currentHost().name);
+          if (!isTabletWidth()) D.close();
+          haptic();
+        }
+        break;
+      }
       case "status-open":
         /* 点顶栏连接状态位 → 弹「连接操作」sheet(议题 3):当前连接 / 重新连接 / 重新配对 / 取消。
            **不再有「打开侧面板」**(2026-11-13):右缘把手一步就到,连接面板不该是第二个入口。
@@ -4306,55 +4456,40 @@
         toast("模型已切到 " + v);
         break;
       }
+      /* Phase 2:原来三张 sheet(会话统计 / Token 用量 / 上下文)合并成**一张**,
+         入口只剩统计行这一个 data-act="sheet-stats";`sheet-usage` / `sheet-context`
+         两个 data-act 一并删掉,不留点不动的死入口。
+         数值与**同一屏**统计行(缓存命中 96% / 上下文 34%)对齐 —— 一个演示会话
+         只有一套数字,sheet 里不许出现第二份假口径。 */
       case "sheet-stats":
         openSheet({
-          title: "会话统计",
+          title: "统计与用量",
           body: `
+            <div class="sheet-sec">会话统计</div>
             <div class="kv"><span class="k">模型用时</span><span class="v">12.4<span class="u">s</span></span></div>
             <div class="kv"><span class="k">工具用时</span><span class="v">3.8<span class="u">s</span></span></div>
             <div class="kv"><span class="k">首 token (TTFT)</span><span class="v">420<span class="u">ms</span></span></div>
             <div class="kv"><span class="k">输出速度</span><span class="v">516<span class="u">tok/s</span></span></div>
-            <div class="kv"><span class="k">轮次 / 步数</span><span class="v">1 / 3</span></div>`,
-        });
-        break;
-      case "sheet-usage":
-        openSheet({
-          title: "Token 用量",
-          body: `
-            <div class="kv"><span class="k">缓存命中</span><span class="v">0%</span></div>
+            <div class="kv"><span class="k">轮次 / 步数</span><span class="v">1 / 3</span></div>
+            <div class="sheet-sec">Token 用量</div>
+            <div class="kv"><span class="k">缓存命中</span><span class="v">96%</span></div>
             <div class="kv"><span class="k">未缓存输入</span><span class="v">12,480</span></div>
             <div class="kv"><span class="k">缓存读取</span><span class="v">289,120</span></div>
             <div class="kv"><span class="k">缓存写入</span><span class="v">0</span></div>
             <div class="kv"><span class="k">输出</span><span class="v">1,204</span></div>
-            <div class="kv"><span class="k">合计</span><span class="v">302,804</span></div>`,
-        });
-        break;
-      case "sheet-context":
-        openSheet({
-          title: "上下文已用 3%",
-          body: `
+            <div class="kv"><span class="k">合计</span><span class="v">302,804</span></div>
+            <div class="sheet-sec">上下文</div>
             <div class="meterbar">
-              <span class="mb-sys" style="width:22%"></span>
-              <span class="mb-tool" style="width:31%"></span>
-              <span class="mb-msg" style="width:8%"></span>
+              <span class="mb-sys" style="width:36%"></span>
+              <span class="mb-tool" style="width:50%"></span>
+              <span class="mb-msg" style="width:14%"></span>
             </div>
             <div class="legend">
-              <span><i class="mb-sys"></i>系统提示词 7.2K</span>
-              <span><i class="mb-tool"></i>工具定义 10.1K</span>
-              <span><i class="mb-msg"></i>对话消息 2.6K</span>
+              <span><i class="mb-sys"></i>系统提示词 122K</span>
+              <span><i class="mb-tool"></i>工具定义 172K</span>
+              <span><i class="mb-msg"></i>对话消息 46K</span>
             </div>
-            <div class="kv"><span class="k">已用 / 上限</span><span class="v">19.9K / 1M</span></div>`,
-        });
-        break;
-      case "sheet-traj":
-        openSheet({
-          title: "轨迹条目",
-          body: `
-            <div class="kv"><span class="k">角色</span><span class="v">tool · read</span></div>
-            <div class="kv"><span class="k">参数</span><span class="v">timeline_page.dart</span></div>
-            <div class="kv"><span class="k">耗时</span><span class="v">84<span class="u">ms</span></span></div>
-            <div class="kv"><span class="k">结果</span><span class="v">1.2 KB</span></div>`,
-          actions: [{ label: "查看完整调用", kind: "fill", onClick: closeSheet }],
+            <div class="kv"><span class="k">已用 / 上限</span><span class="v">340K / 1M</span></div>`,
         });
         break;
       case "img-open":
@@ -4441,6 +4576,13 @@
         renderStatusDot();
         renderLiveChips();
       },
+      onState(st) {
+        const nextOpen = !!(st && st.active && !st.minimized);
+        // 接管卡刚展开时自动把岛顶抽屉收拢成极轻一行，保证底部不挤爆对话流
+        if (nextOpen && !takeoverOpen) dockSummaryExpanded = false;
+        takeoverOpen = nextOpen;
+        syncFullDock();
+      },
       onPermission: paintPerm,
       appendNode(html) {
         const box = document.createElement("div");
@@ -4455,17 +4597,19 @@
   renderRail();
   /* 轮组:已收口的轮补组头(运行中的没有),再按「收起时机」刷一遍折叠态。 */
   initTurns();
+  renderHostNav();
   paintIcons();
   if (send) send.innerHTML = SEND_SVG; // 初始态就是 DSH 的发送几何
   renderJobs();
   renderSubs();
+  syncLayoutMode();
   startJobTick();
   resolveStopping(6000); // 演示:stopping 的那条 6 秒后收到权威帧
 
   window.PROTO = {
     drawer: D,
-    /* 验证脚本用:走"左缘侧滑"这条**真实入口**开抽屉 —— 顶栏的 ☰ 在 2026-10-16 去掉了,
-       入口只剩手势,所以断言不能再去点一个按钮。事件形状与 shoot.mjs 里那次拖拽一致。 */
+    /* 验证脚本用:走"左缘侧滑"这条**真实入口**开抽屉。顶栏 ☰ 与它并存(两个入口都算),
+       这里单独留手势路线 —— 断言不能只覆盖按钮那一条。事件形状与 shoot.mjs 里那次拖拽一致。 */
     openDrawerByEdge: () => {
       const edge = $("#edgeOpen");
       if (!edge) return;
@@ -4553,8 +4697,42 @@
     get curFile() {
       return curFile;
     },
+    get isTablet() {
+      return isTabletWidth();
+    },
+    get activeHostId() {
+      return activeHostId;
+    },
+    syncLayout: syncLayoutMode,
+    openSide,
+    closeSide,
+    setPanel,
   };
 
   /* 首屏就把三件事排上:提问向导 → 审批瀑布 → 计划待审 */
   if (document.querySelector("#takeover")) Takeovers.demo.all();
+
+  /* URL 预览参数(零侵入,方便浏览器直观审查各状态;裸打开 index.html 保持原样):
+     ?theme=light|dark  ?demo=clean|full-dock  ?panel=subs|trajectory|file|jobs */
+  (function applyUrlDemo() {
+    const params = new URLSearchParams(window.location.search);
+    const theme = params.get("theme");
+    if (theme === "light") document.documentElement.dataset.theme = "light";
+    else if (theme === "dark") delete document.documentElement.dataset.theme;
+    const demo = params.get("demo");
+    if (demo === "clean") {
+      while (Takeovers.pending) Takeovers.dequeue();
+    } else if (demo === "full-dock") {
+      while (Takeovers.pending) Takeovers.dequeue();
+      DEMO_GOAL.deleted = false;
+      DEMO_GOAL.phase = "active";
+      renderGoalDock();
+      renderQueueDock();
+      Takeovers.demo.question();
+    }
+    const panel = params.get("panel");
+    if (panel && ["subs", "trajectory", "file", "jobs"].includes(panel)) {
+      openSide(panel);
+    }
+  })();
 })();

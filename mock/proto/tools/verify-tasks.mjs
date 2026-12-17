@@ -83,6 +83,12 @@ const main = await evalJs(async () => {
   while (T.pending) T.dequeue()
   await sleep(400)
 
+  /* 一体化指令岛默认把目标 / 任务清单收拢在岛顶极轻状态带中：点开状态带展开操作 */
+  if (q('#islandDrawer')?.hidden && q('#dockSummary')) {
+    q('#dockSummary').click()
+    await sleep(160)
+  }
+
   /* ---------------------------------------------------------- 目标 dock */
   pass('目标 dock 挂在输入区上方', !!q('#goalDock .goal-dock'))
   pass('目标显示"进行中的目标"', q('#goalDock .goal-state').textContent.trim() === '进行中的目标')

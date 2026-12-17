@@ -25,6 +25,7 @@ Map<String, Object?> rosterReply({
         presets ??
         [
           {'id': 'standard', 'isDefault': true},
+          {'id': 'chat', 'isDefault': false},
           {'id': 'ptc', 'isDefault': false},
           {'id': 'minimal', 'isDefault': false},
           {'id': 'cordis', 'isDefault': false},
@@ -51,7 +52,7 @@ void main() {
       expect(roster.available, isTrue);
       expect(
         roster.options.map((o) => o.id),
-        ['standard', 'ptc', 'minimal', 'cordis', 'team-review'],
+        ['standard', 'chat', 'ptc', 'minimal', 'cordis', 'team-review'],
         reason:
             '`broken` 有值的行不进选择器（Web 的 `presetOptions` 同样只留 broken === undefined）',
       );
@@ -105,6 +106,7 @@ void main() {
       // 它钉的是**分摊逻辑**：内置走字典、自建走自己的 name。
       final roster = parseAgentPresetRoster(rosterReply());
       expect(roster.displayNameOf('standard'), '标准模式');
+      expect(roster.displayNameOf('chat'), '聊天模式');
       expect(roster.displayNameOf('ptc'), 'PTC 模式');
       expect(roster.displayNameOf('minimal'), '极简模式');
       expect(roster.displayNameOf('cordis'), '创造模式');
@@ -157,10 +159,9 @@ void main() {
   });
 
   group('内置文案表', () {
-    test('四个 id 与 DSH 的 BUILT_IN_PRESET_KEYS 一一对应，不多不少', () {
-      // 多一个 id 会让一个**用户自建**的预设被当成内置（于是名字被换成字典里那句）；
-      // 少一个会让内置的那档显示成 id。
+    test('五个 id 与 DSH 0.3 的 BUILT_IN_PRESET_KEYS 一一对应，不多不少', () {
       expect(kBuiltInPresetCopy.keys.toList()..sort(), [
+        'chat',
         'cordis',
         'minimal',
         'ptc',

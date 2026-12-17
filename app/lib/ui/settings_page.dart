@@ -54,6 +54,7 @@ import 'dsh_sheet.dart';
 import 'dsh_switch.dart';
 import 'dsh_toast.dart';
 import 'settings_row.dart';
+import 'settings_shortcuts_row.dart';
 
 /// 设置页（从抽屉底栏「设置」 push 进来）。
 class SettingsPage extends StatelessWidget {
@@ -66,6 +67,11 @@ class SettingsPage extends StatelessWidget {
     required this.hasWallpaper,
     required this.onPickWallpaper,
     required this.onClearWallpaper,
+    this.embedded = false,
+    this.onOpenUsage,
+    this.onOpenPlugins,
+    this.onOpenArchive,
+    this.onScanDirect,
   });
 
   final AppModel app;
@@ -95,6 +101,15 @@ class SettingsPage extends StatelessWidget {
   /// 去掉壁纸。
   final Future<void> Function() onClearWallpaper;
 
+  /// 是否嵌在一级 3 Tab / 平板壳内（不显示返回键）。
+  final bool embedded;
+
+  /// 三联捷径卡入口（用量统计 / 插件管理 / 已归档）。
+  final VoidCallback? onOpenUsage;
+  final VoidCallback? onOpenPlugins;
+  final VoidCallback? onOpenArchive;
+  final VoidCallback? onScanDirect;
+
   @override
   Widget build(BuildContext context) {
     final c = context.dshColors;
@@ -103,22 +118,25 @@ class SettingsPage extends StatelessWidget {
     // `Undefined name 'widget'`）。提成本地变量既绕开这点，读起来也短。
     final onThemeMode = this.onThemeMode;
     return Scaffold(
-      backgroundColor: c.bgBase,
+      backgroundColor: c.sidebar,
       appBar: AppBar(
         backgroundColor: c.sidebar,
         foregroundColor: c.labelPrimary,
-        // 图标照原型设置页的返回键（`chevronLeft`）—— 与顶栏同一套按钮，
-        // 不引 Material 的默认返回箭头（那会多一套视觉）。
-        leading: DshAppBarButton(
-          icon: 'chevronLeft',
-          tooltip: '返回',
-          onPressed: () => Navigator.of(context).maybePop(),
-        ),
+        surfaceTintColor: Colors.transparent,
+        automaticallyImplyLeading: false,
+        // 嵌在一级 Tab / 平板内时不画返回键；二级推入仍走 chevronLeft。
+        leading: embedded
+            ? null
+            : DshAppBarButton(
+                icon: 'chevronLeft',
+                tooltip: '返回',
+                onPressed: () => Navigator.of(context).maybePop(),
+              ),
         title: Text(
           '设置',
           style: TextStyle(
-            fontSize: 16,
-            fontWeight: FontWeight.w500,
+            fontSize: embedded ? 21 : 16,
+            fontWeight: embedded ? FontWeight.w700 : FontWeight.w500,
             color: c.labelPrimary,
           ),
         ),
@@ -129,11 +147,8 @@ class SettingsPage extends StatelessWidget {
       body: ListenableBuilder(
         listenable: Listenable.merge([app, theme]),
         builder: (context, _) => ListView(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
+          padding: EdgeInsets.fromLTRB(16, 10, 16, embedded ? 108 : 32),
           children: [
-            // 与连接 sheet 顶部同一块。**在设置页它是入口**：
-            // 点一下换一条并直接连（会断当前连接），右边图标只重连。
-            // 下面的队列只管排序与管理，点行不再触发重拨。
             ConnectionSummaryBlock(
               connection: connectionSummary(
                 state: app.connection,
@@ -142,236 +157,201 @@ class SettingsPage extends StatelessWidget {
                 attemptOf: app.attemptOf,
                 userDisconnected: app.userDisconnected,
               ),
-              onTap: () => unawaited(openConnectionModePage(context, app)),
+              onTap: () => unawaited(
+                openConnectionModePage(
+                  context,
+                  app,
+                  onScanDirect: onScanDirect,
+                ),
+              ),
               onReconnect: () => reconnectNow(context, app),
               reconnecting: app.connection == ConnectionStateView.connecting,
             ),
-            const _SectionTitle(
-              '通用',
-            ), // **DSH 的 general 组里 order 最靠前的一行（-20）**：
-            // 新会话的默认权限档。值存在**电脑侧**（`permission.defaultPreset`），
-            // 目录来自 `permission.catalog` 的 `defaultOptions` —— 拿不到目录就**点不动**
-            // （`onTap: null`），而不是摆一份手抄的三档。
-            _SettingPickerRow(
-              icon: 'shield',
-              label: '新会话默认权限',
-              value: _permissionDefaultLabel(app),
-              onTap: app.permissionCatalog == null
-                  ? null
-                  : () => unawaited(_pickPermissionDefault(context, app)),
+            SettingsShortcutsRow(
+              app: app,
+              onOpenUsage: onOpenUsage,
+              onOpenPlugins: onOpenPlugins,
+              onOpenArchive: onOpenArchive,
             ),
-            // **主题（浅 / 深 / 跟随系统）** —— 2026-10-19 加。
-            //
-            // DSH 的 `design-platform.css` 一上来就有两套（浅色是 `:root`、
-            // 深色是覆盖块），我们原先只落了深色；现在补齐，入口放在
-            // "只影响这台手机的呈现"那一组里 —— 主题正是这么一类设置。
-            SettingsRow(
-              icon: 'dark',
-              label: '主题',
-              value: theme.mode.label,
-              onTap: () => _pickEnum<DshThemeMode>(
-                context: context,
-                title: '主题',
-                values: DshThemeMode.values,
-                labelOf: (v) => v.label,
-                current: theme.mode,
-                onPicked: onThemeMode,
-              ),
+            const _SectionTitle('通用'),
+            SettingsGroupCard(
+              children: [
+                _SettingPickerRow(
+                  icon: 'shield',
+                  label: '新会话默认权限',
+                  value: _permissionDefaultLabel(app),
+                  onTap: app.permissionCatalog == null
+                      ? null
+                      : () => unawaited(_pickPermissionDefault(context, app)),
+                ),
+                SettingsRow(
+                  icon: 'dark',
+                  label: '主题',
+                  value: theme.mode.label,
+                  onTap: () => _pickEnum<DshThemeMode>(
+                    context: context,
+                    title: '主题',
+                    values: DshThemeMode.values,
+                    labelOf: (v) => v.label,
+                    current: theme.mode,
+                    onPicked: onThemeMode,
+                  ),
+                ),
+                SettingsRow(
+                  icon: 'compareSplit',
+                  label: '背景',
+                  value: hasWallpaper ? '已设置' : '无',
+                  onTap: () => unawaited(_pickBackground(context)),
+                ),
+                SettingsRow(
+                  icon: 'slidersTwo',
+                  label: '透明度',
+                  value: transparencyLabel(theme.transparency),
+                  onTap: () => unawaited(_pickTransparency(context)),
+                ),
+                SettingsRow(
+                  icon: 'personalization',
+                  label: '界面字号',
+                  value: kUiScaleLabels[app.uiScaleIndex],
+                  onTap: () => _pickUiScale(context, app),
+                ),
+                SettingsRow(
+                  icon: 'checklist',
+                  label: '工作步骤展示',
+                  value: app.transcriptView.label,
+                  onTap: () => _pickEnum<TranscriptView>(
+                    context: context,
+                    title: '工作步骤展示',
+                    values: TranscriptView.values,
+                    labelOf: (v) => v.label,
+                    current: app.transcriptView,
+                    onPicked: app.devicePrefs.setTranscriptView,
+                  ),
+                ),
+                SettingsRow(
+                  icon: 'compact',
+                  label: '工作步骤收起时机',
+                  value: app.collapseTiming.label,
+                  onTap: () => _pickEnum<CollapseTiming>(
+                    context: context,
+                    title: '工作步骤收起时机',
+                    values: CollapseTiming.values,
+                    labelOf: (v) => v.label,
+                    current: app.collapseTiming,
+                    onPicked: app.devicePrefs.setCollapseTiming,
+                  ),
+                ),
+                SettingsRow(
+                  icon: 'gauge',
+                  label: '性能与用量',
+                  value: app.performanceUsage.label,
+                  onTap: () => _pickEnum<PerformanceUsage>(
+                    context: context,
+                    title: '性能与用量',
+                    values: PerformanceUsage.values,
+                    labelOf: (v) => v.label,
+                    current: app.performanceUsage,
+                    onPicked: app.devicePrefs.setPerformanceUsage,
+                  ),
+                ),
+                SettingsRow(
+                  icon: 'queue',
+                  label: '繁忙时发送',
+                  value: app.sendMode.label,
+                  onTap: () => _pickEnum<SendMode>(
+                    context: context,
+                    title: '繁忙时的发送行为',
+                    values: SendMode.values,
+                    labelOf: (v) => v.label,
+                    current: app.sendMode,
+                    onPicked: app.setSendMode,
+                  ),
+                ),
+                _SettingPickerRow(
+                  icon: 'agentPreset',
+                  label: '新任务默认模式',
+                  value: _agentPresetDefaultLabel(app),
+                  onTap: app.agentPresetRoster == null
+                      ? null
+                      : () => unawaited(_pickAgentPresetDefault(context, app)),
+                ),
+                _SettingSwitchRow(
+                  icon: 'share',
+                  label: '上传 Session Log',
+                  note: '帮助改进 DeepSeek 模型与产品；只在使用官方模型 API 时生效',
+                  value: app.settingsOf('session-log-deepseek') == null
+                      ? null
+                      : app.settingsValue('session-log-deepseek', 'enabled') ==
+                            true,
+                  onChanged: app.settingsOf('session-log-deepseek') == null
+                      ? null
+                      : (value) =>
+                            unawaited(_setSessionLog(context, app, value)),
+                ),
+                SettingsRow(
+                  icon: 'alarmClock',
+                  label: '通知与后台保活',
+                  value: app.notifyGranted == null
+                      ? '未读到'
+                      : (app.notifyGranted! ? '已开启' : '点这里开启'),
+                  onTap: () => unawaited(_onNotifyTap(context, app)),
+                ),
+                SettingsRow(
+                  icon: 'checklist',
+                  label: '后台任务通知',
+                  value: app.taskNoticePolicy.label,
+                  onTap: () => _pickEnum<TaskNoticePolicy>(
+                    context: context,
+                    title: '后台任务结束提醒',
+                    values: TaskNoticePolicy.values,
+                    labelOf: (v) => v.label,
+                    current: app.taskNoticePolicy,
+                    onPicked: app.setTaskNoticePolicy,
+                  ),
+                ),
+                SettingsRow(
+                  icon: 'chevronsUpDown',
+                  label: '会话排序',
+                  value: app.sessionOrder.label,
+                  onTap: () => _pickEnum<SessionOrder>(
+                    context: context,
+                    title: '会话排序',
+                    values: SessionOrder.values,
+                    labelOf: (v) => v.label,
+                    current: app.sessionOrder,
+                    onPicked: app.devicePrefs.setSessionOrder,
+                  ),
+                ),
+              ],
             ),
-            // **背景 / 透明度** —— 2026-10-31 加，手机侧自有的外观（DSH 没有
-            // 这两项）。为什么算"有意偏离"，见
-            // `.agents/notes/implemented/2026-10-31-wallpaper-and-surface-alpha.md`。
-            SettingsRow(
-              icon: 'compareSplit',
-              label: '背景',
-              value: hasWallpaper ? '已设置' : '无',
-              onTap: () => unawaited(_pickBackground(context)),
-            ),
-            SettingsRow(
-              icon: 'slidersTwo',
-              label: '透明度',
-              value: transparencyLabel(theme.transparency),
-              onTap: () => unawaited(_pickTransparency(context)),
-            ),
-            // **界面字号**（App 内档位，叠在系统字号之上）。
-            //
-            // 与 DSH 的「字号大小」（10–22、只影响会话内容）**有意偏离**：手机屏更小，
-            // 用户要的是"整个界面一起大"，而"只放大内容"会把内容/chrome 的对比从
-            // 1.27 拉到 2.0（用户原话「丑」）。这一版改成倍率四档、全局等比放大 ——
-            // 等比不改变任何比例，所以不会丑。取舍见
-            // `.agents/notes/implemented/2026-10-22-global-ui-scale.md`。
-            SettingsRow(
-              icon: 'personalization',
-              label: '界面字号',
-              value: kUiScaleLabels[app.uiScaleIndex],
-              onTap: () => _pickUiScale(context, app),
-            ),
-            SettingsRow(
-              icon: 'checklist',
-              label: '工作步骤展示',
-              value: app.transcriptView.label,
-              onTap: () => _pickEnum<TranscriptView>(
-                context: context,
-                title: '工作步骤展示',
-                values: TranscriptView.values,
-                labelOf: (v) => v.label,
-                current: app.transcriptView,
-                onPicked: app.devicePrefs.setTranscriptView,
-              ),
-            ),
-            // **工作步骤收起时机**：只在有轮组之后才有语义（一轮收口后，
-            // 那一轮的过程什么时候收起来）。DSH 把它与「工作步骤展示」放在
-            // 同一行组件里的第二项（`ui-chat/src/chat-settings.ts:15,21`）；
-            // 手机上一行一项，读起来更直白。
-            SettingsRow(
-              icon: 'compact',
-              label: '工作步骤收起时机',
-              value: app.collapseTiming.label,
-              onTap: () => _pickEnum<CollapseTiming>(
-                context: context,
-                title: '工作步骤收起时机',
-                values: CollapseTiming.values,
-                labelOf: (v) => v.label,
-                current: app.collapseTiming,
-                onPicked: app.devicePrefs.setCollapseTiming,
-              ),
-            ),
-            SettingsRow(
-              icon: 'gauge',
-              label: '性能与用量',
-              value: app.performanceUsage.label,
-              onTap: () => _pickEnum<PerformanceUsage>(
-                context: context,
-                title: '性能与用量',
-                values: PerformanceUsage.values,
-                labelOf: (v) => v.label,
-                current: app.performanceUsage,
-                onPicked: app.devicePrefs.setPerformanceUsage,
-              ),
-            ),
-            SettingsRow(
-              icon: 'queue',
-              label: '繁忙时发送',
-              value: app.sendMode.label,
-              onTap: () => _pickEnum<SendMode>(
-                context: context,
-                title: '繁忙时的发送行为',
-                values: SendMode.values,
-                labelOf: (v) => v.label,
-                current: app.sendMode,
-                onPicked: app.setSendMode,
-              ),
-            ),
-            // **连接方式不在这页重复**：页顶那块「当前连接」点一下就是它，
-            // 而这一行曾是同一入口的第二份（2026-12-08 收口）。
-            // 以上是手机本地偏好，以下是电脑侧真值（`settings.describe` /
-            // `settings.update`）：前者只影响这台手机（有意偏离，见文件头），后者改的是
-            // 电脑。界面不为这个区别写一段小字 —— 分组标题与图标已经说了。
-            _SettingPickerRow(
-              icon: 'agentPreset',
-              label: '新任务默认模式',
-              value: _agentPresetDefaultLabel(app),
-              onTap: app.agentPresetRoster == null
-                  ? null
-                  : () => unawaited(_pickAgentPresetDefault(context, app)),
-            ),
-            _SettingSwitchRow(
-              icon: 'share',
-              label: '上传 Session Log',
-              note: '帮助改进 DeepSeek 模型与产品；只在使用官方模型 API 时生效',
-              // **没读到就是 `null`，不是 `false`**：画成"关"会让用户以为
-              // 这项被显式关掉了（读面缺失时它一次都没读到过）。
-              value: app.settingsOf('session-log-deepseek') == null
-                  ? null
-                  : app.settingsValue('session-log-deepseek', 'enabled') ==
-                        true,
-              onChanged: app.settingsOf('session-log-deepseek') == null
-                  ? null
-                  : (value) => unawaited(_setSessionLog(context, app, value)),
-            ),
-            // **通知不在这里造开关**：声音/震动/重要级归系统渠道（平台规矩 ——
-            // 渠道一经创建，App 改不了它们）。这一行只说"系统给了没"，
-            // 点它去把权限要回来、或去调系统渠道设置。
-            SettingsRow(
-              icon: 'alarmClock',
-              label: '通知与后台保活',
-              value: app.notifyGranted == null
-                  ? '未读到'
-                  : (app.notifyGranted! ? '已开启' : '点这里开启'),
-              onTap: () => unawaited(_onNotifyTap(context, app)),
-            ),
-            // **后台任务提醒**（设备本地，默认关）：任务跑完不需要用户操作。
-            // 判据与三档见 `model/task_notice_policy.dart`。
-            SettingsRow(
-              icon: 'checklist',
-              label: '后台任务通知',
-              value: app.taskNoticePolicy.label,
-              onTap: () => _pickEnum<TaskNoticePolicy>(
-                context: context,
-                title: '后台任务结束提醒',
-                values: TaskNoticePolicy.values,
-                labelOf: (v) => v.label,
-                current: app.taskNoticePolicy,
-                onPicked: app.setTaskNoticePolicy,
-              ),
-            ),
-            // **会话排序**（`device.session_order`）：两档，默认「最近更新」——
-            // 桌面的默认档就是它（`orderBy: 'updated'`，
-            // `packages/client/ui-workspace/src/client/stores.ts:86`）。
-            //
-            // 为什么这一行必须在：用户一动顺序（拖动 / 上移 / 下移）档位会自动切成
-            // 「手动」（`AppModel.moveSession`），切不回来就等于一次误触永久改掉了
-            // 列表的顺序 —— 入口留在这里，切回「最近更新」立刻按 recency 重排。
-            // 两档与取舍见 `model/session_order.dart`。
-            SettingsRow(
-              icon: 'chevronsUpDown',
-              label: '会话排序',
-              value: app.sessionOrder.label,
-              onTap: () => _pickEnum<SessionOrder>(
-                context: context,
-                title: '会话排序',
-                values: SessionOrder.values,
-                labelOf: (v) => v.label,
-                current: app.sessionOrder,
-                onPicked: app.devicePrefs.setSessionOrder,
-              ),
-            ),
-            // **用量不在设置页**：2026-10-19 用户原话「用量在侧滑窗口菜单
-            // 单独页面啊，这不是显眼，因为这个挺常用的，你藏太深了」。
-            // 所以它是**抽屉底栏的一枚**（`main.dart` 的 `DrawerFootItem`），
-            // 点开是独立一页（`ui/usage_page.dart`）。设置页只留不常改的偏好。
             const _SectionTitle('模型'),
             _ModelSection(app: app),
             const _SectionTitle('关于与连接'),
-            // **一行说完"我是谁 + 有没有新版"，点它就是检查 / 下载**
-            // （检 / 确认 / 下载三段在 `ui/app_update_row.dart`）。
-            AppVersionRow(app: app),
-            // **两个版本并排**（排错必需）：手机是哪一版、电脑上的 DSH 是哪一版。
-            // 电脑侧版本来自 `repo.info.dshVersion`（宿主运行时真值）；拿不到说"未读到"，
-            // 绝不拿连接器自己的 package.json 版本冒充。
-            SettingsRow(
-              icon: 'code',
-              label: '电脑侧 DSH 版本',
-              value: app.dshVersion ?? '未读到',
-              onTap: () {
-                final version = app.dshVersion;
-                if (version != null) unawaited(_copy(context, version));
-              },
-            ),
-            // **连接状态不在这页重复**：页顶那块「当前连接」就是它（含走哪条、
-            // 为什么回落）。同一事实两处显示，迟早一先一后地漂。
-            // **设备短码**：电脑面板「已配对设备」每行也有同一个前 6 位。
-            // 每次重新扫码都是一条新身份、新短码 —— 用它认"哪行是手里这台"，
-            // 而不是靠重名。完整 id 点按复制，贴给电脑侧排查。
-            SettingsRow(
-              icon: 'shield',
-              label: '设备短码（点按复制）',
-              value: app.deviceShortCode.isEmpty ? '未配对' : app.deviceShortCode,
-              onTap: () {
-                if (app.deviceId.isNotEmpty) {
-                  unawaited(_copy(context, app.deviceId));
-                }
-              },
+            SettingsGroupCard(
+              children: [
+                AppVersionRow(app: app),
+                SettingsRow(
+                  icon: 'code',
+                  label: '电脑侧 DSH 版本',
+                  value: app.dshVersion ?? '未读到',
+                  onTap: () {
+                    final version = app.dshVersion;
+                    if (version != null) unawaited(_copy(context, version));
+                  },
+                ),
+                SettingsRow(
+                  icon: 'shield',
+                  label: '设备短码（点按复制）',
+                  value: app.deviceShortCode.isEmpty
+                      ? '未配对'
+                      : app.deviceShortCode,
+                  onTap: () {
+                    if (app.deviceId.isNotEmpty) {
+                      unawaited(_copy(context, app.deviceId));
+                    }
+                  },
+                ),
+              ],
             ),
           ],
         ),
@@ -740,13 +720,13 @@ class _SectionTitle extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.dshColors;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(4, 16, 4, 2),
+      padding: const EdgeInsets.fromLTRB(6, 16, 6, 8),
       child: Text(
         text,
         style: TextStyle(
-          fontSize: 13,
+          fontSize: 12.5,
           fontWeight: FontWeight.w600,
-          color: c.labelSecondary,
+          color: c.labelCaption,
         ),
       ),
     );
@@ -837,33 +817,32 @@ class _ModelSection extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        SettingsRow(
-          icon: 'sparkle',
-          label: '当前模型',
-          value: current == null
-              ? '未选择'
-              : '${catalog?.displayNameOf(provider: current.provider, model: current.model) ?? current.label} · ${current.provider}',
-          // 纯展示：没有去处就不接点击（否则是行尾带箭头的假按钮）。
+        SettingsGroupCard(
+          children: [
+            SettingsRow(
+              icon: 'sparkle',
+              label: '当前模型',
+              value: current == null
+                  ? '未选择'
+                  : '${catalog?.displayNameOf(provider: current.provider, model: current.model) ?? current.label} · ${current.provider}',
+            ),
+            if (catalog != null)
+              SettingsRow(
+                icon: 'listPen',
+                label: '可用模型',
+                value:
+                    '${catalog.allEntries.length} 个 · '
+                    '${catalog.groups.length} 个 provider',
+              ),
+            for (final failure
+                in catalog?.failures ?? const <ModelCatalogFailure>[])
+              SettingsRow(
+                icon: 'warningTriangle',
+                label: '${failure.name} 拉取失败',
+                value: failure.message,
+              ),
+          ],
         ),
-        if (catalog != null)
-          SettingsRow(
-            icon: 'listPen',
-            label: '可用模型',
-            value:
-                '${catalog.allEntries.length} 个 · '
-                '${catalog.groups.length} 个 provider',
-            // 纯展示：没有去处就不接点击（否则是行尾带箭头的假按钮）。
-          ),
-        // **拉取失败的 provider 必须列出来**：静默丢掉 = "key 没配"在手机上
-        // 毫无痕迹，而用户看到的是"我的 provider 不见了"。
-        for (final failure
-            in catalog?.failures ?? const <ModelCatalogFailure>[])
-          SettingsRow(
-            icon: 'warningTriangle',
-            label: '${failure.name} 拉取失败',
-            value: failure.message,
-            // 纯展示：没有去处就不接点击（否则是行尾带箭头的假按钮）。
-          ),
         const _PrefNote('提供商与密钥在电脑上改。'),
       ],
     );

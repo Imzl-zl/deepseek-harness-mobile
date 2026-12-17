@@ -33,15 +33,23 @@ import 'connection_summary_block.dart'
         reconnectNow;
 
 /// 打开这一页（全屏推到栈上）。连接面板与设置页共用。
-Future<void> openConnectionModePage(BuildContext context, AppModel app) =>
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(builder: (_) => ConnectionModePage(app: app)),
-    );
+Future<void> openConnectionModePage(
+  BuildContext context,
+  AppModel app, {
+  VoidCallback? onScanDirect,
+}) => Navigator.of(context).push(
+  MaterialPageRoute<void>(
+    builder: (_) => ConnectionModePage(app: app, onScanDirect: onScanDirect),
+  ),
+);
 
 class ConnectionModePage extends StatelessWidget {
-  const ConnectionModePage({super.key, required this.app});
+  const ConnectionModePage({super.key, required this.app, this.onScanDirect});
 
   final AppModel app;
+
+  /// 同机换 WiFi 扫码更新直连（保留配对；`null` = 不摆这一行）。
+  final VoidCallback? onScanDirect;
 
   @override
   Widget build(BuildContext context) {
@@ -77,6 +85,16 @@ class ConnectionModePage extends StatelessWidget {
                 onTap: () => app.devicePrefs.setRoutePolicy(policy),
               ),
             const _SectionTitle('可用地址'),
+            if (onScanDirect != null) ...[
+              _ScanDirectRow(
+                onTap: () {
+                  final navigator = Navigator.of(context);
+                  if (navigator.canPop()) navigator.pop();
+                  onScanDirect!();
+                },
+              ),
+              const SizedBox(height: 4),
+            ],
             if (app.endpoints.isEmpty)
               const _Note('还没有地址：配对新手机后会自动出现。')
             else
@@ -229,6 +247,56 @@ class _AddressRow extends StatelessWidget {
                   padding: const EdgeInsets.only(top: 2),
                   child: DshIcon('check', size: 16, color: c.accentBlue),
                 ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 「扫码更新局域网地址」：换 WiFi 后同一台电脑出新码，扫一下保留当前配对直连。
+class _ScanDirectRow extends StatelessWidget {
+  const _ScanDirectRow({required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.dshColors;
+    return Material(
+      color: c.brandSoft,
+      borderRadius: BorderRadius.circular(12),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+          child: Row(
+            children: [
+              DshIcon('globe', size: 18, color: c.brandInk),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '扫码更新局域网地址',
+                      style: TextStyle(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w600,
+                        color: c.brandInk,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      '换 WiFi 后扫同一台电脑的新码，保留当前配对直连',
+                      style: TextStyle(fontSize: 11.5, color: c.labelSecondary),
+                    ),
+                  ],
+                ),
+              ),
+              DshIcon('chevronRight', size: 15, color: c.labelSecondary),
             ],
           ),
         ),

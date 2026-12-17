@@ -45,6 +45,7 @@ import '../model/trajectory.dart';
 import '../model/turn_outline.dart';
 import '../theme/dsh_colors.dart';
 import '../theme/dsh_icons.dart';
+import 'trajectory_legend.dart';
 import 'trajectory_timeline.dart';
 
 /// 轨迹页里的一轮（**显示用的形状**：该算的都算好了，widget 只画）。
@@ -353,6 +354,8 @@ class _TrajectoryTabState extends State<TrajectoryTab> {
             style: TextStyle(fontSize: 11, color: c.labelCaption),
           ),
         ),
+        // Note: Phase 3 轨迹图例是页级固定事实，不随某轮是否使用泳道而消失。
+        const TrajectoryLegend(),
         // 截断要明说：被截掉的轮与"本来就没有"在界面上同形。
         if (truncation != null)
           Padding(
@@ -407,10 +410,15 @@ class _TurnRow extends StatelessWidget {
         button: onTap != null,
         child: InkWell(
           onTap: onTap,
+          borderRadius: BorderRadius.circular(16),
           child: Container(
-            padding: const EdgeInsets.fromLTRB(16, 12, 10, 12),
+            margin: const EdgeInsets.fromLTRB(14, 0, 14, 10),
+            padding: const EdgeInsets.fromLTRB(14, 12, 12, 12),
             decoration: BoxDecoration(
-              border: Border(bottom: BorderSide(color: c.layer1)),
+              color: c.layer1,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: c.borderL2, width: 0.7),
+              boxShadow: c.cardShadows,
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,

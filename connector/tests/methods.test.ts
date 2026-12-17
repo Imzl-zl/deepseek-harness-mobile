@@ -48,9 +48,10 @@ test('方法表：封闭集，幂等键标记与契约 §5.7 的表一致', () =
   // 2026-11-26 加 `workspace.rename` / `workspace.delete`（工作区行改名与注销，
   // DSH 的 `workspace-controller/src/index.ts:120,130`）后是 **56**。
   // 2026-12-08 加 `p2p.negotiate`（跨网打洞协商，信令走既有 E2EE 通道）后是 **57**。
+  // 2026-12-17 加 `attachment.read`（会话图片按 `thumb` / `preview` 档位读取，只读）后是 **58**。
   // **这个数是契约 §5.7 的表与 `tools.md` 的同步闸**：加了方法不改这里就会红，
   // 而它红的方式是"数不对"，所以改它必须同时改契约那一行。
-  assert.equal(METHODS.length, 57, '方法数变了要同步契约 §5.7 的表')
+  assert.equal(METHODS.length, 58, '方法数变了要同步契约 §5.7 的表')
   assert.equal(new Set(METHODS).size, METHODS.length, '方法名不能重复')
 
   // 幂等集**从契约 §5.7 的表里读**，不在测试里手抄第二份 ——

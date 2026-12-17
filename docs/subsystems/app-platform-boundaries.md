@@ -84,24 +84,14 @@ app/
 
 ## 4. 版本闸门
 
-**闸门按"当前在做的端"定,不按"将来要做的端"定。**
+**SDK 版本全端锁定**：Flutter `3.41.9 stable` / Dart `3.11.5`。任何单端进度都不解除这条闸门；禁止跟随上游 stable 自动升级。
 
-- **在只做安卓的阶段**(当前):可跟随上游最新 stable。理由:Flutter 在安卓是一等公民,
-  没有理由为了一个还没开工的端把安卓拖在旧版本上。
-- **鸿蒙开工时**再重估"三端是否共用一条线"。那时才需要下面的约束:
-  - 参考实现 CPF-Flutter 的稳定线(**2026-10-02 核实**):3.41 线(`3.41.10-ohos-1.0.1`)、
-    3.35 线(`3.35.7`)、**3.44 线(`oh-3.44.9-dev`,分支已建)**;另有第二条独立适配线
-    oh-flutter 宣称做到 3.47.5 的"0day 适配"。
-  - **未核实即不可依赖**:oh-flutter 那条自称**只覆盖 debug 档**(profile/release 仅过构建期校验)、
-    **只覆盖一台机型**(ALN-AL00 / OpenHarmony 7.0.0.105 / API 26 / arm64),
-    且 `flutter upgrade` 未适配。它自己的原话:"构建通过在真机上跑得好,中间隔着比很多人想象的要大"。
-  - 若那时决定鸿蒙用 ArkTS 原生,则本闸门对鸿蒙不适用,**iOS/安卓可各自跟随上游**。
+- **锁定理由**：三端复用 Flutter `3.41.9` / Dart `3.11.5`，与当前 OHOS fork 兼容；不开鸿蒙工作也不解锁。版本与本地 SDK 由根 `tools.md` 管理，发布/CI 保持同一版本。
+- **只有显式版本决策才能重开闸门**：先核对 iOS、Android 与 OHOS fork 的同一 SDK 线及依赖适配，再记录新版本决定；不得通过 `flutter upgrade` 隐式抬高版本。
 - **禁止 `Platform.isOhos`**:CPF 官方 FAQ 明确它会**导致 `flutter run` / `flutter build har` / `flutter attach` 失败**。判断鸿蒙一律用 `defaultTargetPlatform == TargetPlatform.ohos`;若同一份代码还要能用上游 SDK 编译,用 `Platform.operatingSystem == 'ohos'`(明确不是 `Platform.isOhos`)。此条有门禁(§6)。
-- **Flutter 3.47 起 Material / Cupertino 拆成独立包**(`material_ui` / `cupertino_ui`,
-  官方迁移指南 `docs.flutter.dev/release/breaking-changes/material-ui-and-cupertino-ui`)。
-  只做安卓时按官方指南迁移即可;三端共用一条线时,还须确认鸿蒙 fork 是否包含该拆分。
+- **Flutter 3.47 起 Material / Cupertino 拆成独立包**(`material_ui` / `cupertino_ui`,官方迁移指南 `docs.flutter.dev/release/breaking-changes/material-ui-and-cupertino-ui`)。只有显式升级决策通过后才评估此迁移与 OHOS fork 兼容性。
 
-理由与被否方案见 `.agents/notes/implemented/2026-10-02-android-first-milestone.md`。
+版本锁的取舍见 [范围决策](../../.agents/notes/implemented/2026-10-09-token-and-scope-decisions.md) 的 Decision 第 3 条；鸿蒙版本线调研见 [`channel-review-notes.md`](../channel-review-notes.md) §5。
 
 ## 5. 已知缺口(必须自己处理)
 

@@ -31,6 +31,9 @@
 /// 给了锚点 ⇒ 锚定浮层（顶栏状态点）。用户 2026-10-21 原话：
 /// 「这个 APP 还有多少这个种不跟手的操作习惯」—— 顶栏点、底部弹是同一类问题。
 /// 内容只画一份：形态不同不该让「重新配对」的入口分成两份。
+///
+/// Note: Crisp Ocean Craft v3 的玻璃壳 / 分组动作卡重构见
+/// `.agents/notes/implemented/2026-12-17-connection-sheet-v3-refactor.md`。
 library;
 
 import 'package:flutter/material.dart';
@@ -38,8 +41,10 @@ import 'package:flutter/material.dart';
 import '../model/chat_item.dart';
 import '../theme/dsh_colors.dart';
 import '../theme/dsh_icons.dart';
-import 'connection_summary_block.dart';
+import '../theme/dsh_theme.dart';
+import 'dsh_glass.dart';
 import 'dsh_popover.dart';
+import 'input_focus.dart';
 
 /// 连接 sheet 里"换电脑"那几行需要的缝（装配层注入，页面只转发）。
 ///
@@ -71,6 +76,13 @@ Future<void> showConnectionActionsSheet(
 
   /// 重新拨一次（不改偏好）。
   VoidCallback? onReconnect,
+
+  /// **同机扫码更新直连**：换 WiFi 后扫同一台电脑的新二维码，保留当前配对，
+  /// 只更新局域网地址并重连（走同一条配对页 + `previousPairingId` 替换旧行）。
+  ///
+  /// Note: 为什么独立于「重新配对」、不清凭据 —— 见
+  /// `.agents/notes/implemented/2026-12-17-same-host-rescan-direct.md`。
+  VoidCallback? onScanDirect,
 
   /// **换一条并进"连接方式"页**（策略三档 + 地址列表）。
   ///
@@ -108,147 +120,142 @@ Future<void> showConnectionActionsSheet(
   final switchBackLabel = hostSwitch?.switchBackLabel;
   // 两个回调合成一行：放弃自动重连时标题换成「重试连接」。
   final reconnectAction = onRetry ?? onReconnect;
+
   // 内容只画一份（形态不同，动作与文案不许漂移）。
-  //
-  // `inner` 必须是**面板路由自己的** context：行里的 `Navigator.pop()`
+  // `inner` 必须是面板路由自己的 context：行里的 `Navigator.pop()`
   // 要 pop 掉这一层，而不是调用方的页面。
-  Widget content(BuildContext inner) => Column(
-    mainAxisSize: MainAxisSize.min,
-    children: [
-      ConnectionSummaryBlock(
-        connection: connection,
-        // 块本身在面板里**不可点**：面板已经展开，再点它没有去处。
-        // 动作在下面各有自己的一行，比"点块里某处"更好找。
-      ),
-      // **切换电脑**排在最前：多机之后它比"换个连接方式"更常被用
-      // （换的是"连哪台"，那一步同时换了凭据、端点表与界面桶）。
+  Widget content(BuildContext inner) {
+    final colors = inner.dshColors;
+    final primaryRows = <Widget>[
       if (hostSwitch != null &&
           hostSwitch.otherHostCount > 0 &&
           hostSwitch.onSwitch != null)
-        ListTile(
-          leading: const DshIcon(
-            'workspaceTree',
-            size: 18,
-            color: DshColors.labelSecondary,
-          ),
-          title: const Text('切换电脑'),
-          // 台数是**动态事实**，做成右侧的值，不写成一句副标题。
-          trailing: Text(
-            '${hostSwitch.otherHostCount} 台',
-            style: TextStyle(fontSize: 13, color: c.labelSecondary),
-          ),
+        _ActionRow(
+          icon: 'workspaceTree',
+          iconColor: colors.accentBlue,
+          iconBg: colors.brandSoft,
+          title: '切换电脑',
+          trailingBadge: '${hostSwitch.otherHostCount} 台',
+          showChevron: true,
           onTap: () {
             Navigator.of(inner).pop();
             hostSwitch.onSwitch?.call();
           },
         ),
       if (hostSwitch?.onSwitchBack != null)
-        ListTile(
-          leading: const DshIcon(
-            'chevronLeft',
-            size: 18,
-            color: DshColors.labelSecondary,
-          ),
-          title: const Text('切回上一台'),
-          // 电脑名是**动态事实**：不写名字这一行就只剩一个抽象动作。
-          subtitle: Text(
-            switchBackLabel == null || switchBackLabel.isEmpty
-                ? '回到刚才那台电脑'
-                : '回到「$switchBackLabel」',
-          ),
+        _ActionRow(
+          icon: 'chevronLeft',
+          iconColor: colors.labelSecondary,
+          iconBg: colors.layer3,
+          title: '切回上一台',
+          subtitle: switchBackLabel == null || switchBackLabel.isEmpty
+              ? '回到刚才那台电脑'
+              : '回到「$switchBackLabel」',
           onTap: () {
             Navigator.of(inner).pop();
             hostSwitch?.onSwitchBack?.call();
           },
         ),
       if (onOpenMode != null)
-        ListTile(
-          leading: const DshIcon(
-            'chevronsUpDown',
-            size: 18,
-            color: DshColors.labelSecondary,
-          ),
-          title: const Text('连接方式'),
-          // 策略名是**动态事实**：做成右侧的值，不写一句副标题。
-          trailing: routePolicyLabel == null
-              ? null
-              : Text(
-                  routePolicyLabel,
-                  style: TextStyle(fontSize: 13, color: c.labelSecondary),
-                ),
+        _ActionRow(
+          icon: 'chevronsUpDown',
+          iconColor: colors.accentBlue,
+          iconBg: colors.brandSoft,
+          title: '连接方式',
+          trailingBadge: routePolicyLabel,
+          showChevron: true,
           onTap: () {
             Navigator.of(inner).pop();
-            // 回调必须由**页面**的 context 实现：这个面板的 context 此刻已随路由失效。
+            // 回调必须由页面的 context 实现：这个面板的 context 此刻已随路由失效。
             onOpenMode();
           },
         ),
       if (reconnectAction != null)
-        ListTile(
-          leading: const DshIcon(
-            'refresh',
-            size: 18,
-            color: DshColors.labelSecondary,
-          ),
-          // 同义动作只留一行：放弃自动重连（gaveUp）时它就是"再试一轮"。
-          title: Text(onRetry != null ? '重试连接' : '重新连接'),
+        _ActionRow(
+          icon: 'refresh',
+          iconColor: colors.accentBlue,
+          iconBg: colors.brandSoft,
+          title: onRetry != null ? '重试连接' : '重新连接',
           onTap: () {
             Navigator.of(inner).pop();
             reconnectAction();
           },
         ),
+      if (onScanDirect != null)
+        _ActionRow(
+          icon: 'globe',
+          iconColor: colors.accentBlue,
+          iconBg: colors.brandSoft,
+          title: '扫码更新直连',
+          subtitle: '换 WiFi 后扫同一台电脑的新码，保留当前配对',
+          onTap: () {
+            Navigator.of(inner).pop();
+            onScanDirect();
+          },
+        ),
+    ];
+
+    final manageRows = <Widget>[
       // **「添加电脑」紧挨在「重新配对」上面**：两行的后果相反（一个保留、
-      // 一个清掉），分开摆等于让用户靠回忆区分。副标题那句"保留这台"
-      // 是这一行的全部价值 —— 不写，它和下面那行在标题上看不出差别。
+      // 一个清掉），分开摆等于让用户靠回忆区分。
       if (onAddHost != null)
-        ListTile(
-          leading: const DshIcon(
-            'projectAdd',
-            size: 18,
-            color: DshColors.labelSecondary,
-          ),
-          title: const Text('添加电脑'),
-          subtitle: const Text('保留这台'),
+        _ActionRow(
+          icon: 'projectAdd',
+          iconColor: colors.labelPrimary,
+          iconBg: colors.layer3,
+          title: '添加电脑',
+          subtitle: '保留这台',
           onTap: () {
             Navigator.of(inner).pop();
             onAddHost();
           },
         ),
-      ListTile(
-        leading: const DshIcon(
-          'refresh',
-          size: 18,
-          color: DshColors.labelSecondary,
-        ),
-        title: const Text('重新配对（换一台电脑）'),
-        subtitle: const Text('会清掉本机凭据，需要重新扫码'),
+      _ActionRow(
+        icon: 'refresh',
+        iconColor: colors.stateWarn,
+        iconBg: colors.stateWarnSoft,
+        title: '重新配对（换一台电脑）',
+        subtitle: '会清掉本机凭据，需要重新扫码',
         onTap: () {
           Navigator.of(inner).pop();
           onRePair();
         },
       ),
       if (onDisconnect != null)
-        ListTile(
-          // **只断链，不动凭据**：清凭据是「重新配对」的事。以前这一行写的是
-          // "断开并清掉凭据"——一个日常动作顺手把配对抹了，误触之后得重新扫码
-          // （用户原话："一般人谁会断开并清掉？误触怎么办？"）。
-          leading: const DshIcon(
-            'link',
-            size: 18,
-            color: DshColors.labelSecondary,
-          ),
-          title: const Text('断开连接'),
-          subtitle: const Text('配对保留'),
+        _ActionRow(
+          // **只断链，不动凭据**：清凭据是「重新配对」的事。
+          icon: 'link',
+          iconColor: colors.error,
+          iconBg: colors.stateErrorSoft,
+          title: '断开连接',
+          titleColor: colors.error,
+          subtitle: '配对保留',
           onTap: () {
             Navigator.of(inner).pop();
             onDisconnect();
           },
         ),
-      ListTile(
-        title: const Center(child: Text('取消')),
-        onTap: () => Navigator.of(inner).pop(),
+    ];
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 12, 12, 8),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _ConnectionStatusBanner(connection: connection),
+          if (primaryRows.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            _ActionGroupCard(children: primaryRows),
+          ],
+          const SizedBox(height: 10),
+          _ActionGroupCard(children: manageRows),
+          const SizedBox(height: 10),
+          _CancelButton(onTap: () => Navigator.of(inner).pop()),
+        ],
       ),
-    ],
-  );
+    );
+  }
 
   if (anchor != null) {
     // **动作菜单给 0.8**（默认 0.55 会把「重新配对」挤到滚动区外，
@@ -260,13 +267,312 @@ Future<void> showConnectionActionsSheet(
       body: Builder(builder: content),
     );
   }
-  return showModalBottomSheet<void>(
-    context: context,
-    backgroundColor: c.layer1,
-    builder: (inner) => SafeArea(
-      // **可滚动**：小屏上会 RenderFlex overflow —— 而"选项多到放不下"
-      // 不该表现成一块黄黑条纹。正常屏仍然按内容高度贴底。
-      child: SingleChildScrollView(child: content(inner)),
+  return dismissInputFocusAround(
+    () => showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: Colors.transparent,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(
+          top: Radius.circular(DshRadius.panel),
+        ),
+      ),
+      constraints: BoxConstraints(
+        maxHeight: MediaQuery.sizeOf(context).height * 0.82,
+      ),
+      builder: (inner) => DshGlass.lightweight(
+        borderRadius: const BorderRadius.vertical(
+          top: Radius.circular(DshRadius.panel),
+        ),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: c.glassSurface,
+            borderRadius: const BorderRadius.vertical(
+              top: Radius.circular(DshRadius.panel),
+            ),
+          ),
+          child: SafeArea(
+            top: false,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Center(
+                  child: Container(
+                    width: 36,
+                    height: 4,
+                    margin: const EdgeInsets.only(top: 8, bottom: 2),
+                    decoration: BoxDecoration(
+                      color: c.layer3,
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  ),
+                ),
+                Flexible(
+                  // **可滚动**：小屏上不触发 RenderFlex overflow；正常屏按内容贴底。
+                  child: SingleChildScrollView(child: content(inner)),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
     ),
   );
+}
+
+/// 顶部当前连接状态卡（只呈示、不可点，避免误触）。
+class _ConnectionStatusBanner extends StatelessWidget {
+  const _ConnectionStatusBanner({required this.connection});
+
+  final ConnectionSummary connection;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.dshColors;
+    final hasIssue =
+        connection.note != null ||
+        connection.line.contains('重连') ||
+        connection.line.contains('断开') ||
+        connection.line.contains('失败');
+    final accent = hasIssue ? c.stateWarn : c.stateSuccess;
+    final badgeBg = hasIssue ? c.stateWarnSoft : c.stateSuccessSoft;
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.fromLTRB(12, 11, 12, 11),
+      decoration: BoxDecoration(
+        color: c.layer2,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: c.borderL2, width: 0.6),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            width: 30,
+            height: 30,
+            decoration: BoxDecoration(
+              color: badgeBg,
+              borderRadius: BorderRadius.circular(9),
+            ),
+            alignment: Alignment.center,
+            child: DshIcon('link', size: 15, color: accent),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  connection.line,
+                  style: TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w600,
+                    color: c.labelPrimary,
+                    height: 1.3,
+                  ),
+                ),
+                if (connection.note case final note?) ...[
+                  const SizedBox(height: 3),
+                  Text(
+                    note,
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: c.labelSecondary,
+                      height: 1.38,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// 分组卡片容器：统一圆角与发丝分割线。
+class _ActionGroupCard extends StatelessWidget {
+  const _ActionGroupCard({required this.children});
+
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.dshColors;
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(14),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: c.layer2.withValues(alpha: 0.65),
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: c.borderL1, width: 0.6),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (var i = 0; i < children.length; i += 1) ...[
+              if (i > 0)
+                Divider(
+                  height: 0.6,
+                  thickness: 0.6,
+                  indent: 52,
+                  color: c.borderL1,
+                ),
+              children[i],
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// 单条连接操作行：带圆角图标徽章、清晰层级与合并语义（朗读器视为按钮并连读副标题）。
+class _ActionRow extends StatelessWidget {
+  const _ActionRow({
+    required this.icon,
+    required this.iconColor,
+    required this.iconBg,
+    required this.title,
+    required this.onTap,
+    this.subtitle,
+    this.titleColor,
+    this.trailingBadge,
+    this.showChevron = false,
+  });
+
+  final String icon;
+  final Color iconColor;
+  final Color iconBg;
+  final String title;
+  final String? subtitle;
+  final Color? titleColor;
+  final String? trailingBadge;
+  final bool showChevron;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.dshColors;
+    return MergeSemantics(
+      child: Semantics(
+        button: true,
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            child: Row(
+              children: [
+                Container(
+                  width: 30,
+                  height: 30,
+                  decoration: BoxDecoration(
+                    color: iconBg,
+                    borderRadius: BorderRadius.circular(9),
+                  ),
+                  alignment: Alignment.center,
+                  child: DshIcon(icon, size: 15, color: iconColor),
+                ),
+                const SizedBox(width: 11),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        title,
+                        style: TextStyle(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w500,
+                          color: titleColor ?? c.labelPrimary,
+                          height: 1.25,
+                        ),
+                      ),
+                      if (subtitle case final sub?) ...[
+                        const SizedBox(height: 2),
+                        Text(
+                          sub,
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            color: c.labelCaption,
+                            height: 1.3,
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+                if (trailingBadge case final badge?) ...[
+                  const SizedBox(width: 8),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 3,
+                    ),
+                    decoration: BoxDecoration(
+                      color: c.layer3,
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    child: Text(
+                      badge,
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w500,
+                        color: c.labelSecondary,
+                      ),
+                    ),
+                  ),
+                ],
+                if (showChevron) ...[
+                  const SizedBox(width: 4),
+                  DshIcon('chevronRight', size: 14, color: c.labelCaption),
+                ],
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _CancelButton extends StatelessWidget {
+  const _CancelButton({required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.dshColors;
+    return MergeSemantics(
+      child: Semantics(
+        button: true,
+        child: Material(
+          color: c.layer2,
+          borderRadius: BorderRadius.circular(12),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: onTap,
+            child: Container(
+              constraints: const BoxConstraints(minHeight: 40),
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: c.borderL1, width: 0.6),
+              ),
+              child: Text(
+                '取消',
+                style: TextStyle(
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w500,
+                  color: c.labelSecondary,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }

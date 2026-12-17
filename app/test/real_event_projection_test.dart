@@ -129,7 +129,7 @@ void main() {
   });
 
   group('真形状：user/message 带图片', () {
-    test('图片只计数，正文照常', () {
+    test('图片引用解析进 images，正文照常', () {
       final fixture = _fixture();
       final item =
           _project(fixture['user'] as Map<String, Object?>) as MessageItem;
@@ -137,6 +137,18 @@ void main() {
       expect(item.attachmentCount, 1);
       expect(item.text, 'Reference attachments for the goal objective.');
       expect(item.systemLabel, isNull, reason: '用户消息没有系统行标签');
+      expect(item.images, hasLength(1));
+      final image = item.images.single;
+      expect(
+        image.attachmentId,
+        'sha256:e221706f189e2f8150aff36574786242469ad7d8ead838a3f89269f48bd2129a',
+      );
+      expect(image.mediaType, 'image/png');
+      expect(image.bytes, 4506);
+      expect(image.width, 288);
+      expect(image.height, 81);
+      expect(image.name, 'image.png');
+      expect(image.originalDimensions, isNull);
     });
   });
 

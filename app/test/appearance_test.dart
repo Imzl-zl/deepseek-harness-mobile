@@ -83,14 +83,19 @@ void main() {
       expect(tokens.composer, DshColors.composer);
     });
 
-    test('给了 alpha：表面降 alpha、文字保持不透明', () {
+    test('给了 alpha：仅页面底与固定浮壳透明，内容表面和文字保持不透明', () {
       final tokens = DshTheme.dark(
         surfaceAlpha: surfaceAlphaOf(30),
       ).extension<DshColorTokens>()!;
-      // RGB 不变（还是那个色），只有 alpha 变 —— 否则整套配色就漂了。
+      // RGB 不变（还是那个色），只有固定外壳 alpha 变。
       expect(tokens.bgBase.a, closeTo(0.7, 0.001));
-      expect(tokens.layer1.a, closeTo(0.7, 0.001));
+      expect(tokens.layer1.a, 1);
+      expect(tokens.layer2.a, 1);
+      expect(tokens.layer3.a, 1);
+      expect(tokens.bubble.a, 1);
+      expect(tokens.codeBlock.a, 1);
       expect(tokens.composer.a, closeTo(0.7, 0.001));
+      expect(tokens.glassSurface.a, closeTo(0.7, 0.001));
       expect(tokens.bgBase.r, DshColors.bgBase.r);
       expect(tokens.labelPrimary, DshColors.labelPrimary);
       expect(tokens.labelPrimary.a, 1);
@@ -102,7 +107,9 @@ void main() {
         surfaceAlpha: surfaceAlphaOf(100),
       ).extension<DshColorTokens>()!;
       expect(tokens.bgBase.a, 0);
-      expect(tokens.layer1.a, 0);
+      expect(tokens.glassSurface.a, 0);
+      expect(tokens.layer1.a, 1);
+      expect(tokens.codeBlock.a, 1);
       expect(tokens.labelPrimary.a, 1, reason: '文字不跟着消失');
     });
 

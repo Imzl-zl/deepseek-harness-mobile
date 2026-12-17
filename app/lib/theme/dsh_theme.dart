@@ -1,14 +1,16 @@
 import 'package:flutter/material.dart';
 
 import 'dsh_colors.dart';
+import 'dsh_type.dart';
 
-/// DSH 圆角刻度(base.css)。
+/// DSH 圆角刻度（Crisp Ocean Craft v3）。
 abstract final class DshRadius {
   static const xs = 4.0;
   static const sm = 8.0;
   static const md = 12.0;
   static const lg = 16.0;
   static const xl = 20.0;
+  static const composer = 24.0;
   static const panel = 28.0;
 }
 
@@ -60,9 +62,8 @@ abstract final class DshTheme {
     final c = brightness == Brightness.dark
         ? const _DarkPalette()
         : const _LightPalette();
-    // **表面色走"派生一份"**：`scaffoldBackgroundColor` 必须是半透明的，
-    // 否则页面底色这一整层就把壁纸盖住了（壁纸再透也看不见）。
-    // 文字色仍由 `c` 给，不受透明度影响。
+    // 页面画布透出壁纸，固定外壳的专用 `glassSurface` 应用同一透明度；
+    // layer / bubble / codeBlock 则由 ThemeExtension 保持不透明高对比。
     final tokens =
         (brightness == Brightness.dark
                 ? const DshColorTokens.dark()
@@ -86,11 +87,18 @@ abstract final class DshTheme {
       scaffoldBackgroundColor: tokens.bgBase,
       canvasColor: tokens.bgBase,
       dividerColor: c.border(0.06),
+      cardTheme: CardThemeData(
+        color: tokens.layer1,
+        elevation: 0,
+        margin: EdgeInsets.zero,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(DshRadius.lg),
+        ),
+      ),
       // **色板扩展**：UI 经 `context.dshColors` 读当下那一套，
       // 亮暗变化时跟着 `ThemeData` 一起换，不需要自己发通知。
       //
-      // 换壁纸时同一件事由**派生的一份**表达（`tokens` 已按透明度降过表面色）：
-      // 162 处 `c.layer1` 之类不用各改一次。
+      // 换壁纸时只派生画布与固定玻璃外壳的 alpha；正文与滚动项的层级 token 不变。
       extensions: <ThemeExtension<Object?>>[tokens],
       textTheme: _textTheme(base.textTheme, c),
       splashColor: c.active,
@@ -112,22 +120,52 @@ abstract final class DshTheme {
     );
   }
 
-  /// DSH 排版:body 13/20,次要 12/18,说明 11/14,标题 15 / 20 / 24。
+  /// 正文 / 界面 / 元数据三档字号；所有常规数字使用等宽数字特性。
   ///
-  /// **两套共用**:排版不随亮暗变(变的只有颜色,而那些由色板给)。
+  /// **两套共用**：排版不随亮暗变（颜色由语义色板提供）。
   static TextTheme _textTheme(TextTheme b, _DshPalette c) => b.copyWith(
-    bodyMedium: TextStyle(fontSize: 13, height: 20 / 13, color: c.labelPrimary),
-    bodySmall: TextStyle(
-      fontSize: 12,
-      height: 18 / 12,
-      color: c.labelSecondary,
+    bodyLarge: TextStyle(
+      fontSize: 15,
+      height: 1.64,
+      color: c.labelPrimary,
+      fontFeatures: DshType.tabularFigures,
     ),
-    labelSmall: TextStyle(fontSize: 11, height: 14 / 11, color: c.labelCaption),
+    bodyMedium: TextStyle(
+      fontSize: 15,
+      height: 1.64,
+      color: c.labelPrimary,
+      fontFeatures: DshType.tabularFigures,
+    ),
+    bodySmall: TextStyle(
+      fontSize: 13.5,
+      height: 20 / 13.5,
+      color: c.labelSecondary,
+      fontFeatures: DshType.tabularFigures,
+    ),
+    labelLarge: TextStyle(
+      fontSize: 13.5,
+      height: 20 / 13.5,
+      color: c.labelPrimary,
+      fontFeatures: DshType.tabularFigures,
+    ),
+    labelMedium: TextStyle(
+      fontSize: 13.5,
+      height: 20 / 13.5,
+      color: c.labelPrimary,
+      fontFeatures: DshType.tabularFigures,
+    ),
+    labelSmall: TextStyle(
+      fontSize: 12,
+      height: 16 / 12,
+      color: c.labelCaption,
+      fontFeatures: DshType.tabularFigures,
+    ),
     titleSmall: TextStyle(
-      fontSize: 13,
-      height: 20 / 13,
+      fontSize: 13.5,
+      height: 20 / 13.5,
       fontWeight: FontWeight.w500,
       color: c.labelPrimary,
+      fontFeatures: DshType.tabularFigures,
     ),
     titleMedium: TextStyle(
       fontSize: 15,
@@ -154,6 +192,7 @@ abstract final class DshTheme {
     fontFamilyFallback: dshMonoFallback,
     fontSize: 12,
     height: 19 / 12,
+    fontFeatures: DshType.tabularFigures,
     color: DshColors.labelSecondary,
   );
 }

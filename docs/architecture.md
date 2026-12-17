@@ -16,15 +16,16 @@
 
 ## 子系统索引
 
-- 会话与移动导航 → `design-and-tech-plan.md` §1、§2、§6、§7.1–§7.4
-- 输入栏与 composer takeover → `design-and-tech-plan.md` §7.2、`mock/proto/app.js`、`mock/proto/interactions.js`
-- 文件 / 任务 / 子代理上下文抽屉 → `design-and-tech-plan.md` §7.8、`plugin-and-jobs-notes.md` §B
+- 会话首页（项目 \| 动态）、手机 3 Tab 壳与平板 296dp 双栏 → [`design-and-tech-plan.md`](design-and-tech-plan.md) §6–§7.4、[自适应布局](subsystems/adaptive-layout.md) §1–§2
+- 输入栏与 composer takeover → [`design-and-tech-plan.md`](design-and-tech-plan.md) §7.2、[满载 Dock](subsystems/adaptive-layout.md) §4 与 `mock/proto/` 交互金样
+- 统一会话面板 Sheet（环境 / 子智能体 / 后台任务 + 轨迹入口） → [自适应布局](subsystems/adaptive-layout.md) §3
 - 设置页与 bridge 边界 → `design-and-tech-plan.md` §7.5、`settings-porting-notes.md`
 - 插件管理与插件自定义页面边界 → `design-and-tech-plan.md` §12、`plugin-and-jobs-notes.md` §A、§C
 - 远程通道规格(信封、配对与鉴权、端到端加密、修订号与恢复语义、存储边界、推送、DSH 侧数据源适配表)→ `subsystems/remote-channel.md`;评审证据与 DSH 侧行号 → `channel-review-notes.md`
 - 电脑侧桥接与中转的落地设计 → `subsystems/connector-and-relay.md`
 - 手机端通道客户端设计(core 分层、连接状态机、渲染性能、测试策略)→ `subsystems/app-channel-client.md`
 - 手机端多端边界(iOS / 安卓 / 鸿蒙:核心零平台分支、平台实现只住 `lib/platform/`、可机械判定的边界规则)→ `subsystems/app-platform-boundaries.md`
+- 会话图片上传压缩与回看 → [`attachments.md`](subsystems/attachments.md)；HTML 离线沙箱预览 → [`html-preview.md`](subsystems/html-preview.md)；文件页 → [`files-page.md`](subsystems/files-page.md)
 - 开工步骤与精确验证命令 → `cookbook/channel-bootstrap.md`
 - 本机运行模式 → `design-and-tech-plan.md` §13、`standalone-mode-notes.md`
 - 事故与可复用故障规则 → `postmortem/`

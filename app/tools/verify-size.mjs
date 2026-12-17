@@ -66,20 +66,20 @@ const FILE_STEP = 50
  * 每项右侧的注释是"它为什么该被拆"；拆完就别再把它放回来。
  */
 const FILE_BUDGET = [
-  ['app/lib/ui/chat_page.dart', 4450], // 一个 State 里塞了整页脚手架（`_mainScaffold` 414 行）；2026-11-12 文件面板搬去 `ui/files_pane.dart`（5300 → 4800），同日改动卡搬去 `ui/changes_card.dart`、轨迹页签搬进 `ui/trajectory_page.dart`（4800 → 4450）
+  ['app/lib/ui/chat_page.dart', 4250], // 一个 State 里塞了整页脚手架（`_mainScaffold` 414 行）；2026-11-12 文件面板搬去 `ui/files_pane.dart`（5300 → 4800），同日改动卡搬去 `ui/changes_card.dart`、轨迹页签搬进 `ui/trajectory_page.dart`（4800 → 4450）；2026-12-13 Phase 2 去掉常驻「对话/轨迹」分段条、三张统计 sheet 与三个统计 getter 整段搬去 `ui/stats_line.dart`（4450 → 4222，见 `implemented/2026-12-13-mobile-ui-phase2-topbar-and-stats-line.md`）
   ['app/lib/data/app_model.dart', 5400], // host 投影的 façade；会话内存压缩策略（2026-11-11）在这里，+25 行是有意的；2026-11-12 `job.list` 等 `repo.info`（+15 行，见 `implemented/2026-11-12-caps-settlement.md`）；同日提醒簇搬去 `data/notices.dart`（−88 行，5250 → 5150）；2026-11-14 Agent Teams 只读面 +17 行（`caps.team` 与 `teamBoard`）；同日 +37 行是 Team 开关的写路径（`setTeamEnabled` + `modelEverUsed`，读完投影才改状态），两次都见 `implemented/2026-11-14-agent-team-integration.md`；2026-11-15 +9 行是 `usageDaysFailed`（读不出来的会话数要能显示）；同日再 +56 行是**版本更新簇**（两个缝 + `downloadAppUpdate` + 注释，见 `implemented/2026-11-15-version-row-checks-and-downloads.md`）；2026-11-24 加「会话排序」时顺势把**设备偏好这一簇整簇搬去 `data/device_prefs.dart`**（七个同形偏好 + 两条读回路径），净 −146 行（5370 → 5224），见 `implemented/2026-11-24-session-order-by-recency.md` —— 这一簇的下一站是 `notices.dart` 那种"一簇一文件"的先例，不再往这里塞；2026-11-26 工作区行改名/删除 +86 行（两条写路径与三个私有辅助，见 `implemented/2026-11-26-workspace-row-actions.md`），5250 → 5320；2026-12-08 加 P2P 触发点 +37 行（`_maybeUpgradeToP2p` 与 `_p2pAvailable` 的读入；**判据已抽去 `data/p2p_trigger.dart`**，这里只留"记着这一周期试过了 + 叫装配层去试"），5320 → 5400，见 `implemented/2026-12-08-p2p-upgrade-seam.md`
   ['app/lib/core/sync_client_impl.dart', 2000], // 连接层，收帧/恢复/写操作三件事在同一类；2026-12-10 批量写链下沉 core/event_persistence.dart，减少重复收尾与逐条写入闭包（见 implemented/2026-12-10-mobile-persistence-batching.md）
-  ['app/lib/ui/chat_turns.dart', 2050], // 逐种条目的渲染器，可按条目族分文件；2026-11-12 a11y 批给六处可折行补了角色（+10 行，见 `implemented/2026-11-12-a11y-chat-turns-and-panes.md`）
+  ['app/lib/ui/chat_turns.dart', 2000], // 逐种条目的渲染器，可按条目族分文件；2026-11-12 a11y 批给六处可折行补了角色（+10 行，见 `implemented/2026-11-12-a11y-chat-turns-and-panes.md`）；2026-12-17 工具卡去暖黄重框与排版收紧（2050 → 2000）
   ['app/lib/main.dart', 2050], // 装配点 + 路由 + 抽屉回调，装配之外的部分可下沉；2026-11-26 工作区行 +45 行（三个新回调的装配 + `_newSessionInWorkspace` / `_newSessionIn` 抽出共用，见 `implemented/2026-11-26-workspace-row-actions.md`），1950 → 1995；2026-12-08 P2P 协调器的装配 +37 行（开 socket / 枚举地址 / 协商三道缝 + `onP2pUpgrade` 的换腿回调，见 `implemented/2026-12-08-p2p-upgrade-seam.md`），1995 → 2050
-  ['app/lib/ui/dsh_composer.dart', 1900], // `build` 一个方法 357 行
+  ['app/lib/ui/dsh_composer.dart', 1700], // `build` 一个方法 357 行；2026-12-13 Phase 2 把 `DshStatsBar`（三枚横滚药丸 + 上下文环）整块迁去 `ui/stats_line.dart`（1899 → 1683）
   ['app/lib/ui/usage_page.dart', 1634], // 图表与列表可分开；2026-11-15 +34 行是"有会话读不出来"那一行（`daysFailed`——电脑侧不再让整页报错，这半份账必须自己说），见 `implemented/2026-11-15-usage-scan-budget-and-diffstat.md`
   ['app/lib/ui/session_drawer.dart', 1650], // 抽屉 + 会话行 + 分组；2026-11-26 工作区行动作 +243 行（`_groupActionsOf` / `_showWorkspaceMenu` / 改名与删除两道 sheet + 三条新回调的注释），其中 `DshGroupAction` 已抽去 `ui/dsh_group_action.dart`（−31 行），1400 → 1650
-  ['app/lib/ui/settings_page.dart', 900], // 42 项设置，可按分组分文件；2026-11-14 行内开关换成本项目基线那一枚（`ListTile` + `DshSwitch`，+3 行，见 `implemented/2026-11-14-agent-team-integration.md`）；2026-11-15 版本行连"查 / 确认 / 下载"三段搬去 `ui/app_update_row.dart`（−76 行）；2026-12-08 连接入口收口把「连接方式」行、端点管理卡（拖拽 / 设首选 / 已删除回收站）与「连接状态」行整段搬走（1350 → 871，见 `implemented/2026-12-08-connection-mode-is-the-only-switch.md`）
+  ['app/lib/ui/settings_page.dart', 850], // 42 项设置，可按分组分文件；2026-11-14 行内开关换成本项目基线那一枚（`ListTile` + `DshSwitch`，+3 行，见 `implemented/2026-11-14-agent-team-integration.md`）；2026-11-15 版本行连"查 / 确认 / 下载"三段搬去 `ui/app_update_row.dart`（−76 行）；2026-12-08 连接入口收口把「连接方式」行、端点管理卡（拖拽 / 设首选 / 已删除回收站）与「连接状态」行整段搬走（1350 → 871，见 `implemented/2026-12-08-connection-mode-is-the-only-switch.md`）；2026-12-17 分组白卡封装到 `SettingsGroupCard`（900 → 850）
   ['app/lib/model/chat_item.dart', 1250], // 条目族定义，可按族拆
   ['app/lib/ui/takeover.dart', 1250], // 接管队列 + 三种卡
   ['app/lib/data/projection.dart', 1150], // 事件投影，可按事件族拆
   ['app/lib/ui/pairing_page.dart', 1000], // 配对三段式
-  ['app/lib/ui/side_pane.dart', 982], // 四个面板；2026-11-14 第四枚「任务板」+32 行（枚举值 / 三个入参 / 徽标与主体分支 / 选中项回落的 6 行），**可见性规则不在这个文件**（`ui/side_panel_visibility.dart`）—— 再长就按面板拆文件，见 `implemented/2026-11-14-agent-team-integration.md`
+  ['app/lib/ui/side_pane.dart', 900], // 四个面板；2026-11-14 第四枚「任务板」+32 行（枚举值 / 三个入参 / 徽标与主体分支 / 选中项回落的 6 行），**可见性规则不在这个文件**（`ui/side_panel_visibility.dart`）—— 再长就按面板拆文件，见 `implemented/2026-11-14-agent-team-integration.md`；2026-12-13 Phase 2 轨迹并入第五枚页签（+8 行），同时把两段式停止键整块搬去 `ui/side_stop_button.dart`（−101 行），982 → 889
   ['app/lib/ui/plugins_page.dart', 900], // 清单/详情/日志三面
 ]
 
@@ -89,7 +89,7 @@ const FILE_BUDGET = [
  */
 const CLASS_BUDGET = [
   ['AppModel', 180], // 收窄：任务簇（2026-11-11）与提醒簇（2026-11-12：`_noticeKeyOf` / `_desiredNotices`）已搬走；+1 = 后台任务提醒档 setter（2026-11-13）；+1 = Agent Teams 开关 `setTeamEnabled`（2026-11-14，见 `implemented/2026-11-14-agent-team-integration.md`）；+1 = 新版本下载 `downloadAppUpdate`（2026-11-15，见 `implemented/2026-11-15-version-row-checks-and-downloads.md`）；2026-11-24 会话排序档：+2（`updatedAtOf` 与 `moveSession` 的切档），但**设备偏好那七个 setter 与两条读回路径整簇搬去 `DevicePrefs`**，净 −6（179 → 173）—— 读只剩 passthrough getter（不占方法数），`setTaskNoticePolicy` 留在本类是因为它带 `_syncNotices` 副作用；2026-11-26 工作区行改名/删除：+5（`renameWorkspace` / `deleteWorkspace` 与三个私有辅助 `_workspaceById` / `_replaceWorkspaceRow` / `_dropWorkspace`），173 → 178；2026-12-08 加 `_maybeUpgradeToP2p` +1（P2P 升级的触发点；**五条判据不在这里**，在 `data/p2p_trigger.dart` 的纯函数 `shouldTryP2pUpgrade`），178 → 179；同日再加 `reportP2p` +1（传输层报"这条是不是 P2P"，界面显示「P2P 直连」只能靠它），179 → 180
-  ['ChatPageState', 65], // 面板/文件区/轨迹该各自成 widget
+  ['ChatPageState', 61], // 面板/文件区/轨迹该各自成 widget；2026-12-13 Phase 2：−4（`_viewOf` / `_turnText` / `_usageText` / `_contextPercent` 与三张统计 sheet 的入口一起搬去 `ui/stats_line.dart` 与检查器页签），65 → 61
   ['_SyncClient', 61], // 收帧 / 恢复 / 写操作三件事在同一类
   ['_DshMobileAppState', 49], // 装配之外的路由回调可下沉；2026-11-26 工作区行：+2（`_newSessionInWorkspace` 与共用的 `_newSessionIn`），47 → 49
 ]

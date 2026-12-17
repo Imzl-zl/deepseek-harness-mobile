@@ -15,6 +15,7 @@ import 'package:dsh_mobile/theme/dsh_icons.dart';
 import 'package:dsh_mobile/theme/dsh_theme.dart';
 import 'package:dsh_mobile/ui/dsh_diff.dart';
 import 'package:dsh_mobile/ui/side_pane.dart';
+import 'package:dsh_mobile/ui/side_stop_button.dart';
 import 'package:flutter/material.dart' hide ConnectionState;
 import 'package:flutter_test/flutter_test.dart';
 
@@ -138,6 +139,36 @@ void main() {
       expect(find.text('app/lib/ui/chat_page.dart'), findsOneWidget);
       expect(find.text('+128'), findsOneWidget);
       expect(find.text('−46'), findsOneWidget);
+    });
+
+    testWidgets('300dp 宽度下 5 枚页签横向可滑、不溢出且可点「任务板」', (tester) async {
+      SidePanel? picked;
+      await tester.pumpWidget(
+        _wrap(
+          SizedBox(
+            width: 300,
+            child: SidePane(
+              header: _header,
+              panel: SidePanel.file,
+              onPanelChanged: (p) => picked = p,
+              onClose: () {},
+              panels: SidePanel.values,
+              trajectoryBody: const Text('轨迹主体'),
+              teamBody: const Text('任务板主体'),
+              runningTeam: 2,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      final teamTab = find.text('任务板');
+      expect(teamTab, findsOneWidget);
+      await tester.ensureVisible(teamTab);
+      await tester.pumpAndSettle();
+      await tester.tap(teamTab);
+      await tester.pumpAndSettle();
+      expect(picked, SidePanel.team);
     });
   });
 

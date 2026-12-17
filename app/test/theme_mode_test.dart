@@ -20,6 +20,14 @@ import 'package:dsh_mobile/theme/dsh_theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+double _contrastRatio(Color foreground, Color background) {
+  final luminances = [
+    foreground.computeLuminance(),
+    background.computeLuminance(),
+  ]..sort();
+  return (luminances.last + 0.05) / (luminances.first + 0.05);
+}
+
 void main() {
   group('三档解析成确定的亮暗', () {
     test('跟随系统：用系统那一档', () {
@@ -128,31 +136,105 @@ void main() {
     });
   });
 
-  group('浅色套的 token 与深色套不是简单反转', () {
-    test('浅色下三个 layer 同值（层级靠描边不靠底色）', () {
-      // DSH `:root` 的 `--dsw-alias-bg-layer-1/2/3` 三条都落 neutral-bluish-00。
-      // 这不是抄漏：浅色用 `border-l1/l2/l3`（4/10/12% 的黑）分层。
-      expect(DshLightColors.layer1, DshLightColors.layer2);
-      expect(DshLightColors.layer2, DshLightColors.layer3);
-      // 而深色套三层是递进的。
+  group('浅深主题文字对比度', () {
+    test('正文、次要、弱化和说明文字在真实主题表面均达到 4.5:1', () {
+      final palettes = [
+        (
+          name: 'light',
+          tokens: const DshColorTokens.light(),
+          surfaces: [
+            DshLightColors.bgBase,
+            DshLightColors.sidebar,
+            DshLightColors.layer1,
+            DshLightColors.layer2,
+            DshLightColors.layer3,
+            DshLightColors.bubble,
+            DshLightColors.composer,
+            DshLightColors.menu,
+            DshLightColors.codeBlock,
+          ],
+        ),
+        (
+          name: 'dark',
+          tokens: const DshColorTokens.dark(),
+          surfaces: [
+            DshColors.bgBase,
+            DshColors.sidebar,
+            DshColors.layer1,
+            DshColors.layer2,
+            DshColors.layer3,
+            DshColors.bubble,
+            DshColors.composer,
+            DshColors.menu,
+            DshColors.codeBlock,
+          ],
+        ),
+      ];
+      for (final palette in palettes) {
+        final labels = {
+          'primary': palette.tokens.labelPrimary,
+          'secondary': palette.tokens.labelSecondary,
+          'tertiary': palette.tokens.labelTertiary,
+          'caption': palette.tokens.labelCaption,
+        };
+        for (final entry in labels.entries) {
+          for (final surface in palette.surfaces) {
+            expect(
+              _contrastRatio(entry.value, surface),
+              greaterThanOrEqualTo(4.5),
+              reason: '${palette.name} ${entry.key} over $surface',
+            );
+          }
+        }
+      }
+    });
+    test('行内代码冰蓝灰胶囊在浅深主题均达 4.5:1 对比度', () {
+      expect(
+        _contrastRatio(
+          DshLightColors.inlineCodeInk,
+          DshLightColors.inlineCodeBg,
+        ),
+        greaterThanOrEqualTo(4.5),
+      );
+      // 深色行内代码底色为半透蓝叠在黑曜石画布上，按合成后颜色校验对比度。
+      final blendedDarkCodeBg = Color.alphaBlend(
+        DshColors.inlineCodeBg,
+        DshColors.bgBase,
+      );
+      expect(
+        _contrastRatio(DshColors.inlineCodeInk, blendedDarkCodeBg),
+        greaterThanOrEqualTo(4.5),
+      );
+    });
+  });
+
+  group('Crisp Ocean Craft 浅深表面阶梯与分隔线', () {
+    test('浅色与深色均具备清晰的三层表面递进', () {
+      // 浅色：冰川画布 #F6F7FB → 浮层白卡 #FFFFFF → 抬升 #F0F2F7 → 徽标 #E8ECF4
+      expect(DshLightColors.sidebar, isNot(DshLightColors.layer1));
+      expect(DshLightColors.layer1, isNot(DshLightColors.layer2));
+      expect(DshLightColors.layer2, isNot(DshLightColors.layer3));
+      // 深色：黑曜石递进 #0C0E13 → #141720 → #1C202B → #232836
+      expect(DshColors.bgBase, isNot(DshColors.layer1));
       expect(DshColors.layer1, isNot(DshColors.layer2));
+      expect(DshColors.layer2, isNot(DshColors.layer3));
+      // 品牌深海蓝
+      expect(DshLightColors.accentBlue, const Color(0xFF3B5BFF));
+      expect(DshColors.accentBlue, const Color(0xFF5C7CFA));
     });
 
     test('浅色的次要文字比深色的次要文字更暗（不是反转）', () {
-      // 浅色 secondary = neutral-bluish-700（rgb 97,102,107）；
-      // 深色 secondary = neutral-bluish-500（rgb 207,211,214）。
-      // 白底上靠"更深"分主次，所以浅色那一个**更暗**。
       final lightLuminance = DshLightColors.labelSecondary.computeLuminance();
       final darkLuminance = DshColors.labelSecondary.computeLuminance();
       expect(lightLuminance, lessThan(darkLuminance));
     });
 
-    test('分隔线：深色叠白、浅色叠黑', () {
-      // 用 `fromRGBO` 构造期望值来比：字面量 `0x1FFFFFFF` 的 alpha 是
-      // 31/255 = 0.1216，而 `border(0.12)` 走的是 `fromRGBO(255,255,255,0.12)`
-      // = 30.6/255。两个数不一样，直接比字面量会红。
+    test('分隔线：深色叠白、浅色冷墨蓝微透明边', () {
       expect(DshColors.border(0.12), const Color.fromRGBO(255, 255, 255, 0.12));
-      expect(DshLightColors.border(0.12), const Color.fromRGBO(0, 0, 0, 0.12));
+      expect(
+        DshLightColors.border(0.12),
+        const Color.fromRGBO(15, 23, 42, 0.12),
+      );
     });
 
     test('两个 ThemeData 都挂着色板扩展', () {

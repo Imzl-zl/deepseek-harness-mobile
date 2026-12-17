@@ -111,6 +111,11 @@ export const METHODS = [
   // 按 `caps.references` 挂（`dsh/caps.ts` 的 `referencesAvailable`）。
   'refs.files',
   'refs.sessions',
+  // 会话图片附件（只读，契约 §5.7）：按 `attachment` 引用向宿主要一份压缩到手机显示档位
+  // 的图片（`thumb` = 480px / `preview` = 1600px），宿主 `readImageRequest` 自带缓存与
+  // WebP/JPEG 压缩（`packages/attachment/attachment-local/src/request-image.ts:221-253`）。
+  // 按 `caps.attachments` 挂（`dsh/caps.ts` 的 `attachmentsAvailable`）。
+  'attachment.read',
   // 工作区文件（契约 §5.7）：目录清单 + UTF-8 文本按行分页。
   // **与 Web 同一对 DSH 方法**：`workspaceFiles.list` / `read`
   // （`packages/api/workspace-files/src/index.ts:233-247,303-329`），

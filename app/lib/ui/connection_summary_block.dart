@@ -160,16 +160,18 @@ class ConnectionSummaryBlock extends StatelessWidget {
 
     return Container(
       width: double.infinity,
-      margin: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      margin: const EdgeInsets.fromLTRB(0, 4, 0, 8),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
       decoration: BoxDecoration(
-        color: c.layer2,
-        borderRadius: BorderRadius.circular(12),
+        color: c.layer1,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: c.borderL1, width: 0.7),
+        boxShadow: c.cardShadows,
       ),
       child: onTap == null
           ? content
           : InkWell(
-              borderRadius: BorderRadius.circular(12),
+              borderRadius: BorderRadius.circular(18),
               onTap: onTap,
               child: content,
             ),

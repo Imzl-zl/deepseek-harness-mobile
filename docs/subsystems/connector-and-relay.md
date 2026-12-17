@@ -12,8 +12,8 @@
 
 包清单以 `connector/package.json` 为准，本文件不复制它（复制品一定会漂移）。固定的规则只有这几条：
 
-- 构建基线钉在 DSH `0.3.0-rc.2`；发布 peer 的兼容范围是三个经过验证的精确版本：`0.2.2-rc.5`、`0.3.0-rc.1`、`0.3.0-rc.2`。不写 `^` / `~`，不自动放行同线其他 rc 或正式版。
-- `engines.dsh` 与 DSH peer range 使用同一份精确 OR 白名单；`connector/tests/manifest-compat.test.ts` 双向检查范围集合，防止区间误放行 `0.3.0-rc.1.1` 等版本。
+- 构建基线钉在 DSH `0.3.0-rc.3`；`engines.dsh` 与 `@deepseek-ai/dsh-typert-protocol` peer range 使用 DSH 官方推荐的 0.3 线标准 SemVer 区间 `>=0.3.0-rc.1 <0.4.0-0`（覆盖已验证的 `0.3.0-rc.1` / `0.3.0-rc.2` / `0.3.0-rc.3` 及后续 0.3.x，同时用 `<0.4.0-0` 拦住 0.4.0-alpha.1+；不再在主线保留 0.2.2 兼容分支，老用户由已发布的 `0.1.35` 继续服务）。
+- `connector/tests/manifest-compat.test.ts` 双向验证 `engines.dsh` 与 peer range 严格等价于 `>=0.3.0-rc.1 <0.4.0-0`。
 - 运行时依赖只有 `ws`：监听面要一个 WS 服务端，而 Node 22 的全局 `WebSocket` 只有客户端、没有服务端实现（`.agents/notes/implemented/2026-10-02-listener-face.md`）。
 - 其余 DSH 包只用于类型检查；`dsh-settings` / `dsh-credentials` 不是可选的，适配层靠它们的类型钉住 `describe({ redactSecrets: true })` 这个选项名（`.agents/notes/implemented/2026-10-01-connector-settings-adapter.md`）。
 - 包管理器钉 `pnpm@11.13.1`：connector 是独立 npm bundle、不是 DSH workspace 成员，与 DSH 根的补丁号一致买不到功能，钉一个本机真实存在的版本才能离线可复现（`.agents/notes/implemented/2026-10-01-connector-workspace-shape.md`）。
@@ -26,11 +26,11 @@
       config: {}
 ```
 
-**版本基线**：开发与类型检查使用 `connector/package.json` 的 rc2 devDependencies；发布兼容性以 `engines.dsh` 精确白名单为准。`@deepseek-ai/cordis` 与 `@deepseek-ai/schemastery` 的 peer 范围分别覆盖 4.1/4.2 与 3.19/3.20。
+**版本基线**：开发与类型检查使用 `connector/package.json` 的 `0.3.0-rc.3` devDependencies；`@deepseek-ai/cordis` 与 `@deepseek-ai/schemastery` 的 peer 范围分别为 `>=4.2.0 <5.0.0-0` 与 `>=3.20.0 <4.0.0-0`。
 
-**兼容性只看 `engines.dsh`**（`packages/boot/app-boot/src/plugin-compatibility.ts:57-61`）；只有缺它时才逐条比对 `@deepseek-ai/dsh*` peer（`:62-73`），匹配用 `semver.satisfies(..., { includePrerelease: true })`（`:51-53`）。不匹配的 bundle 被跳过并记入 `skippedBundles`（`profile.ts:687-712`）。connector 使用精确 DSH 版本 OR 白名单；`connector/tests/manifest-compat.test.ts` 双向判定白名单等价，间隔范围（包括 `<X.Y.Z` / `-0` 区间）不能代替精确列表。
+**兼容性只看 `engines.dsh`**（`packages/boot/app-boot/src/plugin-compatibility.ts:57-61`）；只有缺它时才逐条比对 `@deepseek-ai/dsh*` peer（`:62-73`），匹配用 `semver.satisfies(..., { includePrerelease: true })`（`:51-53`）。不匹配的 bundle 被跳过并记入 `skippedBundles`（`profile.ts:687-712`）。
 
-历史 connector 版本按不可变清单继续服务各自的 DSH 版本。`0.1.36` 同时适配 `0.2.2-rc.5` 与经验证的 `0.3.0-rc.1/rc.2`：新服务优先、旧目录入口仅在新服务缺席时使用；范围仍是精确白名单。版本矩阵与验证步骤见 [`cookbook/release.md`](../cookbook/release.md) §3，取舍见 `.agents/notes/implemented/2026-12-15-connector-three-host-versions.md`。
+历史 connector 版本按不可变清单继续服务各自的 DSH 版本（0.2.2 线由 `0.1.35` 服务）。`0.1.37` 聚焦 0.3 线，经 `connector/tools/verify-host-compat.mjs` 实测覆盖 `0.3.0-rc.1` / `rc.2` / `rc.3`，移除旧 `sessionController.modelCatalog` 分支；取舍见 `.agents/notes/implemented/2026-12-17-connector-dsh-03-semver-range.md`。
 
 配置(Schemastery,`.volatile()` 的字段会进手机端通用表单):
 

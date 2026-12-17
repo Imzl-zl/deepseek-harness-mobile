@@ -2,40 +2,37 @@
 
 > 正式契约在 [docs](<docs/architecture.md>)；因果在决策笔记；稳定命令在 [tools](<tools.md>)。
 
-## 现在（2026-12-10 · App 0.2.27 / Connector 0.1.35 已发布）
+## 图片预览 / HTML 预览 / 同机重扫（2026-12-17 · 未提交）
 
-- 性能补丁代码提交 `da1fc82659b1e6c118df232499ba295d97096654` 已推 main，[v0.2.27](<https://github.com/Imzl-zl/deepseek-harness-mobile/releases/tag/v0.2.27>) 指向该已验证提交。
-- [main CI](<https://github.com/Imzl-zl/deepseek-harness-mobile/actions/runs/48536325105>)、[发行构建](<https://github.com/Imzl-zl/deepseek-harness-mobile/actions/runs/48537877106>)、[npm 发布](<https://github.com/Imzl-zl/deepseek-harness-mobile/actions/runs/48537877590>) 均成功。
-- GitHub latest 是 v0.2.27，三 ABI APK 与插件 tgz 齐全；npm latest 为 [dsh-mobile-connector@0.1.35](<https://www.npmjs.com/package/dsh-mobile-connector/v/0.1.35>)，gitHead 与标签代码提交相同。
-- APK 应用 ID/签名/大小/SHA-256 已核验；实际 code 为 arm64-v8a 2030、armeabi-v7a 1030、x86_64 4030（SDK ABI 偏移 + Release run30），见 [发行核验数据](<docs/performance/2026-12-10/release-verification.json>)。
-- 未新增依赖、基础设施、schema 或用户配置，不减少功能/历史/诊断能力或刷新频率；本次发布不自动部署在线中转，也未重启 DSH 宿主。
-- 指定手机先前已原地安装正常优化 release 0.2.26-dev / code29，首次安装与私有数据目录标识保持；这不是 GitHub 新发行的安装记录，本次发布未再次操作手机安装。
+- **会话图片回看与两端压缩**：连接器新增只读 `attachment.read`（方法面 58 / 实现 56，按 `caps.attachments` 挂），复用宿主 `readImageRequest` 压 `thumb`（480px / 256 KiB 上限 / 180 KiB 目标）与 `preview`（1600px / 800 KiB 上限 / 512 KiB 目标）；App 解码 `ImageAttachmentRef` 进 `MessageItem.images` / `ToolCallItem.images`，`AttachmentImageCache` 按 `attachmentId + profile` 去重并做 64 项 / 24 MiB 内存 LRU，消息 / 助手 / 工具卡显示缩略图与全屏 lightbox，草稿附件显示 28dp 缩略图；`MainActivity.encodeForTransport` 上 >300 KiB 图片重编码（≤1600px、目标 384 KiB、硬上限 1536 KiB；png/webp 走 WebP 保透明，其余 JPEG）。
+- **HTML 沙箱预览**：Android 原生 `WebView` 平台视图 `dsh-html-view`（`DshHtmlView.kt`）离线沙箱（禁 `http/https/file/content` 请求、禁导航、禁文件访问；允许内联 CSS/JS 与 `data:`）；Markdown ` ```html ` / ` ```htm ` 代码块加「预览」按钮，文件页 `.html` / `.htm` 默认「预览 / 源码」切换；非 Android 明示仅 Android 支持。
+- **同机换 WiFi 扫码更新直连**：连接操作面板「扫码更新直连」、连接方式页「扫码更新局域网地址」、电脑 Tab「扫码直连」进同一配对页且不清凭据；`pairingEndpointsForPair` 新直连在前、中转其次，按 URL 去重保留手填地址（换电脑不继承）。
+- **连接操作弹框 v3 重构**：`dsh_popover.dart` 22dp 轻玻璃壳 + `connection_actions_sheet.dart` 状态横幅 / 分组动作卡 / 危险色 / 玻璃底部 sheet，保留既有锚点与回调测试口径。
+- **文档与笔记**：`docs/subsystems/attachments.md`、`docs/subsystems/html-preview.md`、`files-page.md`、`tool-views.md`、`pairing-v2.md`、`remote-channel.md` §5.7 已同步；决策笔记 3 篇（`2026-12-17-image-and-html-preview.md`、`2026-12-17-same-host-rescan-direct.md`、`2026-12-17-connection-sheet-v3-refactor.md`）。
 
-## 已落地的热点与正确性
+## 全端 UI 重构 v3 · Crisp Ocean Craft（2026-12-16 · 未提交）
 
-- [EventPersistence](<app/lib/core/event_persistence.dart>) 按既有 64 条 / 200 ms 合并提交；UI/credit 即时处理，按会话分事务、写链串行，失败会话本轮不越过后续批，其他会话继续；关闭/重连排空。
-- [存储合并](<app/lib/data/store.dart#L244-L277>) 滚动合并同 itemId 只写最终行，调用/结果字段完整；[同步客户端](<app/lib/core/sync_client_impl.dart>) 旧连接迟到加解密不进入新通道。
-- [LiveMessageAssembler](<app/lib/core/live_message.dart#L71-L142>) 复用未变化的双段文本；[瞬时事实](<app/lib/core/recovery.dart#L187-L196>) 写时冻结、读时复用，不新增业务真值。
-- [连接器续接](<connector/src/session-buffer.ts#L206-L233>) 只定位缺失后缀，整段连续性验证保持；[anchor](<connector/src/session-subscriptions.ts#L294-L300>) 不重复展开正文。
-- [中转额度](<relay/src/accounts/db.ts#L366-L372>) 只读必要列，仍实时查询、无缓存；认证/停用/role、三态和超额判据保持。
+- **全端落地（手机 `<768dp` + 平板 `≥768dp` + 电脑端 `connector/client.js`）**：主题与轻玻璃、手机 3 Tab 壳 / 平板 `296dp` 双栏、首页项目 / 动态双视图、对话页悬浮输入卡 + 统一会话面板 Sheet、二级页卡片规范、电脑端插件弹框圆角轻玻璃均已落地。
+- 决策笔记：[2026-12-16-ui-redesign-v3-ocean-craft.md](<.agents/notes/implemented/2026-12-16-ui-redesign-v3-ocean-craft.md>)，旧提案已归档。
 
-## 验证证据
+## Connector DSH 0.3 线适配（2026-12-17 · 源码 0.1.37，未发布）
 
-- 新鲜本地 App **2095/2095**、connector **995/995** 并 type/build 通过、relay **196/196** 并 type 通过；Dart format447文件0变化、全量分析0问题。
-- 协议 fixtures **454** / loopback **26** / crypto **49** / P2P **42**、平台边界 **1051**、尺寸、RPC单调用、图标、脚本路径、diff-check 通过。
-- 核心类仍61方法，文件尺寸预算收紧到2000。两条旧连接在途故障、失败不越过、同批字段合并均先红后绿；真封箱 → 分域SQLite → 关闭/重开完整。
-- 桌面五轮中位：独立256消息 990.020 → 23.549ms，工具256事件 952.619 → 19.099ms；事务256→4。
-- connector 对原 HEAD 44,595次buffer与15个订阅trace差分一致；10k全展开21.495→10.623ms；尾补1条seq读取10003→2，全重放仍O(N)。
-- [去标识化真机原始证据](<docs/performance/2026-12-10/README.md>) 已版本化：native256条旧256事务1209.427→新4事务72.709ms；长思考1128delta13.370→4.824ms；交替1000delta7.283→5.796ms，完整性验证一致。
-- 这些仅是热点观测；组间锁屏/前台、GC和调度未严格固定，不是整机/联网业务倍数。UI帧时间与可归因RAM仍未完整实测，已在发行说明明示。
+- `connector/` 构建基线升至 `0.3.0-rc.3`，`engines.dsh` 与 DSH peer range 为 `>=0.3.0-rc.1 <0.4.0-0`，移除 `0.2.2-rc.5` 兼容分支。
+- 取舍见 [2026-12-17-connector-dsh-03-semver-range.md](<.agents/notes/implemented/2026-12-17-connector-dsh-03-semver-range.md>)。
 
-## 清理与边界
+## 最近线上基线（2026-12-10 · App 0.2.27 / Connector 0.1.35 已发布）
 
-- 临时基线 Git 登记/分支/全部文件/空目录及父目录已清理；占用者确认为本轮 ADB 目录句柄，无转发时重启该开发服务后释放，ADB与设备识别已恢复。
-- 本轮 [生成证据](<docs/performance/2026-12-10/comparison.json>) 保留在docs；app/build的临时探针、测试APK、下载核验副本与日志已清除。签名密钥/配置内容未变，依赖、Windows插件链接及历史协作备份保留。
-- Live文本缓存可能额外保留当前平面串，不宣称绝对RAM下降；诊断全量历史未截断。SessionStore增量排序仍是候选。
-- connectionMode仍唯一策略入口；P2P内核/协商/换腿已接线，跨NAT未验证；先前STUN外网无应答尚无新放行证据，本次未改在线服务。
+- [v0.2.27](<https://github.com/Imzl-zl/deepseek-harness-mobile/releases/tag/v0.2.27>) 与 `dsh-mobile-connector@0.1.35` 已发布；持久化批处理、滚动合并、分域 SQLite、连接器续接保留完好。
+
+## 验证证据（2026-12-17 实测）
+
+- SDK：`Flutter 3.41.9 stable` / `Dart 3.11.5`。
+- App：`dart format --output=none --set-exit-if-changed` 471 文件 0 变化、`dart analyze --fatal-infos lib test integration_test` 0 问题、`flutter test` **2156/2156** 全绿。
+- 静态守卫：`verify-platform-boundary.mjs` **1155 项**、`verify-size.mjs`（251 文件 / 626 类 / 15+4 预算）、`verify-rpc-single-caller.mjs` 0 越界、`verify-icons.cjs` 100 图标、`verify-tool-paths.mjs` 27 脚本全绿。
+- Connector：`tsc --noEmit`、`pnpm build`、`pnpm test` **1000/1000** 全绿（fixtures 454 / 向量 49 / P2P 向量 42 一致）。
+- Android：`flutter build apk --debug` 成功（含 `DshHtmlView.kt` 与 `MainActivity.kt` 编译）；真机 `d61cf622` 已装 release 签名版（`versionCode 2034`），用 `flutter build apk --release --target-platform android-arm64 --build-name=0.2.28-v3 --build-number=2034` + `adb install -r -d` 原地覆盖成功，`firstInstallTime` 保持 `2026-12-17 09:57:57`（配对凭据保留）。
+- 隔离 DSH：`dsh --profile web --no-open` 已重启并加载新连接器（直连 8790 / DSH 3080 / 中转 8787 在听）；web 入口 `http://127.0.0.1:3080/`（一次性 token 见启动日志）。
 
 ## 下一步
 
-保持手机解锁并恢复真实会话连接后，再验证联网补历史、滚动帧与内存；之后决定长列表等下一批优化。发布不等于在线中转已升级。
+- 在真机验收：会话图片缩略图 / 全屏预览与两端压缩、HTML 代码块与文件页预览、换 WiFi 后「扫码更新直连」入口、新连接弹框观感；审阅后统一提交并按需发版。
