@@ -25,6 +25,7 @@
 - [v0.2.28](https://github.com/Imzl-zl/deepseek-harness-mobile/releases/tag/v0.2.28)（Latest）已发布：3 架构 APK + `dsh-mobile-connector-0.1.37.tgz`；npm `dsh-mobile-connector@0.1.37` 已切到 `latest`；来源提交 `41a2a8fe248ec71f305f2831b4591bdb7dcbea47`。
 - main CI [50087700686](https://github.com/Imzl-zl/deepseek-harness-mobile/actions/runs/50087700686)、发行构建 [50089323999](https://github.com/Imzl-zl/deepseek-harness-mobile/actions/runs/50089323999)、npm 发布 [50089324158](https://github.com/Imzl-zl/deepseek-harness-mobile/actions/runs/50089324158) 全部成功。
 - 上一版 `v0.2.27` / Connector `0.1.35`（DSH 0.2.2 线用户停留在此，见 [cookbook/release.md](docs/cookbook/release.md)）。
+- 线上中转（华为云 `hcss-ecs-f669`，`/opt/dsh-mobile`）已同步到 `3236031` 并重建重启 `relay-relay-1`：镜像 `a55743e`，`healthy`，摘要表 67 条 / 账号 70 个；公网 `https://dsh.0t0.me/` 302、`/admin/api/state` 401 正常。
 
 ## 验证证据（2026-12-17 实测）
 
