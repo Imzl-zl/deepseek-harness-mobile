@@ -1,6 +1,6 @@
 /**
  * `engines.dsh` 使用标准 0.3 线 SemVer 范围（`>=0.3.0-rc.1 <0.4.0-0`）：
- * 覆盖最近三个已验证版本（rc.1 / rc.2 / rc.3）及后续 0.3.x 补丁，同时拦住 0.2.x 与 0.4.0-alpha.1+。
+ * 覆盖最近四个已验证版本（rc.1 / rc.2 / rc.3 / rc.4）及后续 0.3.x 补丁，同时拦住 0.2.x 与 0.4.0-alpha.1+。
  * 判据见 `.agents/notes/implemented/2026-12-17-connector-dsh-03-semver-range.md`。
  */
 import assert from "node:assert/strict"

@@ -18,7 +18,9 @@
 ## Connector DSH 0.3 线适配（2026-12-17 · Connector 0.1.37 已发布）
 
 - `connector/` 构建基线升至 `0.3.0-rc.3`，`engines.dsh` 与 DSH peer range 为 `>=0.3.0-rc.1 <0.4.0-0`，移除 `0.2.2-rc.5` 兼容分支。
+- 适配层的会话历史入口改走 `SessionController.events`（`page` 是废弃别名，DSH master 已删）；会话面探针的方法集改为从适配层源码抽取，宿主机版本矩阵补 `0.3.0-rc.4`。
 - 取舍见 [2026-12-17-connector-dsh-03-semver-range.md](<.agents/notes/implemented/2026-12-17-connector-dsh-03-semver-range.md>)。
+- 本次改动见 [2026-12-18-host-history-entrypoint-events.md](<.agents/notes/implemented/2026-12-18-host-history-entrypoint-events.md>)。
 
 ## 最近线上基线（2026-12-17 · App 0.2.28 / Connector 0.1.37 已发布）
 

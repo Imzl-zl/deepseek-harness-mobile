@@ -172,8 +172,8 @@ test('page / prompt / cancel：把参数按 DSH 的形状递过去', async () =>
   const calls: Record<string, unknown> = {}
   const adapter = createSessionsAdapter(
     fakeController({
-      page: (request: unknown) => {
-        calls['page'] = request
+      events: (request: unknown) => {
+        calls['events'] = request
         return Promise.resolve({ records: [], hasMore: false })
       },
       prompt: (request: unknown, signal: unknown) => {
@@ -192,7 +192,7 @@ test('page / prompt / cancel：把参数按 DSH 的形状递过去', async () =>
     { address: sessionAddress('a'), throughSeq: 42, beforeSeq: 10, maxMessages: 20 },
     new AbortController().signal,
   )
-  assert.deepEqual(calls['page'], {
+  assert.deepEqual(calls['events'], {
     address: { kind: 'session', sessionId: 'a' },
     throughSeq: 42,
     beforeSeq: 10,

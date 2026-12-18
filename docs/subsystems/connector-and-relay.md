@@ -30,7 +30,7 @@
 
 **兼容性只看 `engines.dsh`**（`packages/boot/app-boot/src/plugin-compatibility.ts:57-61`）；只有缺它时才逐条比对 `@deepseek-ai/dsh*` peer（`:62-73`），匹配用 `semver.satisfies(..., { includePrerelease: true })`（`:51-53`）。不匹配的 bundle 被跳过并记入 `skippedBundles`（`profile.ts:687-712`）。
 
-历史 connector 版本按不可变清单继续服务各自的 DSH 版本（0.2.2 线由 `0.1.35` 服务）。`0.1.37` 聚焦 0.3 线，经 `connector/tools/verify-host-compat.mjs` 实测覆盖 `0.3.0-rc.1` / `rc.2` / `rc.3`，移除旧 `sessionController.modelCatalog` 分支；取舍见 `.agents/notes/implemented/2026-12-17-connector-dsh-03-semver-range.md`。
+历史 connector 版本按不可变清单继续服务各自的 DSH 版本（0.2.2 线由 `0.1.35` 服务）。`0.1.38` 聚焦 0.3 线，经 `connector/tools/verify-host-compat.mjs` 实测覆盖 `0.3.0-rc.1`–`rc.4`；会话历史读 `SessionController.events`，模型目录读 `ModelController.catalog`；取舍见 `.agents/notes/implemented/2026-12-17-connector-dsh-03-semver-range.md` 与 `.agents/notes/implemented/2026-12-18-host-history-entrypoint-events.md`。
 
 配置(Schemastery,`.volatile()` 的字段会进手机端通用表单):
 
@@ -109,7 +109,7 @@ dispose
 
 - **配置热改的后果只有两处判据**(`transport/rebuild.ts` 与 `transport/startup.ts`):前者由 `REBUILD_KEYS` 决定"哪些键变了重建哪条通道"(中转四格 `relayUrl` / `allowInsecureLocal` / `allowInsecurePublic` / `relayTokenRef`,直连两格 `listenPort` / `listenHost`;其余 volatile 字段改完下次读写自然生效,不重建),重建走**串行队列**(同一时刻只有一次停/起;失败落成保存回执里的 `relayError`,GET 视图不含错误格);后者决定"起传输时哪些缺席可容忍"—— 凭据里没有连接器令牌、`listenPort = 0`、`relayUrl` 空着三种,其余失败(坏地址 / 端口被占)整体抛出。两侧各有回归用例(`tests/transport-rebuild.test.ts` / `tests/transport-startup.test.ts`),装配层是否真的接上由 `tests/assembly-wiring.test.ts` 读源码盯;面板读取投影(`readConnectionState`)的每格判据在同一份用例里。
 - **订阅是显式的**:`session.subscribe` 才建立 `follow`;`session.unsubscribe` 关闭它。不订阅 50 个会话(每个 follow 都是 DSH 侧的开销)。
-- **基线快照用 `page()` 分页构造,不重开 `follow`**:`page()` 本身按消息对齐、有页预算、冷安全(`packages/api/session-controller/src/history.ts:77-112`),正好对应契约 §5.4 的 `cursor = "b:<beforeSeq>"`;重开 follow 会多建一个订阅并触发 promote 路径。
+- **基线快照用 `events()` 分页构造,不重开 `follow`**:`events()` 本身按消息对齐、有页预算、冷安全(`packages/api/session-controller/src/history.ts:132-167` 的 `paginate`),正好对应契约 §5.4 的 `cursor = "b:<beforeSeq>"`;重开 follow 会多建一个订阅并触发 promote 路径。
 - **不读会话落盘文件**(格式为 v4 且仍在演进,见 `../channel-review-notes.md` §2.7):一律走服务层。
 
 #### 装配分层:挂载级 vs 每连接

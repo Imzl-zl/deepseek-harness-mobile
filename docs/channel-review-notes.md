@@ -47,7 +47,7 @@ Matrix `/sync` 的 `limited: true` 表示"扣下了一部分事件但仍返回�
 ### 1.4 数据源复用而非重建
 
 - 修订号直接取 `SessionEvent.seq`:会话内单调、从 0 连续、永不重编号(`packages/core/session/src/types.ts:493-500`;持久化 seam 侧 "events are contiguous from seq 0 and never rewritten" —— `packages/session/session-persistence/src/index.ts:118`,转述核实)。
-- 基线与增量同源:`follow()` 开场快照 + 无缺口事件帧(`packages/api/session-controller/src/history.ts:120-203`);历史翻页 `page()`(同文件 `:77-112`)。
+- 基线与增量同源:`follow()` 开场快照 + 无缺口事件帧(`packages/api/session-controller/src/history.ts:120-203`);历史翻页 `events()`(`packages/api/session-controller/src/history.ts:132-167` 的 `paginate`)。
 - 稳定 itemId 由事件自身推导,不用 `seq` 当主键(理由见 §2.6)。
 
 ### 1.5 与参考实现 Agents-Anywhere 的差异是硬的

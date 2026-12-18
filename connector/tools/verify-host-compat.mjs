@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * 三版真实宿主兼容探针。
+ * 声明区间内各真实宿主版本的兼容探针。
  *
  * 用法：node connector/tools/verify-host-compat.mjs
  * 前置：先在 connector/ 执行 pnpm build，确保本次要发的 lib/index.js 已产出。
@@ -24,12 +24,27 @@ const versions = [
   { dsh: '0.3.0-rc.1', cordis: '4.2.1', schemastery: '3.20.1' },
   { dsh: '0.3.0-rc.2', cordis: '4.2.1', schemastery: '3.20.1' },
   { dsh: '0.3.0-rc.3', cordis: '4.2.1', schemastery: '3.20.1' },
+  { dsh: '0.3.0-rc.4', cordis: '4.2.1', schemastery: '3.20.1' },
 ]
 const connectorManifest = JSON.parse(await readFile(path.join(connectorRoot, 'package.json'), 'utf8'))
 const artifactPath = path.join(connectorRoot, 'lib', 'index.js')
 const connectorArtifact = await import(pathToFileURL(artifactPath).href)
 assert.equal(connectorArtifact.name, connectorManifest.name, 'built artifact package name must match manifest')
 assert.equal(typeof connectorArtifact.apply, 'function', 'built connector artifact must expose its Cordis plugin entry')
+
+// 「我们依赖宿主的哪些入口」的唯一出处是适配层源码：这里不手抄方法名，直接从
+// `controller.<method>(` 抽出来，再在每个真实宿主包上逐个断言。只扫把 `controller`
+// 标成 `SessionController` 的两个文件 —— 其余适配层包的是工作区 / 任务控制器。
+const SESSION_CONTROLLER_ADAPTERS = ['src/dsh/sessions.ts', 'src/dsh/projections.ts']
+const sessionControllerMethods = new Set()
+for (const relative of SESSION_CONTROLLER_ADAPTERS) {
+  const source = await readFile(path.join(connectorRoot, relative), 'utf8')
+  for (const match of source.matchAll(/\bcontroller\.([A-Za-z][A-Za-z0-9_]*)\(/gu)) {
+    sessionControllerMethods.add(match[1])
+  }
+}
+assert.ok(sessionControllerMethods.has('events'), 'adapter must read history through SessionController.events')
+const sessionControllerCalls = [...sessionControllerMethods].sort()
 
 const scratchRoot = await mkdtemp(path.join(workspaceRoot, '.dsh-host-compat-'))
 const npmCache = path.join(scratchRoot, 'npm-cache')
@@ -138,10 +153,10 @@ async function verifyHost(host) {
   const sessionApi = await importPackage(directory, '@deepseek-ai/dsh-api-session-controller')
   const sessionPrototype = sessionApi.SessionController?.prototype
   assert.ok(sessionPrototype, 'host package must export SessionController')
-  for (const method of ['list', 'follow', 'page', 'projections', 'selectModel']) {
+  for (const method of sessionControllerCalls) {
     assert.equal(typeof sessionPrototype[method], 'function', `DSH ${host.dsh} SessionController.${method} must exist`)
   }
-  console.log('  SessionController: list/follow/page/projections/selectModel contract present')
+  console.log(`  SessionController: ${sessionControllerCalls.join(' / ')} contract present`)
 
   const { Context } = await importPackage(directory, '@deepseek-ai/cordis')
   const ctx = new Context()

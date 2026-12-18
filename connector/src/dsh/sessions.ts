@@ -8,8 +8,8 @@
  *
  * 1. **修订号就是 DSH 事件自带的 `seq`，插件不分配**（契约 §5.1）。
  *    `SessionWireEvent.seq`：`packages/api/session-controller/src/types.ts:458-460`。
- * 2. **基线切点来自 `follow` 的开启帧 `cursor`**，`page()` 的 `throughSeq` 用它 ——
- *    这正是契约 §1.3「基线快照用 `page()` 分页构造，**不重开 `follow`**」的落点
+ * 2. **基线切点来自 `follow` 的开启帧 `cursor`**，宿主 `events()` 的 `throughSeq` 用它 ——
+ *    这正是契约 §1.3「基线快照用 `events()` 分页构造，**不重开 `follow`**」的落点
  *    （`types.ts:552-561` 的 snapshot 帧；`types.ts:471-474` 的 `throughSeq` 注释
  *    "Inclusive log cut obtained from the corresponding follow opening frame"）。
  * 3. **`assistant-stream` 帧不占会话 `seq`**：它带的是 assistant 流的 `revision` 与 `index`
@@ -96,7 +96,7 @@ export function subagentAddress(
 export type SessionFrame =
   | {
       kind: 'opening'
-      /** Inclusive log cut：基线水位，也是 `page()` 的 `throughSeq`。 */
+      /** Inclusive log cut：基线水位，也是 `events()` 的 `throughSeq`。 */
       cursor: number
       header: SessionWireHeader
       records: readonly SessionHistoryRecord[]
@@ -200,7 +200,12 @@ export interface SessionsPort {
     request: { address: SessionAddress; assistantStream?: true },
     signal: AbortSignal,
   ): AsyncIterable<SessionFrame>
-  /** 向后翻页取历史；`throughSeq` 必须是开启帧的 `cursor`。 */
+  /**
+   * 向后翻页取历史；`throughSeq` 必须是开启帧的 `cursor`。
+   *
+   * 端口叫 `page` 是本仓的协议词（一页历史），宿主侧落在 `SessionController.events`
+   * （`packages/api/session-controller/src/index.ts:362-365`）。
+   */
   page(request: PageRequest, signal: AbortSignal): Promise<SessionPage>
   /**
    * 发一句话。`requestId` 是**幂等键**：DSH 把它持久在恰好被接受的那条用户消息上
@@ -396,7 +401,10 @@ export function createSessionsAdapter(controller: SessionController): SessionsPo
           : { beforeSeq: request.beforeSeq as SeqCursor }),
         ...(request.maxMessages === undefined ? {} : { maxMessages: request.maxMessages }),
       }
-      return controller.page(pageRequest, signal)
+      // 宿主入口是 `events`；`page` 自 0.3.0-rc.1 起就是它的 `@deprecated` 别名，
+      // 两者共用同一个实现体 `historyController.events(...)`。
+      // Note: 为什么不留别名兼容旧宿主 —— 见 .agents/notes/implemented/2026-12-18-host-history-entrypoint-events.md
+      return controller.events(pageRequest, signal)
     },
 
     prompt(sessionId, requestId, content, mode = 'queue') {
