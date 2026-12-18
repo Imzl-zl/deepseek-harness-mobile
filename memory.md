@@ -15,26 +15,28 @@
 - **全端落地（手机 `<768dp` + 平板 `≥768dp` + 电脑端 `connector/client.js`）**：主题与轻玻璃、手机 3 Tab 壳 / 平板 `296dp` 双栏、首页项目 / 动态双视图、对话页悬浮输入卡 + 统一会话面板 Sheet、二级页卡片规范、电脑端插件弹框圆角轻玻璃均已落地。
 - 决策笔记：[2026-12-16-ui-redesign-v3-ocean-craft.md](<.agents/notes/implemented/2026-12-16-ui-redesign-v3-ocean-craft.md>)，旧提案已归档。
 
-## Connector DSH 0.3 线适配（2026-12-17 · Connector 0.1.37 已发布）
+## Connector DSH 0.3 线适配（2026-12-18 · Connector 0.1.38 已发布）
 
 - `connector/` 构建基线升至 `0.3.0-rc.3`，`engines.dsh` 与 DSH peer range 为 `>=0.3.0-rc.1 <0.4.0-0`，移除 `0.2.2-rc.5` 兼容分支。
 - 适配层的会话历史入口改走 `SessionController.events`（`page` 是废弃别名，DSH master 已删）；会话面探针的方法集改为从适配层源码抽取，宿主机版本矩阵补 `0.3.0-rc.4`。
 - 取舍见 [2026-12-17-connector-dsh-03-semver-range.md](<.agents/notes/implemented/2026-12-17-connector-dsh-03-semver-range.md>)。
 - 本次改动见 [2026-12-18-host-history-entrypoint-events.md](<.agents/notes/implemented/2026-12-18-host-history-entrypoint-events.md>)。
 
-## 最近线上基线（2026-12-17 · App 0.2.28 / Connector 0.1.37 已发布）
+## 最近线上基线（2026-12-18 · App 0.2.28 / Connector 0.1.38 已发布）
 
+- Connector `0.1.38`（2026-12-18，仅插件、App 不变）：标签 `connector-v0.1.38`，npm `latest` 已指向它，OIDC 可信发布带 provenance（sigstore `logIndex 4464432706`）；提交 `ab09771`，npm 发布 [50288645735](https://github.com/Imzl-zl/deepseek-harness-mobile/actions/runs/50288645735)、main CI [50288620851](https://github.com/Imzl-zl/deepseek-harness-mobile/actions/runs/50288620851) 全绿。
 - [v0.2.28](https://github.com/Imzl-zl/deepseek-harness-mobile/releases/tag/v0.2.28)（Latest）已发布：3 架构 APK + `dsh-mobile-connector-0.1.37.tgz`；npm `dsh-mobile-connector@0.1.37` 已切到 `latest`；来源提交 `41a2a8fe248ec71f305f2831b4591bdb7dcbea47`。
 - main CI [50087700686](https://github.com/Imzl-zl/deepseek-harness-mobile/actions/runs/50087700686)、发行构建 [50089323999](https://github.com/Imzl-zl/deepseek-harness-mobile/actions/runs/50089323999)、npm 发布 [50089324158](https://github.com/Imzl-zl/deepseek-harness-mobile/actions/runs/50089324158) 全部成功。
 - 上一版 `v0.2.27` / Connector `0.1.35`（DSH 0.2.2 线用户停留在此，见 [cookbook/release.md](docs/cookbook/release.md)）。
 - 线上中转（华为云 `hcss-ecs-f669`，`/opt/dsh-mobile`）已同步到 `3236031` 并重建重启 `relay-relay-1`：镜像 `a55743e`，`healthy`，摘要表 67 条 / 账号 70 个；公网 `https://dsh.0t0.me/` 302、`/admin/api/state` 401 正常。
 
-## 验证证据（2026-12-17 实测）
+## 验证证据（2026-12-17/18 实测）
 
 - SDK：`Flutter 3.41.9 stable` / `Dart 3.11.5`。
 - App：`dart format --output=none --set-exit-if-changed` 471 文件 0 变化、`dart analyze --fatal-infos lib test integration_test` 0 问题、`flutter test` **2156/2156** 全绿。
 - 静态守卫：`verify-platform-boundary.mjs` **1155 项**、`verify-size.mjs`（251 文件 / 626 类 / 15+4 预算）、`verify-rpc-single-caller.mjs` 0 越界、`verify-icons.cjs` 100 图标、`verify-tool-paths.mjs` 27 脚本全绿。
 - Connector：`tsc --noEmit`、`pnpm build`、`pnpm test` **1000/1000** 全绿（fixtures 454 / 向量 49 / P2P 向量 42 一致）。
+- 宿主兼容探针（2026-12-18）：`verify-host-compat.mjs` 在隔离目录装 4 版真实 DSH npm 包（`0.3.0-rc.1`–`rc.4`），`evaluatePluginCompatibility` 逐版接受本产物 manifest、`SessionController` 的 11 个方法逐版存在（`events` 在列），全绿。
 - 发布（2026-12-17）：`v0.2.28` Release（Latest）4 个资产已上传（`dsh-mobile-connector-0.1.37.tgz` 228,039 B + arm64/armeabi-v7a/x86_64 三架构 APK）；npm `dsh-mobile-connector@0.1.37` 已为 `latest`；main CI 50087700686、release 50089323999、publish-connector 50089324158 全绿。
 - Android：`flutter build apk --debug` 与 `--release` 均成功（含 `DshHtmlView.kt` / `MainActivity.kt` 编译）；本机 release 签名 APK 证书 `CN=dsh-mobile`（SHA-256 `c0a552257833d3d1f0b7ae9da94885e783f7fb361646390d39d8b6172519acdb`），真机 `d61cf622` 用 `adb install -r -d` 原地覆盖成功，`firstInstallTime` 保持 `2026-12-17 09:57:57`（配对凭据保留）。
 - 隔离 DSH：`dsh --profile web --no-open` 已重启并加载新连接器（直连 8790 / DSH 3080 / 中转 8787 在听）；web 入口 `http://127.0.0.1:3080/`（一次性 token 见启动日志）。
