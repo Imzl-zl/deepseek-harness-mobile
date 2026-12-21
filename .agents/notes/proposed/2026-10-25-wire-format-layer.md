@@ -1,0 +1,3 @@
+<!-- migration redirect: 原内容已迁移 -->
+
+已迁移到 [.agents/notes/archived/2026-10-25-wire-format-layer.md](../archived/2026-10-25-wire-format-layer.md)。

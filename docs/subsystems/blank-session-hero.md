@@ -113,7 +113,7 @@ DSH 的 hero chip 走 `remote.agentPresets.select(sessionId, id)`
   且 DSH 的 `reuseOrCreateBlank()` 以后会复用它,所以不会无限增长;
   选中的就是当前那一项时**什么都不做**(点一下不该多出一个会话)。
 
-取舍与被否方案见 `.agents/notes/implemented/2026-10-17-blank-session-hero.md`。
+取舍与被否方案见 `docs/adr/0112-blank-session-hero.md`。
 
 ### 4.1 不带 chip 直接新建时,`workspaceId` 从哪来
 
@@ -130,7 +130,7 @@ DSH 的 hero chip 走 `remote.agentPresets.select(sessionId, id)`
 否则新会话在下一次刷新前仍显示在「未分组」(2026-10-22 真机)。
 blank 复用也照 DSH 的 `createInWorkspace`(`navigation.ts:220-233`):只复用**该工作区里**
 且 `cwd == workspace.path` 的那一个。取舍见
-`.agents/notes/implemented/2026-10-22-new-session-lands-in-a-workspace.md`。
+`docs/adr/0170-new-session-lands-in-a-workspace.md`。
 
 ### 4.2 那一行缓存怎么保持真值
 
@@ -151,10 +151,10 @@ blank 复用也照 DSH 的 `createInWorkspace`(`navigation.ts:220-233`):只复�
 顶栏标题(blank 压过 title,与 DSH `tree.ts:287` 同形)、hero、复用、抽屉可见性 / 行标签 /
 副标题、内联列表、分页水位**全部**走它 —— 否则会出现"顶栏写『新建会话』、正文却是一段
 对话、再点 ＋ 还没反应"那种自相矛盾。取舍见
-`.agents/notes/implemented/2026-11-10-stale-blank-row-self-heals.md`。
+`docs/adr/0348-stale-blank-row-self-heals.md`。
 **这条不变量不是「点新建会话没用」那条反馈的根因**:真机 A/B 证实首句之后一秒内
 title 就已落地、点 ＋ 正常换页;窗口是秒级,反馈的根因仍未确定。
-取舍与被否方案见 `.agents/notes/implemented/2026-11-10-blank-row-stale-after-turn.md`。
+取舍与被否方案见 `docs/adr/0343-blank-row-stale-after-turn.md`。
 
 ## 5. 什么时候落到这一屏
 

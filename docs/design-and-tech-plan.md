@@ -22,7 +22,7 @@
   - 侧边抽屉头部 logo、会话流里的「助手」头像:同一个 Flutter 控件
     `app/lib/ui/dsh_brand.dart` 的 `DshBrandMark`(白底圆角方 + `assets/brand/dsh-whale.png`);
   - 新会话页 headline 仍用图标字体的 `fishLogo`(DSH Web 那里就是一枚线性 logo,不是位图)。
-  取舍见 `.agents/notes/implemented/2026-10-23-app-name-and-icon-from-dsh.md`。
+  取舍见 `docs/adr/0181-app-name-and-icon-from-dsh.md`。
 
 ---
 
@@ -64,7 +64,7 @@ DSH 桌面是宽屏工程工作台，移动端放开「逐像素照搬桌面皮�
 - **电脑侧是唯一真值源**:每个会话的修订号由电脑侧分配并落盘;重连只有两种结果——完整增量,或明确要求基线快照,不存在"大概补上了"。
 - **载荷端到端加密**(X25519 协商 + AEAD 封箱):中转只读路由元数据,连"这一帧是发消息还是改密钥"都看不到。
 - **锁屏/被杀只发敲门式推送**(待审批、待回答、任务终结、轮次失败四类,一律是给用户看的通知、不做静默推送),正确性由"回到前台无条件补课"保证 → 推送丢了也不丢状态。
-- 通道契约(信封、配对、恢复语义、存储边界、推送与前台优化)见 `subsystems/remote-channel.md`;取舍与否决方案见 `.agents/notes/proposed/2026-09-30-remote-channel-reverse-ws-e2ee.md`;可行性、优越性、协议待补项与可复现实测见 `channel-review-notes.md`。
+- 通道契约(信封、配对、恢复语义、存储边界、推送与前台优化)见 `subsystems/remote-channel.md`;取舍与否决方案见 `docs/adr/0013-remote-channel-reverse-ws-e2ee.md`;可行性、优越性、协议待补项与可复现实测见 `channel-review-notes.md`。
 - 参考实现是 `Agents-Anywhere`(Client ⇄ Server ⇄ Connector ⇄ DSH,可自托管):**照它的分层思路自研**,并在四处做得更好——后台任务作为一等公民投影、审批按 DSH 真实动作集、设备配对不做账号体系、内容端到端加密且中转不长期存内容。
 
 ### 安全底线(公网中转必须做)
@@ -505,9 +505,9 @@ DSH 右侧有一条**轮次导航轨**(`ui-chat/TurnNavigator.tsx`):每一轮一
 - **三条策略**:不做逐插件页面适配;给插件作者正路(声明 `.volatile()` + `description` 即自动进手机表单);其余标"在电脑端打开"。
 - 手机**可做**:只读清单 + 状态、行级开关、安装日志、安装卸载(两段确认)。**不该做**:静默批准 build script、安装做成一次点击。
 
-> **电脑端 DSH 插件管理弹框（`connector/client.js`）**：严格遵守 `window.__ModuleLoader__.load` 闭包格式、仅 `require('react')` / `require('react-dom')`、仅引用 `--dsw-alias-*` CSS token、`sidebar.panellist`（`order: 5`）+ `main` 弹框槽与 `/api/dsh-mobile/*` 契约。采用 `min(640px, 92vw)` 轻玻璃圆角弹框、一体化分段头（`概览 | 连接设置`）、双列 Bento 状态与配对卡（大圆角二维码 + 倒计时条 + 可拨地址清单）、现代设备卡片列表、精简单行版本栏与三选一向导式连接模式卡片；保留行首 checkbox + 顶部浮现多选批量栏、页面内 DOM 确认对话框（禁用 `window.confirm`）及按状态清跳过在线设备安全红线。详见 `cookbook/ui-redesign-v3-plan.md` §3 与 `.agents/notes/implemented/2026-10-15-device-admin-face-dsh-house-style.md`。
+> **电脑端 DSH 插件管理弹框（`connector/client.js`）**：严格遵守 `window.__ModuleLoader__.load` 闭包格式、仅 `require('react')` / `require('react-dom')`、仅引用 `--dsw-alias-*` CSS token、`sidebar.panellist`（`order: 5`）+ `main` 弹框槽与 `/api/dsh-mobile/*` 契约。采用 `min(640px, 92vw)` 轻玻璃圆角弹框、一体化分段头（`概览 | 连接设置`）、双列 Bento 状态与配对卡（大圆角二维码 + 倒计时条 + 可拨地址清单）、现代设备卡片列表、精简单行版本栏与三选一向导式连接模式卡片；保留行首 checkbox + 顶部浮现多选批量栏、页面内 DOM 确认对话框（禁用 `window.confirm`）及按状态清跳过在线设备安全红线。详见 `cookbook/ui-redesign-v3-plan.md` §3 与 `docs/adr/0098-device-admin-face-dsh-house-style.md`。
 
-> **设备删除与确认框(2026-11-01)**:在用的行也能删(界面先停用、再删除两步);确认框挂 body 居中;中转地址改成选择框(内置 / 自定义)。取舍见 `.agents/notes/implemented/2026-11-01-dsh-panel-owns-the-delete.md`。
+> **设备删除与确认框(2026-11-01)**:在用的行也能删(界面先停用、再删除两步);确认框挂 body 居中;中转地址改成选择框(内置 / 自定义)。取舍见 `docs/adr/0268-dsh-panel-owns-the-delete.md`。
 
 ---
 

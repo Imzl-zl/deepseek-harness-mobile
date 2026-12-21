@@ -37,7 +37,7 @@ gateway 的 owner client 收 `waterfall`,见 `../subsystems/remote-channel.md` �
 **在替用户做一个他没做过的决定**(真机那条 tool result 写着
 *"the user rejected … so stop and explain"*,而用户什么都没点)。
 现在是**委托**(`next`,DSH 原生语义;桌面照常答)。
-**原生依据与取舍**:`.agents/notes/implemented/2026-10-13-approval-must-not-fake-rejection.md`
+**原生依据与取舍**:`docs/adr/0091-approval-must-not-fake-rejection.md`
 (参照 `packages/client/ui-approval/src/client/index.ts` 的 `answerApproval` 三个出口)。
 
 ## 免费渠道(不花用户钱)
@@ -97,7 +97,7 @@ adb -s d61cf622 shell svc power stayon true
 (`app/lib/platform/app_state_reporter.dart`),`didChangeAppLifecycleState` 调
 `setAppState`;**只把 `resumed` 算前台,其余(inactive/paused/hidden/detached)
 fail-closed 报后台**。取舍、被否方案与代价见
-`.agents/notes/implemented/2026-10-13-app-lifecycle-observer.md`。
+`docs/adr/0090-app-lifecycle-observer.md`。
 
 ## 真机三次尝试(2026-10-13;第三次把失败点缩到很小,根因待确认)
 
@@ -131,7 +131,7 @@ fail-closed 报后台**。取舍、被否方案与代价见
 
 **靶子会话只建在 `dsh-mobile-test` 工作区**(别散落到用户其他工作区)。
 
-**用例已装仪器**(纯测试改动,见 `.agents/notes/implemented/2026-10-13-probe-must-echo-before-card.md`):
+**用例已装仪器**(纯测试改动,见 `docs/adr/0093-probe-must-echo-before-card.md`):
 
 - 审批探针发出后**先等它自己的 `user/message` 回读**,再等卡片 —— 两类失败分开
   (第三次就是靠它把"没落盘"和"落盘了但 agent 没跑"分开的);
@@ -171,9 +171,9 @@ fail-closed 报后台**。取舍、被否方案与代价见
 
 ## 相关文档(改之前先读)
 
-- `.agents/notes/implemented/2026-10-10-interaction-to-phone-chain.md` —— 整条链的取舍
-- `.agents/notes/implemented/2026-10-13-answerer-must-be-prepended.md` —— 应答者必须 prepend
-- `.agents/notes/implemented/2026-10-13-approval-must-not-fake-rejection.md` —— 上一轮修的根因
+- `docs/adr/0089-interaction-to-phone-chain.md` —— 整条链的取舍
+- `.agents/notes/archived/2026-10-13-answerer-must-be-prepended.md` —— 应答者必须 prepend
+- `docs/adr/0091-approval-must-not-fake-rejection.md` —— 上一轮修的根因
 - `tools.md` / `memory.md` —— 命令、坑点、当前状态
 
 ---

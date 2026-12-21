@@ -34,9 +34,9 @@ node mock/proto/tools/verify-icons.cjs     # 改过 mock/proto 才需要
 | 兼容性判据 | 包自己的 `engines.dsh` 范围;只有缺它时才比对 `peerDependencies` 里的 `@deepseek-ai/dsh*`(`packages/boot/app-boot/src/plugin-compatibility.ts:57-73`) |
 | 插件接入 | `dsh.bundle.patch` → `cordis.patch.yml`(`insert` 4 行) |
 
-1.1 写 `.agents/notes/implemented/<今天>-connector-workspace-shape.md`,记录:本仓库引入第一套 `package.json` / pnpm(属于"流程与工具链"非平凡改动)、选 pnpm 的理由、peer 精确版本的升级代价。
+1.1 按 `decision-notes` 取 `docs/adr/` 下一编号,记录:本仓库引入第一套 `package.json` / pnpm(属于"流程与工具链"非平凡改动)、选 pnpm 的理由、peer 精确版本的升级代价。
 
-判据:笔记落盘且被 `memory.md` 的"已定案的契约"引用。
+判据:ADR 落盘,并从 `memory.md` 或相关代码入口可追到它。
 
 ---
 

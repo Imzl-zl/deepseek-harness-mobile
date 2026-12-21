@@ -6,10 +6,10 @@
 
 零原生依赖是其存在的理由：电脑侧只用 `node:dgram` / `node:crypto`，手机侧只用
 `RawDatagramSocket` 与 `package:cryptography`；不引 C++、不引 `flutter_webrtc`
-（被否方案见 `.agents/notes/proposed/2026-12-08-p2p-direct-and-connection-redesign.md`）。
+（被否方案见 `memory/archive/2026-12-legacy-notes/proposed/2026-12-08-p2p-direct-and-connection-redesign.md`）。
 
 > 本篇只写**现在怎么运转**。当初为什么这么定、否掉了什么、付出了什么代价，
-> 见 `.agents/notes/implemented/2026-12-08-p2p-udp-kernel.md`。
+> 见 `docs/adr/0394-p2p-udp-kernel.md`。
 
 ## 1. 三段流程
 
@@ -217,4 +217,4 @@ IPv6 只有防火墙没有 NAT，"两端同时发"就能穿。IPv4 走 srflx。
   真到了满窗，表现是"发送方排队"，而不是"越丢越发"。
 - **不做多路复用**：一次打洞一条 socket、一个 `connId`。两条腿（局域网 / 中转）本来就各有各的。
 - **不做移动端后台保活**：UDP 的 20s 保活只在前台维持；退后台按既有策略断开
-  （见 `.agents/notes/proposed/2026-12-08-p2p-direct-and-connection-redesign.md` 的代价一节）。
+  （见 `memory/archive/2026-12-legacy-notes/proposed/2026-12-08-p2p-direct-and-connection-redesign.md` 的代价一节）。

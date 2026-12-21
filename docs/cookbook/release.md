@@ -80,7 +80,7 @@ Publisher `GitHub Actions`、organization or user `Imzl-zl`、repository
 **两个标签都会触发发布**（`v*` 与 `connector-v*`），这是故意的：只推 `v*` 时 Release 有产物、
 npm 却停在旧版是踩过的坑（2026-11-02）。两条 run 由 `concurrency` 串行；判据是
 "npm 上有没有这个版本" —— 前置查一次，`npm publish` 失败后再重查 30 秒，版本已在就算成功
-（registry 读有传播延迟，见 `.agents/notes/implemented/2026-11-24-publish-idempotency-tolerates-registry-lag.md`）。
+（registry 读有传播延迟，见 `docs/adr/0384-publish-idempotency-tolerates-registry-lag.md`）。
 
 ## 3. 插件包与宿主版本线
 
@@ -123,7 +123,7 @@ DSH 的判定发生在加载前（`packages/boot/app-boot/src/plugin-compatibili
 
 当前源码版本 `0.1.38` 聚焦 DSH 0.3 线：`>=0.3.0-rc.1 <0.4.0-0` 放行 `0.3.0-rc.1` 起的 rc 与后续 `0.3.x`，
 `<0.4.0-0` 拦住 `0.4.0` 预发布；不再跨大版本保留 `0.2.2` 兼容分支（DSH 0.2.2 用户停留在不可变版本 `0.1.35`）。
-取舍见 `.agents/notes/implemented/2026-12-17-connector-dsh-03-semver-range.md`。
+取舍见 `docs/adr/0410-connector-dsh-03-semver-range.md`。
 
 ### 抬线 playbook
 
@@ -172,9 +172,9 @@ Flutter `3.41.9` 的实际拆包 code 为 `ABI_VERSION × 1000 + 基础 buildNum
 改了发布物命名就要回头看那条判据：`release.yml` 拼的是
 `dsh-mobile-${GITHUB_REF_NAME}-${abi}.apk`，而 App 侧匹配的是后缀 `-<abi>.apk`。
 
-取舍与代价见 `.agents/notes/implemented/2026-11-10-split-apk-per-abi.md`
+取舍与代价见 `docs/adr/0347-split-apk-per-abi.md`
 （其中"App 不认资产名"那一段已被
-`.agents/notes/implemented/2026-11-15-version-row-checks-and-downloads.md` 取代）。
+`docs/adr/0372-version-row-checks-and-downloads.md` 取代）。
 
 ## 4. 本地先跑一遍门禁
 

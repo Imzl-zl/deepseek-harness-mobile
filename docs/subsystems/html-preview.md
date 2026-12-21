@@ -1,7 +1,7 @@
 # HTML 沙箱预览
 
 现状事实。因果取舍见
-`.agents/notes/implemented/2026-12-17-image-and-html-preview.md`。
+`docs/adr/0411-image-and-html-preview.md`。
 
 ## 1. 两处入口
 

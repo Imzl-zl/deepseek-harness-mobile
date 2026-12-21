@@ -10,8 +10,8 @@
   把成本与事实倒过来了。划分的判据与代价见 `docs/architecture.md` 的「基线划分」。
 - **CI 在 `.github/workflows/`**:`ci.yml` 跑与本地同一组门禁(protocol / relay / connector / app 四个 job),`release.yml` 在 `v*` 标签出插件 tgz 与 APK(发版步骤与签名 Secrets 见 `docs/cookbook/release.md`)。`mock/proto/`、`protocol/`、`app/tools/` 仍是显式 `node` 脚本,不存在 `npm test` 这类约定命令;**例外:`connector/` 与 `relay/` 是两个 pnpm 工程**(见下),它们的命令走 `pnpm exec` / `pnpm test` / `node --test`。
 - **`relay/` 也是工程,不需要构建**:`cd relay; pnpm install; node --test` 直接跑(**196 条**)。它靠 Node 的**类型剥离**(≥22.13,本机 24.13;账号库用 `node:sqlite`,unflagged 起点是 22.13)运行,所以**导入写 `.ts` 结尾**——Node 不做 `.js` → `.ts` 映射(写 `.js` 报 `ERR_MODULE_NOT_FOUND`,实测)。**`ws` 是运行时依赖,必须先 `pnpm install`**(`tests/server.test.ts` 起真服务器,缺 `ws` 直接 `ERR_MODULE_NOT_FOUND`);类型检查 `cd relay; pnpm typecheck`。**别把 relay 的导入"顺手统一"成连接器那样的 `.js`**:连接器是插件(要产物,tsdown 打包),中转是独立服务(直接 `node src/main.ts` 起),两者运行时不同。
-  - **令牌 CLI 只签连接器**:`--issue-token connector <id>` / `--revoke-token connector <id>`。设备令牌**不由中转签发**(电脑侧签、摘要经 `POST /devices` 进名册),所以 CLI 收到 `device` 明确退出 2;摘要表里残留 `device` 条目也**拒绝启动**。取舍见 `.agents/notes/implemented/2026-10-09-relay-never-issues-device-tokens.md`。
-  - **管理面(2026-10-30)**:`--issue-admin <id>` 签管理令牌(只存摘要);`/admin` 页面**不要令牌**(否则浏览器没地方填),`/admin/api/*` 与写操作要 `Authorization: Bearer` **或管理员账号会话**(cookie + `X-CSRF-Token`);没配 `admin` 且没开账号模式时 `/admin*` 一律 404。验证:`curl -s -o /dev/null -w '%{http_code}' /admin` → **200**,同一路径的 `/admin/api/state` 无令牌 → **401**。面板与 `--issue-token` 都会整份重写 `relay.config.json`,**不要并发**。取舍见 `.agents/notes/implemented/2026-10-30-relay-admin-panel.md`。
+  - **令牌 CLI 只签连接器**:`--issue-token connector <id>` / `--revoke-token connector <id>`。设备令牌**不由中转签发**(电脑侧签、摘要经 `POST /devices` 进名册),所以 CLI 收到 `device` 明确退出 2;摘要表里残留 `device` 条目也**拒绝启动**。取舍见 `docs/adr/0087-relay-never-issues-device-tokens.md`。
+  - **管理面(2026-10-30)**:`--issue-admin <id>` 签管理令牌(只存摘要);`/admin` 页面**不要令牌**(否则浏览器没地方填),`/admin/api/*` 与写操作要 `Authorization: Bearer` **或管理员账号会话**(cookie + `X-CSRF-Token`);没配 `admin` 且没开账号模式时 `/admin*` 一律 404。验证:`curl -s -o /dev/null -w '%{http_code}' /admin` → **200**,同一路径的 `/admin/api/state` 无令牌 → **401**。面板与 `--issue-token` 都会整份重写 `relay.config.json`,**不要并发**。取舍见 `docs/adr/0254-relay-admin-panel.md`。
   - **账号模式(2026-11-02)**:`auth` 段存在即开启,`connectorAuth` 必须是 `"required"`;`--check-smtp [--to]` 验 SMTP、`--promote <邮箱>` 提管理员;账号库 `relay/data/relay.db`(SQLite WAL,**挂目录不挂单文件**);控制台建电脑令牌,首次 `/ws/connector?id=<pcId>` 绑定。详见 `docs/subsystems/relay-accounts.md`。
   - **容器镜像(2026-10-21,`relay/Dockerfile`)**:构建上下文**必须是仓库根** ——
     `relay/src/*.ts` 里有 `import '../../protocol/relay-control.mjs'`(`core.ts:7` 等四处),
@@ -59,7 +59,7 @@
 - `docs/settings-porting-notes.md` —— 设置项搬运清单(42 项)
 - `docs/plugin-and-jobs-notes.md` —— 插件与后台任务边界
 - `docs/standalone-mode-notes.md` —— 本机运行模式
-- `.agents/notes/AGENTS.md` —— 决策笔记不变量
+- `docs/agents/domain.md` —— 单上下文领域文档与 `docs/adr/` 决策库的读取入口
 - `memory.md` —— 当前状态快照
 
 ## Flutter 行为查证（"别猜"的机械入口）
@@ -107,7 +107,7 @@ node app/tools/flutter-api.mjs "SystemGesture|gestureExclusion" --limit 30
   **方法数余量是 0**:第一版取整到 5,变异校验里给 `AppModel` 加一个方法**没红**(那 2 个空档就是暗门);改成精确值后同一变异立刻红。行数留 50 的余量是刻意的:行数会因改注释/格式化而变。
   自带规则自检 **19** 条(含「两空格的行注释与文档注释里的声明不算成员」「4 空格缩进的局部函数不算成员」「多行签名的首行照样数得着」「表里路径/类名抄错必须红」「表内类多一个方法就红」)。当前输出:
   `规则自检 19 条 + 扫描 230 个 Dart 文件 / 554 个类 + 预算 15 个文件 / 4 个类`。**动 `app/lib/` 里那 19 个热点后必须跑**;
-  为什么需要它、为什么不锁函数长度、表怎么维护 —— 见 `.agents/notes/implemented/2026-11-10-size-budget-ratchet.md`
+  为什么需要它、为什么不锁函数长度、表怎么维护 —— 见 `docs/adr/0346-size-budget-ratchet.md`
 - 多端边界校验(不需要 Flutter 工程):`node app/tools/verify-platform-boundary.mjs` —— 只扫描 `app/lib`(不存在的目录等于永不作废的假绿,别加回来),共 9 条规则:  1. `core-no-platform-import`:`app/lib/{core,data,model}` 禁 `dart:io` 与 `package:flutter/{services,widgets,material}.dart`(否则纯 Dart 单测写不了)
   2. `ui-no-impl-import`:`app/lib/ui` 禁 import 各端实现 —— **目录形态**(`*_(ios|android|ohos)/`)与**文件形态**(`*_(ios|android|ohos).dart`,即 `platform/notify_android.dart` 这种现在的写法)都认
   3. `ui-no-platform-import`:`app/lib/ui` 禁 `dart:io`
@@ -119,7 +119,7 @@ node app/tools/flutter-api.mjs "SystemGesture|gestureExclusion" --limit 30
   9. `data-no-field-name`:`app/lib/data/**` 里不许把线上字段名当字面量传给 `fieldOf` / `stringField` / `intField` —— 事件载荷的字段名只许在 `wire/` 断言,`data/` 只收端口解好的值;违例报文件与行号
 
   **所有规则都在同一个地方先剥注释**:扫描循环把 `//…` 与 `/*…*/` 换成等长空白(换行不动 ⇒ 行号对得上)后再交给 `match(code)`,所以注释里写反例不算违规,规则也不必各自记得剥。两条 import 规则另外只认 `import` / `export` 指令本身。自带规则自检 **37** 条(含"文件形态 import 必须拦""装配点 / 端口 import 必须放过""注释里的 `Platform.isAndroid` / `Platform.isOhos` / 兜底实现名不许算违规""兜底装配点的 `import … show kReleaseMode` 不算守卫"),所以扫不到东西时也不是空转。**另外每条规则至少要有一个适用文件** —— 扫到 0 个就红(指向不存在的目录/文件 = 规则永不求值 = 假绿,`app/packages` 与 `platform/registry.dart` 两次都栽在这)。当前输出:`规则自检 37 条 + 扫描 230 个 Dart 文件 + 9 条规则各有适用文件` = **1042 项**
-- **协议知识只在 `wire/rpc/`**(终态规则,零例外):`node app/tools/verify-rpc-single-caller.mjs` —— 扫 `app/lib` 全域(`wire/` 除外),数 `call<` 的**代码**出现次数(排除端口声明 `call<T>`;适配器的 `client.call<` 与实现里的无前缀 `call<` 都算),要求**为 0**。**2026-10-25 已归零**(从 39 一路降到 0,那行 `BUDGET` 常量已删);**2026-10-26 范围从 `data/`+`ui/` 扩到全域**(`page`/`refetch` 的调用已搬进 `wire/rpc/session_page.dart`)。要加回例外就得在脚本里写第二个数,评审一眼就能看见。它度量的是"方法名 + 参数形状还有几处漏在 `wire/` 外面",不是某个字面量在哪。红了会逐行报出每一处位置(所以行号必须保住:**别改成剥注释再数**)。规则来源与代价见 `.agents/notes/implemented/2026-10-25-wire-rpc-layer-layout.md`,扩范围的理由见 `.agents/notes/implemented/2026-10-26-wire-review-fixes.md`
+- **协议知识只在 `wire/rpc/`**(终态规则,零例外):`node app/tools/verify-rpc-single-caller.mjs` —— 扫 `app/lib` 全域(`wire/` 除外),数 `call<` 的**代码**出现次数(排除端口声明 `call<T>`;适配器的 `client.call<` 与实现里的无前缀 `call<` 都算),要求**为 0**。**2026-10-25 已归零**(从 39 一路降到 0,那行 `BUDGET` 常量已删);**2026-10-26 范围从 `data/`+`ui/` 扩到全域**(`page`/`refetch` 的调用已搬进 `wire/rpc/session_page.dart`)。要加回例外就得在脚本里写第二个数,评审一眼就能看见。它度量的是"方法名 + 参数形状还有几处漏在 `wire/` 外面",不是某个字面量在哪。红了会逐行报出每一处位置(所以行号必须保住:**别改成剥注释再数**)。规则来源与代价见 `docs/adr/0219-wire-rpc-layer-layout.md`,扩范围的理由见 `docs/adr/0233-wire-review-fixes.md`
 - **线上形状金样**:`connector/tests/fixtures/wire-shapes.json` —— 由 `connector/tests/wire-shapes.test.ts` 调**真实 handler** 生成、**深比较**守住(`JSON.parse(JSON.stringify(...))`,比"线上那一层");`app/test/wire_shapes_replay_test.dart` 读**同一份文件**做回放,文件缺失**直接 fail**。**当前收 46 个方法**(`wire/rpc/` 里出现的每个方法名都在里面;`session.page`/`refetch` 也收,它们不占上面的口禁但形状照样钉)。**`session.fork` 的应答只有 `{sid}`**(子会话别名;App 回放里另断言"键集合只有 sid")。**`file.changes` 有两条样本**:一条真记录 + 一条 `{summary:null}`(电脑侧没有这条记录,那是有效应答而不是失败);**`file.diff` 也有两条**:文本 hunks + 二进制(判别联合的两种 kind)。**`session.list` 有两条样本**:4 条手写四形态 + **20 条归一化真实清单**(358 条真实会话按形状签名去重)。真实夹具 `tests/fixtures/real-dsh-sessions.json` 由 `connector/tools/import-real-sessions.mjs` 从网关 dump 生成;原始 dump 含私有数据,**不进 git**。
   - 改连接器应答 ⇒ 连接器红 + App 红,这是有意的。确认改动是**有意的**才重生成:`cd connector; $env:UPDATE_WIRE_SHAPES='1'; pnpm exec tsx --test tests/wire-shapes.test.ts`,并**同一批**改 `app/lib/wire/rpc/` 的解码。
   - 金样按"方法名 → 样本数组":同一个名字在线上可能有**两种形状**(`session.list` 行里是信封 `{kind,asOfSeq,values}`,`session.projections` 的应答是扁平 `values`)—— 两条都必须收,谁读错层谁红。
@@ -177,7 +177,7 @@ node app/tools/flutter-api.mjs "SystemGesture|gestureExclusion" --limit 30
     是**逐帧追加**的 zstd,而 Node 的 `zlib.createZstdDecompress()` / `zstdDecompressSync()`
     **只解第一帧**(实测:61 KB 的文件只解出 211 字符的表头)。按帧魔术字 `0x28B52FFD`
     切段后逐段解才能看到完整记录。**不这么做会得出"会话里没有某事件"的假结论**
-    (2026-10-13 就这样误判过三次,详见 `.agents/notes/implemented/2026-10-10-interaction-to-phone-chain.md`)。
+    (2026-10-13 就这样误判过三次,详见 `docs/adr/0089-interaction-to-phone-chain.md`)。
   - **连接器插件的日志到不了 CLI 的 stdout**:`ctx.logger` 拿不到(实测 `2>&1 | Tee-Object`
     只收到 3 行),`appendFileSync` 又被 DSH 的文件沙箱挡。**但 `console.error` 能到**
     (2026-10-13 实测：`console.error` 的输出稳定落在 Tee-Object 的文件里)。
@@ -254,8 +254,8 @@ node app/tools/flutter-api.mjs "SystemGesture|gestureExclusion" --limit 30
   - `cd app; flutter pub get` —— 装依赖(`cryptography` 是唯一的非 SDK 依赖)
   - `cd app; flutter run -d windows` —— **桌面调试**。本机 VS 18 + MSVC + Windows SDK 齐全,所以 UI 与状态机**不需要模拟器、不需要真机**
   - lint 规则集在 `app/analysis_options.yaml`,**每条都写了它针对的具体失败模式**(不是"更严格就好");改它要连注释一起改
-  - 新增依赖前先看 `.agents/notes/implemented/2026-10-02-mobile-core-crypto-choice.md` 的选型闸门
-- 工具脚本路径门禁(不需要浏览器):`node mock/proto/tools/verify-tool-paths.mjs` —— 扫 `mock/proto/tools/*.mjs` **与 `app/tools/*.mjs`**(2026-10-16 起;`verify-size.mjs` 落地后共 **25** 个),**3 条规则**:① 禁 `file:///` + 盘符的字面量;② 禁 `C:\sudy` / `C:/sudy`(旧环境根);③ **禁任何盘符字面量**(`\b[A-Za-z]:[\\/]`)—— 确实需要写死的那两处(`extract-dsh-icons.mjs` 的 DSH 默认路径、`shoot.mjs` 截图夹具里的假 cwd)在**紧挨着的上方注释块**里标 `allow-hardcoded-path: <原因>` 豁免,**例外必须显式**(变异校验过:去掉标记立刻红)。**本仓库内的路径必须从 `import.meta.url` 派生**;理由与代价见 `.agents/notes/implemented/2026-10-02-paths-must-be-derived-not-hardcoded.md`(一次搬盘让 11 个脚本的 `PAGE` 全部指向不存在的 URL,而门禁是**静默全红**:脚本照常跑完、照常打印 JSON)
+  - 新增依赖前先看 `docs/adr/0073-mobile-core-crypto-choice.md` 的选型闸门
+- 工具脚本路径门禁(不需要浏览器):`node mock/proto/tools/verify-tool-paths.mjs` —— 扫 `mock/proto/tools/*.mjs` **与 `app/tools/*.mjs`**(2026-10-16 起;`verify-size.mjs` 落地后共 **25** 个),**3 条规则**:① 禁 `file:///` + 盘符的字面量;② 禁 `C:\sudy` / `C:/sudy`(旧环境根);③ **禁任何盘符字面量**(`\b[A-Za-z]:[\\/]`)—— 确实需要写死的那两处(`extract-dsh-icons.mjs` 的 DSH 默认路径、`shoot.mjs` 截图夹具里的假 cwd)在**紧挨着的上方注释块**里标 `allow-hardcoded-path: <原因>` 豁免,**例外必须显式**(变异校验过:去掉标记立刻红)。**本仓库内的路径必须从 `import.meta.url` 派生**;理由与代价见 `docs/adr/0079-paths-must-be-derived-not-hardcoded.md`(一次搬盘让 11 个脚本的 `PAGE` 全部指向不存在的 URL,而门禁是**静默全红**:脚本照常跑完、照常打印 JSON)
 - **adb 无法往 MIUI 的第三方输入法里注入长字符串**（2026-10-15 实测，白绕了半小时）：
   这台设备（`d61cf622`，Android 16）只装了三个第三方输入法（百度/讯飞/搜狗），**没有 AOSP 键盘**。
   `adb shell input text '<330 字节 JSON>'` 会被输入法当成**一个词组做组合输入**：`{`、`"` 被丢弃，
@@ -305,11 +305,11 @@ node app/tools/flutter-api.mjs "SystemGesture|gestureExclusion" --limit 30
   - `node mock/proto/tools/measure-composer.mjs` —— 量输入区控件几何
   - `node mock/proto/tools/shoot.mjs` / `shoot-composer.mjs` / `shoot-picker.mjs` / `shoot-settings.mjs` / `shoot-tasks.mjs` —— 截图到 `mock/proto/shots/`
 - 语法检查:`node --check mock/proto/app.js`(同 `interactions.js`、`tools/*.mjs`)
-- `connector/`(DSH 插件,pnpm 工程;工程形态与版本策略见 `.agents/notes/implemented/2026-10-01-connector-workspace-shape.md`):
+- `connector/`(DSH 插件,pnpm 工程;工程形态与版本策略见 `docs/adr/0022-connector-workspace-shape.md`):
   - `cd connector; pnpm install` —— 装依赖,**必须 0 退出**(见 Pitfalls 的构建脚本闸)
   - `pnpm exec tsc --noEmit` —— 类型检查(开工步骤第 2 步的判据)
   - `pnpm build` —— tsdown 产出 `lib/index.js` + `lib/index.d.ts`,即装进 profile 的那份产物;路径对齐靠 `connector/tsdown.config.ts`
-  - `pnpm test` —— 跑 `protocol/fixtures` 与 `protocol/vectors`,外加握手/封箱/流控/任务帧/订阅骨架/每连接装配/方法面/幂等/四个 DSH 适配器/连接/身份/直连监听面/传输通道注册表/重新配对替换旧行/Agent 预设目录/管理面装配顺序/跨会话用量汇总/斜杠命令执行面/legacy 提问身份/**交互客户端(假 gateway 的 `$events` 帧流 + 结果捕获)**等接线用例 + **`@` 候选的两个只读面(文件/目录 + 跨会话引用,含 caps 与"宿主抛错原样")** + **插件清单与行级启停(回读真值 / overridden 不回声 / 宿主抛错原样)** 等接线用例 + **计划审查卡(身份优先 intent.callId、答复按请求的题 id 与标签重写)** + **工作区文件面(目录清单 / 文本分页 / scope lookup / 宿主抛错原样)** + **插件安装面(发起即返回 / 轮询 / 进度尾窗 / 取消三档 / 包清单 / 本机路径一律拒)** + **改动面(宿主记录逐字段过线 / 没有记录回 null / 别名不认识回 not-found / 宿主抛错原样 / caps 同一判据)** 等接线用例 + **线上形状金样(真实 handler 生成 / 逐字深比较 / 采样确定性 / 键集合不缩水)**(当前 **1000 项**;其中 fixtures 的断言数须与 `verify-fixtures.mjs` 的 454 一致、向量的与 `verify-vectors.mjs` 的 49 一致、P2P 向量的与 `verify-p2p-vectors.mjs` 的 42 一致)。其中 **装配层的回归网**含:`tests/transport-rebuild.test.ts`(键集合 → 重建哪条通道 + 重建串行队列;**`connectionMode` 一次命中两条通道**)、`tests/transport-startup.test.ts`(起传输按**连接模式**收敛 + 两种容忍:缺令牌 / `listenPort = 0`,其余整体抛出)、`tests/assembly-wiring.test.ts`(面板读取投影的每一格 + 读 `index.ts` 源码断言抽出来的四处**真的被调用**)。理由与被否方案见 `.agents/notes/implemented/2026-10-29-assembly-regression-net.md`;连接模式这条取舍见 `implemented/2026-12-08-connection-mode-is-the-only-switch.md`
+  - `pnpm test` —— 跑 `protocol/fixtures` 与 `protocol/vectors`,外加握手/封箱/流控/任务帧/订阅骨架/每连接装配/方法面/幂等/四个 DSH 适配器/连接/身份/直连监听面/传输通道注册表/重新配对替换旧行/Agent 预设目录/管理面装配顺序/跨会话用量汇总/斜杠命令执行面/legacy 提问身份/**交互客户端(假 gateway 的 `$events` 帧流 + 结果捕获)**等接线用例 + **`@` 候选的两个只读面(文件/目录 + 跨会话引用,含 caps 与"宿主抛错原样")** + **插件清单与行级启停(回读真值 / overridden 不回声 / 宿主抛错原样)** 等接线用例 + **计划审查卡(身份优先 intent.callId、答复按请求的题 id 与标签重写)** + **工作区文件面(目录清单 / 文本分页 / scope lookup / 宿主抛错原样)** + **插件安装面(发起即返回 / 轮询 / 进度尾窗 / 取消三档 / 包清单 / 本机路径一律拒)** + **改动面(宿主记录逐字段过线 / 没有记录回 null / 别名不认识回 not-found / 宿主抛错原样 / caps 同一判据)** 等接线用例 + **线上形状金样(真实 handler 生成 / 逐字深比较 / 采样确定性 / 键集合不缩水)**(当前 **1000 项**;其中 fixtures 的断言数须与 `verify-fixtures.mjs` 的 454 一致、向量的与 `verify-vectors.mjs` 的 49 一致、P2P 向量的与 `verify-p2p-vectors.mjs` 的 42 一致)。其中 **装配层的回归网**含:`tests/transport-rebuild.test.ts`(键集合 → 重建哪条通道 + 重建串行队列;**`connectionMode` 一次命中两条通道**)、`tests/transport-startup.test.ts`(起传输按**连接模式**收敛 + 两种容忍:缺令牌 / `listenPort = 0`,其余整体抛出)、`tests/assembly-wiring.test.ts`(面板读取投影的每一格 + 读 `index.ts` 源码断言抽出来的四处**真的被调用**)。理由与被否方案见 `docs/adr/0243-assembly-regression-net.md`;连接模式这条取舍见 `docs/adr/0392-connection-mode-is-the-only-switch.md`
     - **错误码有四个门禁,改表会同时红**:`tests/error-table-parity.test.ts`(TS `ERROR_TABLE` 与 Dart `ErrorCode` 逐字一致,**做过变异校验**)、`tests/error-code-table.test.ts`(契约 §3.1 与代码一致)、`tests/flow.test.ts`(封闭 + 满射 + 未知码归一,数必须 **36**,判据在 `assert.equal(ERROR_CODES.length, 36)`)、`tests/methods.test.ts`(方法数 **58** 与幂等键集合)。**宿主层漏一个码的后果是被降级成 `internal`** → 用户对着永远重试也不好的操作反复点(2026-10-09 真漏过 15 个)。
   - **方法数这一行静默漂移过一次**:`tools.md` 写着 23 而测试断言 21,两边都不对也没人发现 —— 因为这条只是文档,红了也不会指向它。2026-10-14 校准成 22,2026-10-15 加 `session.projections` 后是 23,同日加 `session.select-model` 后是 24,同日再加 `permission.catalog` 与 `permission.switch` 后是 26,**2026-10-16 从代码里数出来是 29**(`METHODS` 数组;同日加的是归档面两个方法);2026-10-17 加 `session.updateQueue`(排队项变异)与 `session.cancel`(打断)后是 30;**同日加 `agentPresets.list`(Agent 预设目录,只读)后是 31**(实现 **27**,差额 4:`settings.describe` / `settings.update` / `credentials.set` / `credentials.unset`);**2026-10-19 加 `usage.summary`(跨会话用量汇总,只读)后是 32**(实现 **28**,差额仍是那 4 个);**2026-10-21 加 `workspace.insertSessionBefore` / `workspace.pin` / `workspace.unpin` 后是 35**(实现 **31**,差额仍是那 4 个);**同日加 `subagent.prompt`(给可继续子会话投递人写的消息)后是 36**(实现 **32**,差额仍是那 4 个);**同日深夜加 `workspace.insertBefore`(侧栏项目头拖动排序)后是 37**(实现 **33**,差额仍是那 4 个)；**2026-10-22 挂上 `settings.describe` / `settings.update`，实现 35、差额 2**(只剩 `credentials.set` / `credentials.unset`)；**2026-10-23 加 `command.execute`(斜杠命令执行面,白名单只放 `/goal` 与 `/plan`)后是 38**(实现 **36**,差额仍是那 2 个)；**2026-10-24 加 `refs.files` / `refs.sessions`(`@` 候选,只读)后是 40**(实现 **38**,差额仍是那 2 个)；**2026-10-24 加 `plugin.list` / `plugin.setEnabled`(插件清单与行级启停)后是 42**(实现 **40**,差额仍是那 2 个)；**2026-10-24 加 `file.list` / `file.read`(工作区目录清单与文本分页)后是 44**(实现 **42**,差额仍是那 2 个)；**2026-10-24 加 `plugin.install` / `plugin.installStatus` / `plugin.cancelInstall` / `plugin.remove` / `plugin.listBundles`(插件安装面:发起即返回 + 轮询)后是 49**(实现 **47**,差额仍是那 2 个)；**2026-10-26 加 `file.changes`(桌面改动记录,只读)后是 50**(实现 **48**,差额仍是那 2 个 `credentials.set` / `credentials.unset`);**同日加 `file.diff`(一个改动文件的逐行比对)后是 51**(实现 **49**,差额仍是那 2 个);**同日加 `session.fork`(收口处分支)后是 52**(实现 **50**,差额仍是那 2 个);**2026-11-14 加 `team.setEnabled`(Agent Teams 开关,Team 唯一的写入面;经 gateway 转给宿主的 `agentTeams/setEnabled`)后是 53**(实现 **51**,差额仍是那 2 个);**2026-11-22 加 `skill.catalog` 后是 54**(实现 **52**);**2026-11-26 加 `workspace.rename` / `workspace.delete`(工作区行改名与注销)后是 56**(实现 **54**,差额仍是那 2 个 `credentials.set` / `credentials.unset`)。**2026-12-08 加 `p2p.negotiate`(跨网打洞协商,信令走既有 E2EE 通道)后是 57**(实现 **55**,差额仍是那 2 个;它**按 `caps.p2p` 条件挂** —— 模式不是 `auto` 或被 `enableP2p` 关掉时 `repo.info` 里没有它)。**2026-12-17 加 `attachment.read`(会话图片按 `thumb` / `preview` 档位读取,只读)后是 58**(实现 **56**,差额仍是那 2 个 `credentials.set` / `credentials.unset`;按 `caps.attachments` 条件挂)。**改方法表必须同改这里、契约 §5.7 与 `memory.md` 的"方法面 x/58"三处。**
     - **这一行曾经把"实现数"也写错**:2026-10-17 深夜那版写"30(实现 25,差额 4)" —— 30 减 4 是 26,而清点出来正是 26。**两个数一起写就会一起错**,所以数它别靠减:**两种注册形态都要数**(对象字面量的 `'x.y': async (…) =>` 与赋值 `handlers['x.y'] = …`),只数前者会漏掉大半(实测:只数前者得 7)。
@@ -343,7 +343,7 @@ node app/tools/flutter-api.mjs "SystemGesture|gestureExclusion" --limit 30
     98 个图标那版恰好一条都不用拆,所以"生成器跑完"与"格式门禁绿"看起来是一回事 ——
     加上第 99、100 个当场就红,而红的位置指向一个**头部写着"不要手改"的生成文件**。
     找不到 `dart` 时它**退出 2**,不产出半成品。取舍见
-    `.agents/notes/implemented/2026-10-17-icon-pipeline-fish-and-format-stability.md`。
+    `docs/adr/0116-icon-pipeline-fish-and-format-stability.md`。
   - 三个坑(都已由生成器处理,改生成器前先看):
     ① **颜色在编译期替换**:100 个图标全用 `currentColor`,而 `flutter_svg` 对它支持有缺口(flutter/flutter#158680、dnfield/flutter_svg#31)→ 生成期换成字面色值;
     ② **按默认尺寸烘焙**:`%%E:strokeWidth + 3%%` 这类表达式在 size 变化时会算出**不同几何**(实测 `treeCorner` 的 `x="8"` → size=20 时变成 `x="16"`)→ 所以只换根节点 `width`/`height`,缩放交给 `viewBox`;
@@ -370,7 +370,7 @@ node app/tools/flutter-api.mjs "SystemGesture|gestureExclusion" --limit 30
     大小与时序（元数据），但**不能伪装任一端** —— 握手是双向 Ed25519 + X3DH + AEAD，
     电脑公钥配对时钉死。**公网仍强制 `wss`，这条不放宽。**
   - 取舍与被否方案（二维码带 direct / mDNS / 手填 IP / 塞进 `sync.hello`）见
-    `.agents/notes/implemented/2026-10-14-endpoint-switching-lan-direct.md`。
+    `docs/adr/0096-endpoint-switching-lan-direct.md`。
 - 直连监听面(契约 §14.6 第一跳;设计见 `docs/subsystems/connector-and-relay.md` §1.7):配置 `listenPort`(**默认 `0` = 不监听**)+ `listenHost`(默认 `127.0.0.1`);代码 `connector/src/transport/listener.ts`。
   - **它是"传输通道注册表"里的 `direct` 通道**(`transport/channels.ts`,2026-10-17):每条通道一个开关,管理面 `GET /api/dsh-mobile/transport` 列通道、`POST /api/dsh-mobile/transport/{id}/{start,stop}` 各停各的;`listenPort: 0` 时该通道照常列出,但启动即报"未配置监听端口"(不静默成功)。
   - **`ws` 是运行时依赖**(本插件唯一一个,`dependencies` 里);它只在配了 `listenPort` 时才被 import,但**产物里是顶层 `import`**(tsdown 外部化,不按需加载)—— 所以装进 profile 时 `ws` 必须装得上,否则 `lib/index.js` 直接加载失败。
@@ -390,7 +390,7 @@ node app/tools/flutter-api.mjs "SystemGesture|gestureExclusion" --limit 30
     `{"type":"client-request","rpcId":"<任意>","method":"<服务键>/<方法>","payload":{"args":{…}}}`
     —— 应答 `{"type":"server-response","rpcId":…,"result":{"ok":true,"value":…}}`。
     鉴权走浏览器 cookie(先打开一次带 `?token=` 的页面),所以在**已认证的页面里 fetch** 最省事;
-    PowerShell 直连会 401。实例见 `.agents/notes/` 与本节的 Typert 两条。
+    PowerShell 直连会 401。实例见 `docs/adr/` 与本节的 Typert 两条。
     `payload` 少包一层 `args` 会回 `gateway/internal: Remote payload must contain exactly one plain-object args field`。
     - **2026-10-25 实测两条**:① 会话清单的服务键是 **`session`**(不是 `sessionController` / `sessions`,那两个回 404),
       URL 是 `/api/session/list`;② 方法带 `_request` 参数的,**args 里必须给 `_request`**
@@ -398,7 +398,7 @@ node app/tools/flutter-api.mjs "SystemGesture|gestureExclusion" --limit 30
       所以"抓一份真实会话清单"是:`await fetch('/api/session/list',{method:'POST',…,body:JSON.stringify({type:'client-request',rpcId:'c1',method:'session/list',payload:{args:{_request:{}}}})})`
       —— 返回值是 DSH 自己的 `{items:[…]}`,再过 `createSessionsAdapter` + `createHandlers(...)['session.list']`
       就是手机真正收到的那份载荷。用例见
-      `.agents/notes/implemented/2026-10-25-wire-golden-and-session-list.md` 的「同日实测」。
+      `docs/adr/0218-wire-golden-and-session-list.md` 的「同日实测」。
     - 页面把大对象写不出磁盘(MCP 的 `filePath` 只认它自己的 workspace roots):起一个临时 `node:http`
       接收端(`127.0.0.1:7801`),页面用 `fetch(..., {mode:'no-cors', headers:{'content-type':'text/plain'}})` POST 过来即可。
   - 开发者文档 <https://deepseek-harness.github.io/deepseek-harness/reference/> —— 子系统 `reference/subsystems/web-server`、`web-client`、`client-modules`;另有 `develop/basic/`、`guide/quickstart`
@@ -407,7 +407,7 @@ node app/tools/flutter-api.mjs "SystemGesture|gestureExclusion" --limit 30
   - **方法面与设置/凭据**:`packages/api/session-controller/src/commands.ts:105`(`create`)、`:311`(`prompt`,自带 requestId 幂等);`packages/api/settings-controller/src/index.ts:98,116`(`describe` 默认脱敏 / `update`);`packages/api/settings-controller/src/credentials.ts:83,100,113`(`describe`/`set`/`unset`)
   - **web server 的 TLS 与升级路由**:`packages/host/webserver/src/index.ts:13`(`node:https`)、`:55-61`(`WebUpgradeRoute`)、`:68-94`(`TlsConfig`,读不到即拒绝初始化)、`:349-355`(`registerUpgrade` 返回 disposer)、`:461`(upgrade **只精确匹配**,未命中直接 `socket.destroy()`,**没有 HTTP 错误码**)、`:350-352`(重复路径**硬抛** `duplicate upgrade route`)。
     - **插件能注册升级路由**(服务键 `'webServer'`,`:302` 的 `super(ctx,'webServer')`;先例:`packages/experimental/inspector/src/host/plugin.ts:111`、`packages/api/gateway/src/index.ts:249`)。
-    - **但 TLS 与绑定地址都是监听器级的,插件碰不到**:TLS 由启动参数 `--tls-cert`/`--tls-key` 决定(`packages/bundle/web-app/src/startup.ts:79-80`),绑定默认回环(`packages/bundle/web-app/cordis.patch.yml:183`)—— 要用它就得把 DSH 的浏览器面一起暴露出去。**本项目的直连监听面因此继续自起监听**,取舍见 `.agents/notes/implemented/2026-10-09-direct-listener-keeps-own-socket.md`。
+    - **但 TLS 与绑定地址都是监听器级的,插件碰不到**:TLS 由启动参数 `--tls-cert`/`--tls-key` 决定(`packages/bundle/web-app/src/startup.ts:79-80`),绑定默认回环(`packages/bundle/web-app/cordis.patch.yml:183`)—— 要用它就得把 DSH 的浏览器面一起暴露出去。**本项目的直连监听面因此继续自起监听**,取舍见 `docs/adr/0085-direct-listener-keeps-own-socket.md`。
 
 ## Patterns
 
@@ -451,7 +451,7 @@ node app/tools/flutter-api.mjs "SystemGesture|gestureExclusion" --limit 30
   ③ **重启 App 再进那一屏** —— 好了就是"手机手里那份包旧了"，既不是数据缺，也不是版本旧。
   真因是**重读时机**：`session.projections` 只在 `notification` / `openSession` /
   `connectLanding` / `appResume` 重读，一轮跑二十分钟时一个都不来（现在加了 `viewFocus`：
-  进入轨迹页签就重读一次）。判据链与修法见 `.agents/notes/implemented/2026-11-04-trajectory-view-refetch.md`。
+  进入轨迹页签就重读一次）。判据链与修法见 `docs/adr/0301-trajectory-view-refetch.md`。
 
 - **真机测 P2P / 连接改造：必须用"独立 DSH_HOME + 本机中转"，别在常用实例上试**（2026-12-08）：
   桌面 App 里那个 connector 与任何第二个实例**共用同一份 `~/.dsh` 存储 ⇒ 同一个 `connectorId`**，
@@ -511,7 +511,7 @@ node app/tools/flutter-api.mjs "SystemGesture|gestureExclusion" --limit 30
 - **给多替身接口加方法要给默认实现**(2026-10-18):`SyncClient` 这类接口全仓有 24 个 `implements` 替身,而 **`implements` 不继承默认方法** —— 加 `reconnect()` 时 23 个测试文件当场编译失败。做法:接口上给一个退化的默认实现(`=> start()`),真有别行为的只有实现类一处 override;或者先改接口再逐个补。**别指望 IDE 帮你找到全部替身**。
   - **2026-10-22 更正**:接口上的默认实现**救不了 `implements` 的替身**(Dart 只认接口面)。真正的缝是 `app/test/fake_sync_client.dart` 那个 `abstract class FakeSyncClient implements SyncClient` —— 替身都 `extends` 它,所以加方法时**改基类一处**就够。数法:`Select-String 'implements SyncClient'` 全仓 5 处 = 真实现 `_SyncClient` + 基类 `FakeSyncClient` + `integration_test/ui_flow_test.dart` 里那个自实现替身(它有意不 extends,见该文件注释)+ `connection_recovery_test.dart` 的 `extends FakeSyncClient implements SyncClientProbe`(只加 Probe 面)。加 `refetch()` 实测只改 3 处。
   - **`refetch` 这类没有"退化成成功"语义的方法,默认实现要抛**:返回一条假事件会让"大条目出现了"这个断言在假数据上变绿。
-- **帧头 `id` 与信封里的 `requestId` 是两个标识符,不许互相占用**(2026-10-17 修):出帧口曾把 `entry.requestId` 直接写进帧头 `id`。`interaction.respond` 的幂等键是**手机那张卡的 `itemId`**（审批 `i:<approvalId>`、提问 `t:<callId>`，契约 §5.7），**带冒号**,过不了 §3 的 ASCII 安全字符集(`^[A-Za-z0-9_-]+$`)—— 连接器按 `protocol/bad-frame` 拒收并**关连接**(`connector/src/transport/codec.ts:118`,收帧处 `connection.ts:539,571`),手机侧自己的 `decodeFrame` 同样拒收。表现是"点了允许一次,连接断了,队列不推进",与 `docs/postmortem/2026-09-30-approval-answer-silently-dropped.md` 的症状逐字相同(那篇归因给原型侧 `haptic()` 裸调,真机链路上这个才是根本成因)。**判据(机械)**:帧号由发送方另铸、每次重发换新的;幂等键只进信封顶层;重发判据必须是**键**而不是帧号。用连接器自己的解码器即可离线验:`i:c1 => REJECTED protocol/bad-frame`。因果与备选方案见 `.agents/notes/implemented/2026-10-17-frame-id-not-idempotency-key.md`。
+- **帧头 `id` 与信封里的 `requestId` 是两个标识符,不许互相占用**(2026-10-17 修):出帧口曾把 `entry.requestId` 直接写进帧头 `id`。`interaction.respond` 的幂等键是**手机那张卡的 `itemId`**（审批 `i:<approvalId>`、提问 `t:<callId>`，契约 §5.7），**带冒号**,过不了 §3 的 ASCII 安全字符集(`^[A-Za-z0-9_-]+$`)—— 连接器按 `protocol/bad-frame` 拒收并**关连接**(`connector/src/transport/codec.ts:118`,收帧处 `connection.ts:539,571`),手机侧自己的 `decodeFrame` 同样拒收。表现是"点了允许一次,连接断了,队列不推进",与 `docs/postmortem/2026-09-30-approval-answer-silently-dropped.md` 的症状逐字相同(那篇归因给原型侧 `haptic()` 裸调,真机链路上这个才是根本成因)。**判据(机械)**:帧号由发送方另铸、每次重发换新的;幂等键只进信封顶层;重发判据必须是**键**而不是帧号。用连接器自己的解码器即可离线验:`i:c1 => REJECTED protocol/bad-frame`。因果与备选方案见 `docs/adr/0114-frame-id-not-idempotency-key.md`。
 - **装进 profile 试跑的正确姿势(实测)**:
   - `dsh plugin --profile <名字> add <本地路径>` 会自动建 profile 并把包加进 `dsh.profile.bundles`(`link:` 到本地);**注意 `dsh plugin --profile x --help` 也会顺手建出 profile** —— 只想看帮助也会留下目录。
   - `dsh --profile <名字> --dump-config` 组合 profile 树并退出,**不打日志也不起服务**,适合验"有没有被跳过"。看不到 `skipping profile bundle` 就是兼容性检查通过了。
@@ -570,14 +570,14 @@ node app/tools/flutter-api.mjs "SystemGesture|gestureExclusion" --limit 30
 - **覆盖 `.btn` 的 `flex` / `min-height` 必须带 `.btn` 前缀**:`.btn` 在样式表里更靠后,同权重下会盖掉前面对 `.xxx-new` 的覆盖(表现是筛选行被挤到换行)。
 - **别用 `scrollWidth` 判断文字有没有换行**:换行后并不横向溢出,要数文本节点的 `Range.getClientRects().length`。
 - **`[hidden]` 会被 `display:flex` 盖掉**:组件级 `display` 规则要配 `[hidden]{display:none!important}`。
-- **插件兼容性先看 `engines.dsh`**:包里有它就单独决定、忽略 `peerDependencies` 里的 `@deepseek-ai/dsh*`;没有时才逐个比对那些 peer。判定用 `semver.satisfies(..., {includePrerelease:true})`。不匹配则**静默跳过**(记入 `skippedBundles`),提示用 `dsh plugin allow-version <pkg@ver> --dsh-version <exact> --accept-risk` 豁免(`packages/boot/app-boot/src/plugin-compatibility.ts:57-61`;官方迁移说明 `docs/upgrade-guide/v0.2.1-alpha.3/plugin-engines-dsh/guide.zh.md`)。本仓 `connector@0.1.38` 的 `engines.dsh` 是标准 0.3 线区间 `>=0.3.0-rc.1 <0.4.0-0`（`package.json` 的 `engines`）；`connector/tests/manifest-compat.test.ts` 双向钉住区间边界——放行 rc.1–rc.4 与后续 `0.3.x`，拒绝 `0.2.x` 与 `0.4.0-alpha.1+`，取舍见 `.agents/notes/implemented/2026-12-17-connector-dsh-03-semver-range.md`
+- **插件兼容性先看 `engines.dsh`**:包里有它就单独决定、忽略 `peerDependencies` 里的 `@deepseek-ai/dsh*`;没有时才逐个比对那些 peer。判定用 `semver.satisfies(..., {includePrerelease:true})`。不匹配则**静默跳过**(记入 `skippedBundles`),提示用 `dsh plugin allow-version <pkg@ver> --dsh-version <exact> --accept-risk` 豁免(`packages/boot/app-boot/src/plugin-compatibility.ts:57-61`;官方迁移说明 `docs/upgrade-guide/v0.2.1-alpha.3/plugin-engines-dsh/guide.zh.md`)。本仓 `connector@0.1.38` 的 `engines.dsh` 是标准 0.3 线区间 `>=0.3.0-rc.1 <0.4.0-0`（`package.json` 的 `engines`）；`connector/tests/manifest-compat.test.ts` 双向钉住区间边界——放行 rc.1–rc.4 与后续 `0.3.x`，拒绝 `0.2.x` 与 `0.4.0-alpha.1+`，取舍见 `docs/adr/0410-connector-dsh-03-semver-range.md`
 - **宿主版本线由单一适配产物覆盖整个 minor 区间**:本仓 `connector@0.1.38` 只服务 DSH 0.3 线，模型目录走 `modelController.catalog()`，手机协议不分叉。宿主的会话历史入口是 `SessionController.events`（`page` 是它的废弃别名，master 已删），会话面探针的方法集**从适配层源码抽取**（`controller.<method>(`）而不是手抄；区间内真实包边界逐版验证见 `connector/tools/verify-host-compat.mjs`，矩阵与抬线步骤见 `docs/cookbook/release.md` §3
-- **抬线只跑 `tsc` 会漏两类东西**:① 字符串键(`ctx.get('x')` / `ctx.on('y')`)不受类型保护,改名只会静默失效 —— 服务键看 `provide('x')` 或 `super(ctx,'x')`,事件键看 `declare module ... SessionEventMap`,再用 `packages/bundle/*/cordis.patch.yml` 确认它挂在哪个 bundle;② 升级条目里的**持久化格式**变更(如 `subagentCatalog` v3),旧宿主读不了新数据。0.2.2 的完整核对表在 `.agents/notes/implemented/2026-11-05-dsh-022-compat-audit.md`
+- **抬线只跑 `tsc` 会漏两类东西**:① 字符串键(`ctx.get('x')` / `ctx.on('y')`)不受类型保护,改名只会静默失效 —— 服务键看 `provide('x')` 或 `super(ctx,'x')`,事件键看 `declare module ... SessionEventMap`,再用 `packages/bundle/*/cordis.patch.yml` 确认它挂在哪个 bundle;② 升级条目里的**持久化格式**变更(如 `subagentCatalog` v3),旧宿主读不了新数据。0.2.2 的完整核对表在 `docs/adr/0305-dsh-022-compat-audit.md`
 - **DSH 引用行号会漂移**:改文档时顺手核对被引行是否仍指向该内容(已发生过 §7.5 密钥原则从 :313 漂到 :366;`session-controller/src/commands.ts` 的 `hasPromptRequest` 扫描从 :602-614 漂到 **:591-595**,2026-10-23 核对)。
-- **本仓库内的路径必须从 `import.meta.url` 派生,不许写死盘符**(`node mock/proto/tools/verify-tool-paths.mjs` 会拦):环境从 `C:\sudy` 搬到 `D:\sudy` 后,11 个 CDP 脚本里写死的 `file:///C:/.../index.html` 让整组浏览器门禁**静默全红** —— 脚本照常跑完、照常打印 JSON,红的原因是路径而不是代码(最坏的一种红:看起来像回归)。同理 `OUT` 不要写成 `'mock/proto/shots'`(那是依赖 cwd 的第二种硬编码)。参考仓库路径的单一来源是 `AGENTS.md` §5 与 `tools.md`。取舍见 `.agents/notes/implemented/2026-10-02-paths-must-be-derived-not-hardcoded.md`
-- **`start()` 起的周期任务,`attach()` 也得起 —— 否则接受来的连接是"能连上但收不到东西"**:`createConnection` 的两个周期任务(攒批 flush、保活判定)原本只在 `start()` 里起,而接受路径走 `attach()`。少了它们的表现是**静默的**:`send({t:'ev'})` 照样回 `true`,而那一帧进了 batcher 就再没人 flush(可攒批的 `ev`/`live`/`job` **一条都出不去**),`keepalive.tick()` 不被调用则**半开永远判不出来**(连接死了也不收口)。修法是抽一个**幂等**的 `startTimers()`,两条路共用(`attach` 可被调多次,重复起定时器会漏掉旧的)。教训:**"这段接线已经就绪"要读代码确认,不能从测试通过反推** —— `connection-accept.test.ts` 当时有 2 条断言全绿,但它们碰不到定时器。见 `.agents/notes/implemented/2026-10-02-listener-face.md`
+- **本仓库内的路径必须从 `import.meta.url` 派生,不许写死盘符**(`node mock/proto/tools/verify-tool-paths.mjs` 会拦):环境从 `C:\sudy` 搬到 `D:\sudy` 后,11 个 CDP 脚本里写死的 `file:///C:/.../index.html` 让整组浏览器门禁**静默全红** —— 脚本照常跑完、照常打印 JSON,红的原因是路径而不是代码(最坏的一种红:看起来像回归)。同理 `OUT` 不要写成 `'mock/proto/shots'`(那是依赖 cwd 的第二种硬编码)。参考仓库路径的单一来源是 `AGENTS.md` §5 与 `tools.md`。取舍见 `docs/adr/0079-paths-must-be-derived-not-hardcoded.md`
+- **`start()` 起的周期任务,`attach()` 也得起 —— 否则接受来的连接是"能连上但收不到东西"**:`createConnection` 的两个周期任务(攒批 flush、保活判定)原本只在 `start()` 里起,而接受路径走 `attach()`。少了它们的表现是**静默的**:`send({t:'ev'})` 照样回 `true`,而那一帧进了 batcher 就再没人 flush(可攒批的 `ev`/`live`/`job` **一条都出不去**),`keepalive.tick()` 不被调用则**半开永远判不出来**(连接死了也不收口)。修法是抽一个**幂等**的 `startTimers()`,两条路共用(`attach` 可被调多次,重复起定时器会漏掉旧的)。教训:**"这段接线已经就绪"要读代码确认,不能从测试通过反推** —— `connection-accept.test.ts` 当时有 2 条断言全绿,但它们碰不到定时器。见 `docs/adr/0069-listener-face.md`
 - **同一批 `seq` 被多条连接各记一次是正常形态,不是告警**:监听面下每台设备各自从自己的水位订阅同一会话,各自都会把同一段事件推给增量缓冲;缓冲只留一份(拒绝重复)是**对的**,但**不能用 `warn` 播报** —— 每台设备每批事件刷一行会把真正的告警淹掉。判据是"这件事会不会在正常运行时反复发生":会,就 `debug`。别为它加去重表(那是把正常形态当成故障处理)
-- **`ss1` / `ss2` 是「角色调整后的绝对编号」,不是「自己的临时 × 对端的静态」**:协议里 `ss1` 的定义是**发起方**临时 × **应答方**静态,而代码里最自然的写法(自己的临时 × 对端的静态)在**应答方算出的其实是 `ss2`**。把位置值当协议编号返回的后果是:**派生的主密钥仍然完全正确**(`ikm` 用的是调整后的顺序),所以握手会"看起来成功"、AEAD 也能正常解封 —— 只有那两条 `ss1`/`ss2` 断言会红。Dart 侧本轮真的踩了(见 `.agents/notes/implemented/2026-10-02-mobile-core-crypto-choice.md`)。判据:向量测试里 `asInitiator` 与 `asResponder` 的**六个字段各自**都要等于向量值,只验一侧等于没验
+- **`ss1` / `ss2` 是「角色调整后的绝对编号」,不是「自己的临时 × 对端的静态」**:协议里 `ss1` 的定义是**发起方**临时 × **应答方**静态,而代码里最自然的写法(自己的临时 × 对端的静态)在**应答方算出的其实是 `ss2`**。把位置值当协议编号返回的后果是:**派生的主密钥仍然完全正确**(`ikm` 用的是调整后的顺序),所以握手会"看起来成功"、AEAD 也能正常解封 —— 只有那两条 `ss1`/`ss2` 断言会红。Dart 侧本轮真的踩了(见 `docs/adr/0073-mobile-core-crypto-choice.md`)。判据:向量测试里 `asInitiator` 与 `asResponder` 的**六个字段各自**都要等于向量值,只验一侧等于没验
 - **`cryptography` 的 `SecretBox.concatenation()` 拼的是 `nonce ‖ 密文 ‖ mac`,而我们的容器是 `base64url(密文 ‖ tag)`(nonce 不上线,它由 `fc` 派生)**:用错的话单侧测试全绿、真机才断(症状"解不开")。箱容器必须手工拼,并且**进向量断言**(`箱容器` / `容器往返` 两条)—— 这正是"各写各的容器在单侧测试里都是绿的"要防的
 - **`flutter create` 会覆盖 `lib/main.dart` 与 `test/widget_test.dart`,但不碰 `lib/theme/`**:在已有 `app/` 上跑 `flutter create .` 之前先确认主题层没被改(本项目跑完两个主题文件原样保留)。另外它生成的 90 个文件(三端脚手架)必须入库,否则 `flutter run` 起不来
 - **fixtures 的 `snapshotPageSize` 必须读,不能写死**:替身里把页大小写成 100 会让"分页"永远只走一页,于是 `hasMore` / 续页 / **分页期间的并发增量**全都测不到 —— 而 fixture 12 就是专门测这个的(它给的是 2)。表现是"没有进行中的快照"抛错或静默少断言
@@ -648,7 +648,7 @@ node app/tools/flutter-api.mjs "SystemGesture|gestureExclusion" --limit 30
   判据不是"好不好看",而是**触发点矩形与面板矩形的距离**——
   `app/test/subagent_enter_test.dart` 有一条量 `panel.top - crumb.bottom < 80` 的断言,照它加即可。
   已经按这条改过的是三处：**切换子智能体**（标题）、**顶栏连接状态点**、**抽屉会话行的「…」菜单**
-  （2026-10-21 深夜，笔记 `2026-10-21-anchored-popover-for-drawer-rows.md`）。
+  （2026-10-21 深夜，笔记 `docs/adr/0158-anchored-popover-for-drawer-rows.md`）。
   抽屉行的菜单触发从**长按**挪到**行尾「…」**：长按已经给了拖动排序，两个手势不能抢同一个动作。
 - **长按 = 拖动、菜单 = 行尾「…」**（2026-10-21 用户原话「会话和工作区都可以拖拽换位置而不是弹框啊」）：
   会话行与项目头都是 `LongPressDraggable` + `DragTarget`，落点按**手指位置**判上半/下半——
@@ -857,7 +857,7 @@ node app/tools/flutter-api.mjs "SystemGesture|gestureExclusion" --limit 30
   （形状照 `relay/src/http-face.ts:77`），手机就会稳定地反复撞它 —— 脚本在
   `D:\tmp\dsh-e2e\stub-401.mjs`（仓库外，一次性仪器）。
 - **自查「我们替宿主做了决定」**（2026-10-23 用户连点两次之后立的规矩，见 `AGENTS.md` 常驻军规
-  「宿主语义优先」与 `.agents/notes/implemented/2026-10-24-native-semantics-first.md`）：
+  「宿主语义优先」与 `docs/adr/0202-native-semantics-first.md`）：
   **三问** —— ① 删掉这条规则，DSH 会不会已经给出答案？会 ⇒ 我们不该有；② 它是补"我们这条通道没有的
   东西"，还是替宿主做决定？补通道可以，替决定不行；③ 它写进 `docs/` 了吗、同一件事是不是只有一处表达？
   **机械起点**（会同时命中正常代码，逐条看，别按命中数下结论）：
@@ -868,7 +868,7 @@ node app/tools/flutter-api.mjs "SystemGesture|gestureExclusion" --limit 30
   "这个失败意味着什么"的，都去问浏览器那侧有没有同样的概念。
   **参照系永远是 DSH 的浏览器客户端**（`packages/client/ui-approval`、`ui-user-questions`）与
   gateway 的多客户端语义（`api/gateway/src/index.ts:571,676-679,696-699,717-721,734-745`）。
-  总账：`.agents/notes/proposed/2026-10-24-native-rules-audit.md`。
+  总账：`memory/archive/2026-12-legacy-notes/proposed/2026-10-24-native-rules-audit.md`。
 - 血泪史条目见 `docs/postmortem/`;此处只留结论。
 - **「事件到了没」别猜,查手机库**（2026-10-25 用它一次定案计划审查卡）:现象是"桌面有卡、
   手机没有",而两种可能(传输没到 / 到了没画)在界面上长得一样。
@@ -904,4 +904,4 @@ $env:ELECTRON_RUN_AS_NODE='1'
 再把 `connector/package.json` 的 `peerDependencies` + `devDependencies` 对齐到这些版本 →
 `pnpm install` → `pnpm exec tsc --noEmit` → `pnpm build` → `pnpm test`。
 **红了就回退版本号,不许为升版本改业务代码。** 两份 `cordis` 是 Cordis 插件的典型事故源。
-2026-10-24 那次是 `rc.2/4.0.4 → rc.3/4.0.5`,取舍见 `implemented/2026-10-24-dsh-version-baseline-rc3.md`。
+2026-10-24 那次是 `rc.2/4.0.4 → rc.3/4.0.5`,取舍见 `docs/adr/0199-dsh-version-baseline-rc3.md`。

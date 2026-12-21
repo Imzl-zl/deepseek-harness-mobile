@@ -193,12 +193,12 @@
 宿主 `:835` / `:982` / `:972`）与卸载（`plugin.remove`，宿主 `:999`）。
 **卸载按钮在每个装着的包上都给**：`removable` 不拿来隐藏它，判定在 `removeBundle`
 （宿主拒绝时是 `not-removable`，原话照显示）—— 取舍见
-`.agents/notes/implemented/2026-11-01-plugin-page-owns-the-delete.md`。
+`docs/adr/0271-plugin-page-owns-the-delete.md`。
 
 安装与卸载是**发起即返回 + 轮询**：宿主这两个方法会跑 pnpm 并等它结束，远超契约 §10 的
 60 s 请求超时；`requestId` 既是幂等键也是宿主的安装句柄，进度来自宿主的
 `plugin-manager/install-state` / `install-log` 事件（连接器收成尾窗，**不新开帧**）。
-取舍见 `.agents/notes/implemented/2026-10-24-plugin-install-and-remove.md`。
+取舍见 `docs/adr/0204-plugin-install-and-remove.md`。
 
 **手机上只收 registry / git 来源的 spec**：本机路径（`./`、`../`、`/`、`~`、盘符、UNC、`file:`）
 回 `gateway/bad-request`。宿主允许本地路径（`installBundle` 的注释原话

@@ -10,7 +10,7 @@
 
 1. `AGENTS.md`、`tools.md`、`memory.md`（`memory.md` 的「下一步」写着我上次停在哪）、`.agents/notes/AGENTS.md`、`docs/AGENTS.md`、`mock/proto/AGENTS.md`
 2. **唯一执行计划**：`docs/cookbook/mobile-tablet-ui-redesign.md`（只看 Phase 2 → Phase 5；§1 技术栈红线、§2 尺寸棘轮、§3 规格也必读）
-3. 决策笔记：`.agents/notes/proposed/2026-12-12-mobile-tablet-ui-redesign.md`（总方案，Phase 5 才转正）、`.agents/notes/implemented/2026-12-13-mobile-ui-foundation-phase1.md`（Phase 1 已生效的取舍）
+3. 决策笔记：`.agents/notes/archived/2026-12-12-mobile-tablet-ui-redesign.md`（总方案，Phase 5 才转正）、`docs/adr/0404-mobile-ui-foundation-phase1.md`（Phase 1 已生效的取舍）
 4. 基线：`docs/design-and-tech-plan.md`（§5.1/§5.5/§6/§7.2/§7.4/§7.8）、`docs/subsystems/adaptive-layout.md`、`docs/subsystems/type-scale.md`、`docs/subsystems/appearance-wallpaper.md`、`app/tools/verify-size.mjs`
 
 ## 当前状态（已核实，可直接信）
@@ -49,7 +49,7 @@
    - 迁出后**下调 `verify-size.mjs` 的 `dsh_composer.dart` 表值**（当前 1900）。
 3. **投影刷新核对** — `app/lib/data/app_model.dart`：确认切会话与首轮 `assistant/message` 落库时 `session.projections` 会重读（触发点登记表在 `data/host_state.dart`），补一条单测防「长时间无统计」。
 4. **同步原型金样** `mock/proto/`（`index.html` / `styles.css` / `app.js` / `interactions.js`）：对齐顶栏（副标 + 检查按钮 + 去掉常驻分段）与单行统计条；**先补断言再改实现**（TDD），保留三条输入硬规则与授权矩阵。不得把轨迹 / 用量 / 设置 / 配对塞进原型。
-5. **笔记归档**：把 `2026-10-17-topbar-single-row-and-stats-scroll.md`、`2026-10-19-usage-to-drawer-and-wider-edge-drag.md`、`2026-11-04-floating-dock-over-wallpaper.md` 三篇：**结论不改**，加一行「被 2026-12-13-mobile-ui-foundation-phase1.md / 本阶段新笔记取代」后 `git mv` 到 `.agents/notes/archived/`，并 `grep` 全仓更新代码与文档里的回指路径。本阶段自身的取舍另写一篇 `implemented/2026-12-13-*.md`（四格、每条 Alternatives 先写最强理由）。
+5. **笔记归档**：把 `.agents/notes/archived/2026-10-17-topbar-single-row-and-stats-scroll.md`、`.agents/notes/archived/2026-10-19-usage-to-drawer-and-wider-edge-drag.md`、`.agents/notes/archived/2026-11-04-floating-dock-over-wallpaper.md` 三篇：**结论不改**，加一行「被 docs/adr/0404-mobile-ui-foundation-phase1.md / 本阶段新笔记取代」后 `git mv` 到 `.agents/notes/archived/`，并 `grep` 全仓更新代码与文档里的回指路径。本阶段自身的取舍另写一篇 `implemented/2026-12-13-*.md`（四格、每条 Alternatives 先写最强理由）。
 
 ## 测试要求
 

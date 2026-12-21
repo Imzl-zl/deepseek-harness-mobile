@@ -89,7 +89,7 @@ UI 一旦开始认事件类型,同一件事就会在两个地方各写一遍。
   因此 `data/` 里没有按线上字段名取值的地方,`model/tool_view.dart` 也只收解好的 meta。
   `ui/` 发消息走 `AppModel.sendPrompt` / `sendSubagentPrompt`,界面不认识方法名。
   代价与实测数字见
-  `.agents/notes/implemented/2026-11-06-p1b-batch1-session-family.md`、
+  `docs/adr/0309-p1b-batch1-session-family.md`、
   `…-batch2-catalog-family.md`、`…-batch3-preview-family.md`、
   `…-batch4-read-write-ports.md`、`…-ui-send-through-appmodel.md` 与
   `…-projection-event-fields-port.md`。
@@ -238,7 +238,7 @@ abstract class Outbox {
 - **账本的补问**（`AppModel._probeWorkspaceLedger`）不属于上面五列：它是
   "会话清单落地后发现有会话不在任何工作区里" ⇒ 补问一次 `workspace.list`，
   同一个 sid 只问一次。理由与代价见
-  `.agents/notes/implemented/2026-11-07-workspace-ledger-probe.md`；没有它，
+  `docs/adr/0329-workspace-ledger-probe.md`；没有它，
   桌面新建的会话会先在抽屉里落「未分组」。
   空态里的「重读」走同一个入口 —— 触发点仍只有登记表一处。
 - **`ownWrite`** 只有 `session.list`:自己发起的写(切模型 / 分支 / 会话页"重试")
@@ -361,7 +361,7 @@ abstract class Outbox {
   `MediaQuery.removePadding(removeLeft/right/bottom: true)` 关掉这一路；
   条与表格底边之间的净空由 `tablePadding.bottom`（4 + 4 = 8，条高 3 ⇒ 净空 5）给。
   成因、被否方案、二阶影响与回归网见
-  `.agents/notes/implemented/2026-11-26-table-scrollbar-safe-area.md`。
+  `docs/adr/0388-table-scrollbar-safe-area.md`。
 - **围栏识别**：`~~~` 与 ```` ``` ```` 等价（`markdown-7.3.1/lib/src/block_syntaxes/
   fenced_code_block_syntax.dart:13`），行内 HTML 归一必须按"同记号、长度不短于开围栏、
   未闭合一直算围栏内"逐行扫描，否则会改写围栏内的源码。
@@ -388,7 +388,7 @@ abstract class Outbox {
 | 表格单元格首/末列不归零内边距、窄表不铺满、无 `min-width:100px`/`max-width:30vw` | `tableCellsPadding` 与列宽策略在 flutter_markdown 里都是整表一个值，做不到按列/按表分支 |
 | 行内 HTML 归一成 Markdown（DSH 显示标签原文） | Flutter 没有 HTML 注入面；`<br>/<b>/<i>/<code>` 四种确定等价，其余去标签保文字（宁可丢样式，不丢文字） |
 | 用户消息没有 `@文件` / `/skill` 引用 chip | 那是 `ui-reference` / `ui-skill` 的匹配器与写面，未接；正文仍是纯文本，与 DSH 同形 |
-| **高亮语言集 28 种**（DSH 只高亮 ts / bash / json） | 数据源相同（围栏的 CommonMark info string），差别只在"认不认这门语言"：```` ```rust ```` / ```` ```python ```` 这类块桌面报「代码块」+ 单色，手机报语言名 + 彩色。手机上多认几种是**渲染能力**的扩展，不动数据面、不动标签判据的结构（判据仍是 `supportsHighlighting` 的同一条）。清单在 `app/lib/ui/dsh_code_highlight.dart:55-82`；取舍见 `.agents/notes/implemented/2026-10-29-code-highlight-language-set-wider-than-desktop.md` |
+| **高亮语言集 28 种**（DSH 只高亮 ts / bash / json） | 数据源相同（围栏的 CommonMark info string），差别只在"认不认这门语言"：```` ```rust ```` / ```` ```python ```` 这类块桌面报「代码块」+ 单色，手机报语言名 + 彩色。手机上多认几种是**渲染能力**的扩展，不动数据面、不动标签判据的结构（判据仍是 `supportsHighlighting` 的同一条）。清单在 `app/lib/ui/dsh_code_highlight.dart:55-82`；取舍见 `docs/adr/0244-code-highlight-language-set-wider-than-desktop.md` |
 
 ---
 
@@ -455,10 +455,10 @@ app/lib/platform/
 | 面 | 规则 | 出处 |
 |---|---|---|
 | 身份 | `id = hostId|url`（没有归属时退回 url，见 `endpointIdOf`）；`kind` / `label` / `manual` 是属性，不是身份 | `core/endpoint.dart` 的 `Endpoint` |
-| 归属 | 连接器自报的端点盖上**当前配对那台电脑的 Ed25519 公钥**（`pcSignPubHex` → `hostId`，客户端字段，不上线）；**换了一台电脑后，旧电脑报过的自动条目直接剪掉**，手填的永不动。用公钥不用 `pcId`：后者是连接器路由标签（随机 `pc-…`，可被复制/重装），不是加密身份；端点归属要的是密钥 | `data/endpoint_book.dart` 的 `mergeDiscoveredEndpoints`、`.agents/notes/implemented/2026-10-29-endpoint-host-scoped-pruning.md` |
-| 按 id 记账的四样 | `hidden` / `succeeded` / 拨号记录（`attempts`）/ "记住的那条"（`remembered`）都按 `Endpoint.id`；**同一个 url 属于两台电脑时互不继承**（B 不会因为 A 成功过而保留 A 的死地址） | `core/endpoint.dart` 的 `endpointIdOf` / `EndpointMeta`、`data/endpoint_book.dart`、`.agents/notes/implemented/2026-10-30-endpoint-and-ui-state-host-scoping.md` |
+| 归属 | 连接器自报的端点盖上**当前配对那台电脑的 Ed25519 公钥**（`pcSignPubHex` → `hostId`，客户端字段，不上线）；**换了一台电脑后，旧电脑报过的自动条目直接剪掉**，手填的永不动。用公钥不用 `pcId`：后者是连接器路由标签（随机 `pc-…`，可被复制/重装），不是加密身份；端点归属要的是密钥 | `data/endpoint_book.dart` 的 `mergeDiscoveredEndpoints`、`docs/adr/0246-endpoint-host-scoped-pruning.md` |
+| 按 id 记账的四样 | `hidden` / `succeeded` / 拨号记录（`attempts`）/ "记住的那条"（`remembered`）都按 `Endpoint.id`；**同一个 url 属于两台电脑时互不继承**（B 不会因为 A 成功过而保留 A 的死地址） | `core/endpoint.dart` 的 `endpointIdOf` / `EndpointMeta`、`data/endpoint_book.dart`、`docs/adr/0252-endpoint-and-ui-state-host-scoping.md` |
 | 拨号次序 | 记住的那条 → 同 /24 的 → 本机其余 → **别的电脑报的** → **冷却中的**；**不删、不永久降权**（降权等于"出门一次就再也回不到直连"） | `core/endpoint.dart` 的 `dialOrder`、`core/endpoint_transport.dart` |
-| 拨号方式 | **竞速**：按表顺序错开 250ms 启动，第一个建立 socket 的赢，其余立刻关（**不进握手**）。中转端点同一时刻只让一条在飞（`replaced` 语义会顶掉前一条），直连可并发。总耗时 ≈ 单条上限 + 错开，不随端点条数线性增长 | `core/endpoint_transport.dart`、`.agents/notes/implemented/2026-10-30-dial-racing-and-buffer-trim.md` |
+| 拨号方式 | **竞速**：按表顺序错开 250ms 启动，第一个建立 socket 的赢，其余立刻关（**不进握手**）。中转端点同一时刻只让一条在飞（`replaced` 语义会顶掉前一条），直连可并发。总耗时 ≈ 单条上限 + 错开，不随端点条数线性增长 | `core/endpoint_transport.dart`、`docs/adr/0250-dial-racing-and-buffer-trim.md` |
 | 失败冷却 | 最近一次拨号**失败**且距今 < 60s 的端点排到队尾（**连"记住的那条"也不例外**）；窗口一过自动回原位；成功即清。记录带时间戳（`EndpointAttempt.atMs`），**没有时间戳的旧记录不参与冷却**（不猜）。60s 的取值依据：直连 3s / 中转 10s 超时 + 连接层 10s 退避上限 ≈ 几轮重试 | `core/endpoint.dart` 的 `isCooling` / `kEndpointCooldown` |
 | 建连超时 | 直连 3s、中转 10s —— 直连是同一局域网（死的地址立刻知道），中转可能在公网 | `platform/transport_factory.dart` |
 | 全失败时的语义 | 抛一条 `TransportException`，**只带最后一个端点的原因与 code**；前面几条为什么失败不逐条上报（界面显示一条即可，逐条要另开面） | `core/endpoint_transport.dart` |
@@ -507,7 +507,7 @@ app/lib/platform/
   `hosts()` 是列表的派生读（只列能用的槽，当前那台排最前），名字取槽里的 `host_name`
   （电脑自报的展示值缓存，读不到就显示 `hostId` 短码：前 6 + 后 4）。**没有"已配对电脑清单"这第二份真值**。
 
-时机与代价见 `.agents/notes/implemented/2026-10-30-pairing-slots.md`。
+时机与代价见 `docs/adr/0253-pairing-slots.md`。
 
 ### 6.4 切换电脑（N:M）
 
@@ -517,7 +517,7 @@ app/lib/platform/
 2. **切不过去就停在原地**：读槽失败或 `activate` 抛错时，`active` 与 `_credentials` 都没动过，旧那台照旧；装配成功但连不上，就停在目标那台的「未连接（原因）」，给「重试连接」与「切回上一台」两个显式出口。
 3. **不自动挑**：没有"自动选一台能连的"这回事，用户点哪台连哪台。
 
-**加一台走「添加电脑」**（连接 sheet，已配对时给）：它只把配对页推到前面、**不清任何槽** —— `PairingStore.save()` 按 `pcSignPubHex` 写新槽并改 `active`，原来那台原样留着，加完就能在「切换电脑」里看到两台；这一步同时把"上一台"记进切换指针，所以「切回上一台」立刻可用。与「重新配对（换一台电脑）」是两条路：后者先 `clear()` 当前槽，服务"同一台换身份"与"身份被拒后重来"。取舍见 `implemented/2026-11-08-add-computer-without-clearing.md`。
+**加一台走「添加电脑」**（连接 sheet，已配对时给）：它只把配对页推到前面、**不清任何槽** —— `PairingStore.save()` 按 `pcSignPubHex` 写新槽并改 `active`，原来那台原样留着，加完就能在「切换电脑」里看到两台；这一步同时把"上一台"记进切换指针，所以「切回上一台」立刻可用。与「重新配对（换一台电脑）」是两条路：后者先 `clear()` 当前槽，服务"同一台换身份"与"身份被拒后重来"。取舍见 `docs/adr/0331-add-computer-without-clearing.md`。
 
 **`dispose` 只出现在"移除这台"**：解绑 / 吊销 / 身份被拒（`_reassembleUnpaired`）/ 重新配对（`HostSessions.replace`，旧模型带的是旧 token）/ app 退出。移除一台**只影响那一台** —— 别的台的 socket、通知与前台服务都不动。**不设台数上限、不设闲置回收**：宿主没有这种边界（电脑侧裁剪缓冲的判据是"这一轮在服务的设备"，见 [remote-channel.md](remote-channel.md) §5.5，手机同时在线几台不改变它），加上去就是新增边界；代价是内存随台数涨（每台一份会话缓存），那是用户自己配了几台的直接后果。
 
@@ -527,7 +527,7 @@ app/lib/platform/
 - **前台服务**按"还有没有哪一台在要"起停（`AppServices.syncKeepAlive`）：一条服务、多台各报各的诉求，各自读 `status().keepAlive` 再起停会互相撤销；
 - **前后台态**广播给池子里每一台（`main.dart` 的 `_onAppLifecycle`）：只报可见那台的话，后台里其它台会一直以为自己在前台（心跳照走、长连接不退）。
 
-**两台电脑的数据不混，靠分域**：`sid` 是各电脑独立分配的不透明别名，两台电脑可能撞名。装配时用 `pcSignPubHex` 构造 `HostScope`（`data/host_scope.dart`），条目、水位与待发队列经 `ScopedItemStore` / `ScopedOutboxStore`（`data/scoped_store.dart`）落成 `<hostId>/<sid>` 一段。所以**换电脑不清库**、也不会把 A 的历史喂给 B；切回去读得到自己那份。**切电脑不再删任何东西**；将来做"清空此电脑缓存"时走 `ScopedItemStore.clearScope()`（只清这一段），App 里现在还没有那个入口。取舍见 `ui-state.md` §3 与 `implemented/2026-11-06-s2-host-scope-and-buckets.md`。
+**两台电脑的数据不混，靠分域**：`sid` 是各电脑独立分配的不透明别名，两台电脑可能撞名。装配时用 `pcSignPubHex` 构造 `HostScope`（`data/host_scope.dart`），条目、水位与待发队列经 `ScopedItemStore` / `ScopedOutboxStore`（`data/scoped_store.dart`）落成 `<hostId>/<sid>` 一段。所以**换电脑不清库**、也不会把 A 的历史喂给 B；切回去读得到自己那份。**切电脑不再删任何东西**；将来做"清空此电脑缓存"时走 `ScopedItemStore.clearScope()`（只清这一段），App 里现在还没有那个入口。取舍见 `ui-state.md` §3 与 `docs/adr/0317-s2-host-scope-and-buckets.md`。
 
 
 **app 级的那几件事不进装配**：通知与前台服务只有一条 `dsh/notifications` 通道，而 `MethodChannel` 只认最后一次注册的处理器 —— 所以端口由 `main()` 建一次，经 `AppServices`（`data/app_services.dart`）注入**每一次**装配（有凭据与没配对两条都注入），`AppModel` 只使用它；关闭点是根部 State 的 `dispose`（`AppServices.dispose` → `NotifyPort.close`）。装配点建第二个端口不会报错，只会让先装配的那台收不到通知上的答复（判据见 `notifications.md` §9 那两条测试）。
@@ -544,7 +544,7 @@ app/lib/platform/
 
 慢重试与快退避**共用同一份抖动算术**（`Backoff._jittered`），只是基准值与上界不同；
 "给过结论"由 `SyncClientProbe.lastConnectGaveUp` 表达，界面停在「连接不上」而不是每轮跳一次
-「连接中…」。取舍见 `.agents/notes/implemented/2026-10-30-device-switch-and-budgets.md`。
+「连接中…」。取舍见 `docs/adr/0249-device-switch-and-budgets.md`。
 
 ---
 

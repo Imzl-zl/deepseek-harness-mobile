@@ -3,7 +3,7 @@
 > 对象:`design-and-tech-plan.md` §2/§9、`subsystems/remote-channel.md`、`protocol/`。
 > 方法:本仓实测(可复现命令见 §7)、DSH 源码逐条核实、三组外部对标调研(开源项目 / 标准 / 平台政策)。
 > 证据等级:标注「一手」= 本次直接读到原文或源码;「转述」= 调研员检索所得、附 URL 但未由本次逐字复核;「未找到」= 检索无结论。
-> `docs/AGENTS.md` 约定:本文件只写当下事实与接口契约;为什么这样定、否定过什么,见 `.agents/notes/implemented/2026-09-30-channel-review-corrections.md`。
+> `docs/AGENTS.md` 约定:本文件只写当下事实与接口契约;为什么这样定、否定过什么,见 `docs/adr/0004-channel-review-corrections.md`。
 
 ---
 
@@ -361,4 +361,4 @@ node mock/proto/tools/verify-icons.cjs     # 98 图标
 
 **未找到**:微信与 Telegram 的官方心跳值(方案 §8 引用的"微信 5 分钟"缺一手来源);FCM 大陆不可用的官方条文;`specialUse` 需 Play 审核与 Android 12+ 后台启动前台服务的官方条文;vivo 运营消息时段限制的官方正文;XChaCha20-Poly1305 的手机端吞吐一手数据;`ws` 默认 `maxPayload` 的本机复核(依赖未安装,按库文档值计)。
 
-**评审中驳回的三条外部反馈**(理由见 `.agents/notes/implemented/2026-09-30-channel-review-corrections.md`):"插件持长连接不可行"、"`ctx.storage` 无 revision 需改设计"、"附件 MIME 字段实名应统一为 `mediaTypes`"。
+**评审中驳回的三条外部反馈**(理由见 `docs/adr/0004-channel-review-corrections.md`):"插件持长连接不可行"、"`ctx.storage` 无 revision 需改设计"、"附件 MIME 字段实名应统一为 `mediaTypes`"。

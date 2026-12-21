@@ -45,7 +45,7 @@ placeholders → leading → rest）。可见集里最多一个 blank —— 非
 **为什么默认是"最近更新"**：点「新建会话」先复用账本里已有的 blank
 （`AppModel.findBlankSession`），那一行的账本位置是它当初被建出来的位置；`updatedAt`
 是"最后一次动过"，发第一条消息之后它就该在组首 —— 桌面就是这样排的。取舍见
-`.agents/notes/implemented/2026-11-24-session-order-by-recency.md`。
+`docs/adr/0385-session-order-by-recency.md`。
 
 **手动档不另存一份顺序**：拖动写的就是账本（`workspace.insertSessionBefore`），
 所以 `manual` = 账本序本身。**任何一次成功的会话重排都会把档位切到 `manual`**
@@ -90,7 +90,7 @@ Flutter 的 `DragTarget` 只在指针**进入**目标时问一次 `onWillAcceptW
 旧实现把"落在上半还是下半"算在 `onWillAcceptWithDetails` 里，于是**往上拖永远不动**：
 指针一定从下方进入上一行 ⇒ 那一刻算成"下半 = 原地" ⇒ 被拒；之后移到上半
 **再也不会回调**。2026-10-22 真机探针日志（`d61cf622`）逐条印证，见
-`.agents/notes/implemented/2026-10-22-drawer-drag-insertion-line.md`。
+`docs/adr/0167-drawer-drag-insertion-line.md`。
 
 现在 `onWillAcceptWithDetails` 只回答"能不能落"（同一组、同一置顶分区、不是自己），
 与指针位置无关；指针位置只影响标记与锚点。

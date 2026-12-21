@@ -1,7 +1,7 @@
 # 移动端界面接线路线图
 
 > 本文件是"把 DSH Web 的面接到手机上"的计划与判据。现状事实以
-> `docs/subsystems/remote-channel.md` 为准;因果取舍在 `.agents/notes/`。
+> `docs/subsystems/remote-channel.md` 为准;因果取舍在 `docs/adr/`。
 
 ## 0. 不变量(先读这一条)
 
@@ -83,7 +83,7 @@
 
 桌面聊天/会话完整形态、目录选择器、唤起电脑应用、插件逐页管理、内嵌浏览器/Office 预览、
 快捷键/窗口管理、workflow/schedule/skill 的完整运行态、实验性功能。
-理由逐条见 `.agents/notes/proposed/2026-10-15-phone-surface-inventory.md`。
+理由逐条见 `memory/archive/2026-12-legacy-notes/proposed/2026-10-15-phone-surface-inventory.md`。
 
 ## 3. 接线顺序
 

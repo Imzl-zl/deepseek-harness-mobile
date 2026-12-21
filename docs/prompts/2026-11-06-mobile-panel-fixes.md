@@ -55,7 +55,7 @@ IP 地址吧？这不是多余？"
 用户原话："我的手机三个是真的三个吗？我直连过两个啊？你怎么识别的手机？"
 
 已知：设备身份是**每次配对新铸**（`docs/subsystems/pairing-v2.md`、
-`implemented/2026-10-08-pairing-v2-and-device-connections.md`），同一台手机重配就是一行新记录；
+`docs/adr/0083-pairing-v2-and-device-connections.md`），同一台手机重配就是一行新记录；
 三行都叫「我的手机」，`配对于` 分别是 10/31、11/3、11/4，`最后活跃` 全「从未交互」，
 `状态` 全「未运行」。要做：① 让用户能认出"哪一行是我现在这台"（设备短码/指纹，
 `peerOf` 与握手里的 deviceId 都有）；② `最后活跃` 与 `状态` 的语义要说清或换字段
@@ -96,13 +96,13 @@ presence，重启即清 —— 这解释了"从未交互/未运行"）；③ 是
 参与握手 transcript）。账号模式下中转把令牌绑到 `?id=` 并**校验每个 `connectorId` 只有一条
 记录**（`relay/src/token-table.ts:157-162`），于是两个用户的电脑同时报 `local` 时：
 第二次绑定失败，**下一次重启直接拒绝启动**（2026-11-06 生产上就是这样停了 4 分钟）。
-候选与取舍已写在 `.agents/notes/proposed/2026-11-06-connector-pcid-collides-across-tenants.md`
+候选与取舍已写在 `.agents/notes/archived/2026-11-06-connector-pcid-collides-across-tenants.md`
 （新装随机 id / 由 `pcSignPubHex` 派生 —— 后者等于全部重新配对）。本会话要**定方案并落地**，
 同时把 `connector/src/index.ts:166-168` 那段注释改成新口径。
 
 **8. `0.1.21` 的三条链真机 e2e 仍未做**
 
-`proposed/2026-11-05-022-rollout-handoff.md` 的"未验证"第 1 条：投影 / 子代理 / 审批三条链
+`memory/archive/2026-12-legacy-notes/implemented/2026-11-05-022-rollout-handoff.md` 的"未验证"第 1 条：投影 / 子代理 / 审批三条链
 在真宿主上从没跑过一次真实往返，而 `0.1.21` 已经是 npm `latest`。用户机器是
 `DSh 0.2.2-rc.1` + 插件 `0.1.20`（`~/.dsh/profiles/desktop/package.json` 是 `^0.1.20`，
 会放行 `0.1.21`）。要做：真机跑一遍三条链，结果写回笔记；有问题就 `npm deprecate` + 补丁版。

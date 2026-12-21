@@ -14,9 +14,9 @@
 
 - 构建基线钉在 DSH `0.3.0-rc.3`；`engines.dsh` 与 `@deepseek-ai/dsh-typert-protocol` peer range 使用 DSH 官方推荐的 0.3 线标准 SemVer 区间 `>=0.3.0-rc.1 <0.4.0-0`（覆盖已验证的 `0.3.0-rc.1` / `0.3.0-rc.2` / `0.3.0-rc.3` 及后续 0.3.x，同时用 `<0.4.0-0` 拦住 0.4.0-alpha.1+；不再在主线保留 0.2.2 兼容分支，老用户由已发布的 `0.1.35` 继续服务）。
 - `connector/tests/manifest-compat.test.ts` 双向验证 `engines.dsh` 与 peer range 严格等价于 `>=0.3.0-rc.1 <0.4.0-0`。
-- 运行时依赖只有 `ws`：监听面要一个 WS 服务端，而 Node 22 的全局 `WebSocket` 只有客户端、没有服务端实现（`.agents/notes/implemented/2026-10-02-listener-face.md`）。
-- 其余 DSH 包只用于类型检查；`dsh-settings` / `dsh-credentials` 不是可选的，适配层靠它们的类型钉住 `describe({ redactSecrets: true })` 这个选项名（`.agents/notes/implemented/2026-10-01-connector-settings-adapter.md`）。
-- 包管理器钉 `pnpm@11.13.1`：connector 是独立 npm bundle、不是 DSH workspace 成员，与 DSH 根的补丁号一致买不到功能，钉一个本机真实存在的版本才能离线可复现（`.agents/notes/implemented/2026-10-01-connector-workspace-shape.md`）。
+- 运行时依赖只有 `ws`：监听面要一个 WS 服务端，而 Node 22 的全局 `WebSocket` 只有客户端、没有服务端实现（`docs/adr/0069-listener-face.md`）。
+- 其余 DSH 包只用于类型检查；`dsh-settings` / `dsh-credentials` 不是可选的，适配层靠它们的类型钉住 `describe({ redactSecrets: true })` 这个选项名（`docs/adr/0020-connector-settings-adapter.md`）。
+- 包管理器钉 `pnpm@11.13.1`：connector 是独立 npm bundle、不是 DSH workspace 成员，与 DSH 根的补丁号一致买不到功能，钉一个本机真实存在的版本才能离线可复现（`docs/adr/0022-connector-workspace-shape.md`）。
 
 ```yaml
 # connector/cordis.patch.yml —— 全部接入样板就这 4 行
@@ -30,7 +30,7 @@
 
 **兼容性只看 `engines.dsh`**（`packages/boot/app-boot/src/plugin-compatibility.ts:57-61`）；只有缺它时才逐条比对 `@deepseek-ai/dsh*` peer（`:62-73`），匹配用 `semver.satisfies(..., { includePrerelease: true })`（`:51-53`）。不匹配的 bundle 被跳过并记入 `skippedBundles`（`profile.ts:687-712`）。
 
-历史 connector 版本按不可变清单继续服务各自的 DSH 版本（0.2.2 线由 `0.1.35` 服务）。`0.1.38` 聚焦 0.3 线，经 `connector/tools/verify-host-compat.mjs` 实测覆盖 `0.3.0-rc.1`–`rc.4`；会话历史读 `SessionController.events`，模型目录读 `ModelController.catalog`；取舍见 `.agents/notes/implemented/2026-12-17-connector-dsh-03-semver-range.md` 与 `.agents/notes/implemented/2026-12-18-host-history-entrypoint-events.md`。
+历史 connector 版本按不可变清单继续服务各自的 DSH 版本（0.2.2 线由 `0.1.35` 服务）。`0.1.38` 聚焦 0.3 线，经 `connector/tools/verify-host-compat.mjs` 实测覆盖 `0.3.0-rc.1`–`rc.4`；会话历史读 `SessionController.events`，模型目录读 `ModelController.catalog`；取舍见 `docs/adr/0410-connector-dsh-03-semver-range.md` 与 `docs/adr/0413-host-history-entrypoint-events.md`。
 
 配置(Schemastery,`.volatile()` 的字段会进手机端通用表单):
 
@@ -50,7 +50,7 @@
 **设备数不设上限,这里也没有 `deviceLimit` 这类字段**:这是契约定的(`remote-channel.md` 规模标定表
 「设备上限 | 不设上限」)。理由:每设备一把密钥 ⇒ 吊销粒度小;重新配对即新身份,记录随用户主动重配而增加,
 清理走管理面。所以配对路径上**没有**"第 N 台拒绝"这个判据;一个只进手机端通用表单、却没人读的数
-不该出现在 schema 里。取舍见 `.agents/notes/implemented/2026-10-29-drop-inert-device-limit.md`。
+不该出现在 schema 里。取舍见 `docs/adr/0245-drop-inert-device-limit.md`。
 
 ### 1.2 目录结构
 
@@ -81,7 +81,7 @@ connector/
 
 这条规则 2026-11-12 之前写的是「`dsh/` 不 import `transport/`」, **从来没被机械执行过**,
 而且当时就与 `transport/backoff.js` 那个 import 矛盾。定案(判据从"目录名"换成"目标有没有依赖")
-与被否方案见 `.agents/notes/implemented/2026-11-12-doc-drift-three.md`。
+与被否方案见 `docs/adr/0362-doc-drift-three.md`。
 
 ### 1.3 生命周期
 
@@ -186,7 +186,7 @@ const stream = await ctx.get('typertGateway').wireStream.open('$events', { args:
 - **准入**（契约 §4.1）：握手收到 `hello`、设备有效之后即放行 —— 一台电脑可以**同时服务多台设备**，没有"被占用"这一档；已停用 / 已删除的行在 `peerOf` 处回 `protocol/not-paired`。
 - 管理面设备行只有一格在线态 `online`；「停用」走既有的 `POST /devices/enabled {enabled:false}`。
 - **主动撤销的断连携带现有协议终态** `4003 / protocol/not-paired`，手机据此停止重试并只清当前配对；通道停用、换网和普通停止保持 `1000 / stopped`，不误清凭据。撤销通知不依赖中转名册的上传窗口，也不增加等待手机确认的门。
-- **撤销与清理分开**：活跃行只给「停用」，**删除只对已停用的行开放**（服务端对未停用的 `devIds` 整批拒绝，回 400「先停用再删除」）。理由：手机唯一能"知道被移除"的通道是换票 401 带原因，而行被硬删之后中转只剩 `device-unknown`（与"名册还没同步"不可区分）⇒ 那台手机只会一直重试。取舍见 `implemented/2026-10-30-revoke-then-purge.md`。
+- **撤销与清理分开**：活跃行只给「停用」，**删除只对已停用的行开放**（服务端对未停用的 `devIds` 整批拒绝，回 400「先停用再删除」）。理由：手机唯一能"知道被移除"的通道是换票 401 带原因，而行被硬删之后中转只剩 `device-unknown`（与"名册还没同步"不可区分）⇒ 那台手机只会一直重试。取舍见 `docs/adr/0259-revoke-then-purge.md`。
 - **设备管理的应答以本地持久提交为完成点**：中转名册经唯一 FIFO 发布队列后台同步，状态区分 `pending/synced/error/deferred`，错误留在状态与日志；中转未连接时不读令牌、不发 HTTP，重连后按原控制面路径整份重报。批删先筛出最终设备集合，再用宿主 `deleteMany` 一次提交（`packages/storage/storage-domain/src/domain.ts:360-372`），不逐台重写整域。设备列表仅等待自己的 `status` 读面，连接/地址面按各自应答更新；连接卡保存采用后端已完成本次重建的回执，不附加等待中转连上的轮询。
 - **停用 / 删除会收掉那台设备已经建立的连接**（`admin/device-admin.ts` 的 `disconnect` → `Connection.stop()`）：只标 `revokedAt` 而不收连接，旧 socket 还在收发，那台手机会一直以为自己在线。按状态批量只对**真删掉**的那些收连接（在线被跳过的不踢）。
 - **数据面的关闭码/理由原样转给另一端**（`relay/src/server.ts` 的 `observeData`，只转 3000–4999）：电脑侧在握手层拒绝时用 `4003 + 协议码`（码必须在封闭表里，理由的其余部分不塞说明）；中转若吞成默认的 `4000`，手机就只会退避重连 —— 撞门而没有结论。
@@ -209,7 +209,7 @@ const stream = await ctx.get('typertGateway').wireStream.open('$events', { args:
 且这样插件里**没有一条"跳过 TLS"的分支**可被误开。手机侧始终拨 `wss://`,契约 §2 的两跳都成立。
 
 **为什么不去注册 DSH 自己的 web server**(2026-10-09 读过 `packages/host/webserver` 后的结论,
-完整取舍见 `.agents/notes/implemented/2026-10-09-direct-listener-keeps-own-socket.md`):
+完整取舍见 `docs/adr/0085-direct-listener-keeps-own-socket.md`):
 
 DSH 的 `WebServer` 服务**允许插件注册升级路由**(`ctx.get('webServer').registerUpgrade({path, handler})`,
 `packages/host/webserver/src/index.ts:349-355`;先例:`packages/experimental/inspector/src/host/plugin.ts:111`、

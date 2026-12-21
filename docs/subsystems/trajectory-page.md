@@ -215,7 +215,7 @@
 
 ### 6.2 真机证据
 
-见 `.agents/notes/implemented/2026-10-22-trajectory-timeline-from-host-projection.md`
+见 `docs/adr/0177-trajectory-timeline-from-host-projection.md`
 的「证据」一节（含截图文件名与未覆盖项）。
 
 ## 7. 有意偏离（与 `design-and-tech-plan.md` §7.3 的原稿）
@@ -236,5 +236,5 @@
   一份**缺键的包**，按 §2.2 会落到"这台电脑没给时间轴"那一档 —— 方向仍然对（去查电脑），
   但原因说错了。没改的理由：要动契约 §5.7；2026-11-04 那次会话是 `session.v4.jsonl`
   当前格式、不是迁移态，没有证据说这条路真的发生过。取舍见
-  `.agents/notes/implemented/2026-11-04-trajectory-view-refetch.md`。
+  `docs/adr/0301-trajectory-view-refetch.md`。
 

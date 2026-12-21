@@ -80,7 +80,7 @@
 
 - **Phase 0（文档与决策笔记基线）**：
   - 更新 `docs/design-and-tech-plan.md`（§1 视觉定位放开“照搬桌面”、§5 Crisp Ocean Craft 双套 token、§6 一级三 Tab 与平板 `768dp` 分栏、§7 全屏规格）；
-  - 更新 `docs/subsystems/adaptive-layout.md` 与相关子系统文档，新增 `.agents/notes/proposed/2026-12-16-ui-redesign-v3-ocean-craft.md` 决策笔记。
+  - 更新 `docs/subsystems/adaptive-layout.md` 与相关子系统文档，新增 `docs/adr/0408-ui-redesign-v3-ocean-craft.md` 决策笔记。
 - **Phase 1（主题系统与基础视觉控件）**：
   - 更新 `app/lib/theme/dsh_colors.dart` / `dsh_theme.dart` / `dsh_type.dart` 与 `app/lib/ui/dsh_glass.dart`（落实浅/深两套 Crisp Ocean Craft token、冰蓝行内代码色、柔和弥散阴影与对比度 ≥4.5:1 自动化测试）。
 - **Phase 2（一级导航壳 + 首页双视图 + 电脑页）**：
@@ -95,5 +95,5 @@
   - 按 §3 重写 `connector/client.js` 视觉层（仅 `--dsw-alias-*` token，零新依赖，保留全部后端契约与 DOM 确认安全红线）；跑 `connector` 全量测试、类型检查与 `pnpm build`，在浏览器中实测浅/深双主题弹框渲染与交互。
 - **Phase 6（全量门禁、决策笔记转正与真机验收）**：
   - 全仓门禁全绿（`dart format` / `dart analyze --fatal-infos` / `flutter test` / `verify-platform-boundary` / `verify-size` / `verify-rpc-single-caller` / `verify-icons` / `verify-tool-paths` / headless `verify-*.mjs` / `connector` `tsc + build + test`）；
-  - 决策笔记移入 `.agents/notes/implemented/`，旧笔记归档；
+  - 决策按 `decision-notes` 写入 `docs/adr/`；旧记录保留原结论并补取代链接；
   - 真机原地 `flutter build apk` + `adb install -r` 实测（严禁 `flutter install`），更新 `memory.md` 与 `README.md`。

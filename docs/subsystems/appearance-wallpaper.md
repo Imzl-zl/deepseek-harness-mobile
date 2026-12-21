@@ -3,7 +3,7 @@
 手机端的"背景 + 透明度"。**这是 DSH 没有的两项**（DSH 外观只有三档亮暗 + 字号字体），
 属于手机侧自有的外观扩展；取舍与代价见
 `.agents/notes/archived/2026-10-31-wallpaper-and-surface-alpha.md`（玻璃限域一条已被
-[2026-12-13 手机端主题、字号、玻璃外壳与触控基线](../../.agents/notes/implemented/2026-12-13-mobile-ui-foundation-phase1.md) 取代）。
+[2026-12-13 手机端主题、字号、玻璃外壳与触控基线](../adr/0404-mobile-ui-foundation-phase1.md) 取代）。
 
 ## 设置页两行
 

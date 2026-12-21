@@ -91,11 +91,11 @@ loading 字形 + 运行条「用时 1 分 54 秒」）；同一行矩形的相�
 - 真机（`d61cf622`，2026-10-22）：执行中 `shots-2026-10-22/g-213439.png`；
   `turn/end` 后 `i1-after-turn-end.png`（App 全程前台，未重启）。
   **W4 之后这条判据的数据源变了，真机尚未复验**（1 回合，见
-  `.agents/notes/proposed/2026-10-24-running-from-native-status.md` 的"判据"一节）。
+  `docs/adr/0206-running-from-native-status.md` 的"判据"一节）。
 - 真机（`d61cf622`，2026-10-22）：执行中 `shots-2026-10-22/g-213439.png`；
   `turn/end` 后 `i1-after-turn-end.png`（App 全程前台，未重启）。
   重连这条边界**没有真机回合**：模型级 + widget 级用例已覆盖，见
-  `.agents/notes/implemented/2026-10-23-running-rebuilt-on-reconnect.md`。
+  `docs/adr/0191-running-rebuilt-on-reconnect.md`。
 
 ## 4. 有意不做
 

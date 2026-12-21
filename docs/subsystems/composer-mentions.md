@@ -1,10 +1,10 @@
 # 输入栏的候选面板（`@` / `/`）
 
 现状事实。因果取舍见
-`.agents/notes/implemented/2026-10-24-file-and-session-mentions.md`、
-`2026-10-25-composer-panel-rows-drill-crumbs.md`、
-`2026-10-25-command-descriptions-from-host.md`、
-`2026-10-25-bottom-budget-and-takeover-card.md`；方法表见
+`docs/adr/0200-file-and-session-mentions.md`、
+`docs/adr/0215-composer-panel-rows-drill-crumbs.md`、
+`docs/adr/0214-command-descriptions-from-host.md`、
+`docs/adr/0213-bottom-budget-and-takeover-card.md`；方法表见
 `remote-channel.md` §5.7 的 `refs.files` / `refs.sessions` / `repo.info`。
 
 ## 1. 它是什么

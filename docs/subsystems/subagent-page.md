@@ -155,7 +155,7 @@
 （`SubagentHeaderLineage.tsx:789-797`），我们同一条；第 3 档的导航记忆是本仓
 对**老连接器**的兜底（没有 `parentSessionId` 时不能退回"进子会话出不来"）。
 因果与被否掉的方案见
-`.agents/notes/implemented/2026-10-23-subagent-header-parent-from-data.md`。
+`docs/adr/0193-subagent-header-parent-from-data.md`。
 DSH 的根会话不给面包屑（`:801`），我们同一条：没有父级 ⇒ 左侧还是 `☰`。
 
 **有意偏离**（都是触屏决定，不是漏做）：
@@ -239,7 +239,7 @@ DSH 的根会话不给面包屑（`:801`），我们同一条：没有父级 ⇒
 | B4 子会话里左缘拖出抽屉 | 未验 | adb 左缘滑动被 MIUI 系统返回手势吃掉（与 `tools.md` 2026-10-18 同一条），需手指实测 |
 
 同一轮修掉的真机缺陷（缺陷与判据见
-`.agents/notes/implemented/2026-10-21-subagent-child-address-and-prompt.md`）：
+`docs/adr/0163-subagent-child-address-and-prompt.md`）：
 子会话白屏、子会话发不出消息、面板指标只在重连后更新。
 
 ### 7.2 真机验收（2026-10-21 深夜，同一实例，**最终包只装一次**）
@@ -258,7 +258,7 @@ DSH 的根会话不给面包屑（`:801`），我们同一条：没有父级 ⇒
 | D1 附件（＋→照片→芯片→发送） | **过** | 根因是**模型配置**：`llm-pi-ai` 的模型条目不声明 `input` 时，DSH 按 `DEFAULT_INPUT = ['text']`（`packages/llm/llm-pi-ai/src/config.ts:74`）在**发送前**拒成 `Model "auto" does not support image input.`。profile 补上 `input: [text, image]` 后：芯片清空、新轮次起来（`d14-after-modality.png`），电脑侧会话日志里 `user/message` 的 content 有 **6 处 `{"type":"image"}`**，且模型的回复**读出了截图内容**（"984.png — 连接菜单浮层：当前连接 中转 · ws://127.0.0.1:8787/ws/connector…"，`d15-child-chat.png`） |
 | D2 历史翻页（快照一页 100 条） | 未造出 | 本实例没有 >100 条事件的会话；造够真历史要 8~12 个真实轮次 |
 | D3 异常结局 / 重试 / 压缩标记 | 未造出 | 没有稳定制造**失败**回合的手段（取消 ≠ 失败）；压缩标记本轮未出现 |
-| H1 设置页 | 过（截图早于 2026-12-08 收口） | `h01-settings.png`：通用 / 模型两组 + 页顶连接块；**端点列表与「首选」已从设置页移除**（迁进「连接方式」页，见 `implemented/2026-12-08-connection-mode-is-the-only-switch.md`） |
+| H1 设置页 | 过（截图早于 2026-12-08 收口） | `h01-settings.png`：通用 / 模型两组 + 页顶连接块；**端点列表与「首选」已从设置页移除**（迁进「连接方式」页，见 `docs/adr/0392-connection-mode-is-the-only-switch.md`） |
 | H2 归档→取消归档闭环 | 过 | `h04-archived.png`（未分组 3→2、行从抽屉消失）→ `h05-archive-page.png`（归档页列出 Greeting）→ `h06-unarchived.png`（"暂无已归档会话"）→ `h07-back-in-list.png`（未分组回到 3、行回到抽屉） |
 | H3 连接操作三个入口 | 过 | `e01c-popover.png`：重新连接 / 重新配对 / 断开并清掉凭据三项都在（未真点断开） |
 

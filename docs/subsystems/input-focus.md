@@ -55,7 +55,7 @@
   "收抽屉 + 紧接 push"正好是这个形状，于是那句静默失效，抽屉一直开着；
 - `ScaffoldState.closeDrawer()` 自己摘 history entry（`drawer.dart:543-549`），没有这一步。
 
-因果与被否方案见 `.agents/notes/implemented/2026-10-22-drawer-close-before-push.md`。
+因果与被否方案见 `docs/adr/0166-drawer-close-before-push.md`。
 
 ## 3. 判据
 

@@ -3,8 +3,8 @@
 手机侧的每个可见状态都必须能回答"主人是谁"。**没有第四种主人**：`widget` 里存的
 只能是"活过这一帧就够"的东西（卡片展开、`@` 候选 drill、拖动高亮）。
 
-判据与取舍的因果在 `.agents/notes/proposed/2026-10-27-state-semantics-audit.md`（归属表）
-与 `implemented/2026-10-27-state-semantics-mechanism-decisions.md`（五条裁定）。
+判据与取舍的因果在 `memory/archive/2026-12-legacy-notes/proposed/2026-10-27-state-semantics-audit.md`（归属表）
+与 `docs/adr/0237-state-semantics-mechanism-decisions.md`（五条裁定）。
 
 ## 1. 三类主人
 
@@ -76,7 +76,7 @@
   （`liveSids` 来自当前那台电脑的清单）；`pruneWorkspaces(liveIds)` 由
   `refreshWorkspaces` 调。`device.*`、`schema.*` 与别的电脑的桶不参与任何清理。
   取舍与"为什么不是给实现加个 `hostId` 字段"见
-  `.agents/notes/implemented/2026-11-06-s2-host-scope-and-buckets.md`。
+  `docs/adr/0317-s2-host-scope-and-buckets.md`。
 - 写：非高频值走串行链立即写；**草稿防抖 300 ms**，`AppLifecycleState.paused`、
   切会话、发送成功、`dispose` 时 flush。代价：进程在窗口内被杀最多丢这段输入。
 

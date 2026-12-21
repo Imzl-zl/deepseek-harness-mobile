@@ -1,9 +1,9 @@
 # 图片附件
 
 现状事实。上行限制的因果取舍见
-`.agents/notes/implemented/2026-10-24-attachment-limits-from-dsh.md`；
+`docs/adr/0195-attachment-limits-from-dsh.md`；
 下行回看与两端压缩的取舍见
-`.agents/notes/implemented/2026-12-17-image-and-html-preview.md`。
+`docs/adr/0411-image-and-html-preview.md`。
 
 ## 1. 上行：选图与发送
 

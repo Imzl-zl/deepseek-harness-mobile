@@ -47,5 +47,5 @@
 
 ## 本轮修复
 
-见 `.agents/notes/proposed/2026-10-15-device-identity-and-reconnect-discussion.md`
+见 `.agents/notes/archived/2026-10-15-device-identity-and-reconnect-discussion.md`
 (议题 2/3/4)与同批落地的 `connector/`、`app/` 改动。

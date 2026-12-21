@@ -66,7 +66,7 @@
 2. **原型里没有的面**：基线是 `docs/`。**不要为了“同步”塞进原型**（那是把一个面的真值拆成两处）。
 3. **落地端有意偏离原型时**：偏离写进 `docs/`（“有意偏离 + 原因”，见 `design-and-tech-plan.md`），不靠改原型来“对齐”。
 
-取舍与代价见 `.agents/notes/implemented/2026-11-10-baseline-per-surface.md`。
+取舍与代价见 `docs/adr/0342-baseline-per-surface.md`。
 
 ## 结构性约束与守卫
 
@@ -82,7 +82,7 @@
 | **文件/类不得无声长大** | `verify-size.mjs`（4 条，棘轮） | 给 `AppModel` 多一个方法 / 文件超表内行数 |
 | 线上形状不得漂 | `connector/tests/wire-shapes.test.ts` + `app/test/wire_shapes_replay_test.dart` | 连接器改了应答而 App 没跟 |
 | 恢复只有“增量或快照”两种结果 | `verify-fixtures.mjs` + connector 的 `flow` 用例 | 出现第三种“看起来补上了” |
-| 不得新增宿主没有的边界 | **无机械守卫**（靠 `proposed/2026-10-24-native-rules-audit.md` 的人工审计 + review） | — |
+| 不得新增宿主没有的边界 | **无机械守卫**（靠 `memory/archive/2026-12-legacy-notes/proposed/2026-10-24-native-rules-audit.md` 的人工审计 + review） | — |
 
 最后一行是故意的：它是**基于语义的判断**（“这条规则删掉，DSH 会不会已经给出答案？”），不是文本模式能判的。
 它的代价是每次都可能悄悄回来，所以审计要周期性重跑，而不是当成一次性完成的事。

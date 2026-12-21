@@ -103,7 +103,7 @@ Flutter 没有 sticky。真正的等价物是 `SliverPersistentHeader`，而它�
 **两个相邻的 sliver** —— 正文长在消息条目里，拆它等于重写消息渲染。所以这一版用
 `StickyNoteHost`（`app/lib/ui/sticky_note.dart`）：展开的折叠行登记自己的标题/正文位置，
 滚动时若"标题已滚出视口顶、正文还在视口里"，就在列表顶部画**同一份标题**，点它即折叠。
-判据与代价见 `.agents/notes/implemented/2026-11-04-sticky-disclosure-header.md`。
+判据与代价见 `docs/adr/0300-sticky-disclosure-header.md`。
 
 两条必须遵守的实现约束：**位置要在帧后量**（滚动通知里读到的是上一帧坐标，标题会永不出现）；
 **标题只有一份定义**（钉住的那份由 `_buildHeader()` 产出，两处各写一份必然漂）。
@@ -180,5 +180,5 @@ Flutter 没有 sticky。真正的等价物是 `SliverPersistentHeader`，而它�
   但这一轮的**收口行**仍要等 `turn/end` 事件到达才出现（组头只由 `turn/end` 落表产生）——
   两者不再是同一条边界。
 - 折叠会让列表格数变化（`reverse: true`）：目前收起/展开后不调整滚动位置，
-  极端情况下点开的地方在屏幕外 —— 见 `.agents/notes/implemented/2026-10-22-turn-groups-phase-1.md`
+  极端情况下点开的地方在屏幕外 —— 见 `docs/adr/0179-turn-groups-phase-1.md`
   的 Consequences。

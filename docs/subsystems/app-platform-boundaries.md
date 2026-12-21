@@ -6,7 +6,7 @@
 - **第二层 共享信息架构与品牌呈现**(视觉体系、逐屏结构、时间线/甘特/diff 等复杂渲染)——共享,但**系统紧耦合控件一律跟平台惯例**。
 - **第三层 每端专属表达**——凡"App 不在前台也要存在"的能力,**必须每端实现**。这一层是本产品的体验上限所在,不是"以后再说"的优化项。
 
-判据见 §3;取舍理由与三条被否方案见 `.agents/notes/proposed/2026-09-30-experience-first-three-layer-split.md`。通道契约见 `remote-channel.md`。
+判据见 §3;取舍理由与三条被否方案见 `docs/adr/0011-experience-first-three-layer-split.md`。通道契约见 `remote-channel.md`。
 
 ## 1. 结构
 
@@ -91,7 +91,7 @@ app/
 - **禁止 `Platform.isOhos`**:CPF 官方 FAQ 明确它会**导致 `flutter run` / `flutter build har` / `flutter attach` 失败**。判断鸿蒙一律用 `defaultTargetPlatform == TargetPlatform.ohos`;若同一份代码还要能用上游 SDK 编译,用 `Platform.operatingSystem == 'ohos'`(明确不是 `Platform.isOhos`)。此条有门禁(§6)。
 - **Flutter 3.47 起 Material / Cupertino 拆成独立包**(`material_ui` / `cupertino_ui`,官方迁移指南 `docs.flutter.dev/release/breaking-changes/material-ui-and-cupertino-ui`)。只有显式升级决策通过后才评估此迁移与 OHOS fork 兼容性。
 
-版本锁的取舍见 [范围决策](../../.agents/notes/implemented/2026-10-09-token-and-scope-decisions.md) 的 Decision 第 3 条；鸿蒙版本线调研见 [`channel-review-notes.md`](../channel-review-notes.md) §5。
+版本锁的取舍见 [范围决策](../adr/0088-token-and-scope-decisions.md) 的 Decision 第 3 条；鸿蒙版本线调研见 [`channel-review-notes.md`](../channel-review-notes.md) §5。
 
 ## 5. 已知缺口(必须自己处理)
 

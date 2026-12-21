@@ -1,7 +1,7 @@
 # 文件页
 
 现状事实。因果取舍见
-`.agents/notes/implemented/2026-10-24-workspace-file-browser.md`，
+`docs/adr/0212-workspace-file-browser.md`，
 方法表见 `remote-channel.md` §5.7 的 `file.list` / `file.read`。
 
 ## 1. 它是什么

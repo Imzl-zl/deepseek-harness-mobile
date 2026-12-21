@@ -1,8 +1,8 @@
 # 手机与平板 UI 重构实施手册
 
 > 本手册是手机与平板端 UI 重构的**唯一执行计划**；因果取舍与被否方案见
-> [`.agents/notes/proposed/2026-12-12-mobile-tablet-ui-redesign.md`](../../.agents/notes/proposed/2026-12-12-mobile-tablet-ui-redesign.md)。
-> 代码落完并全绿后，将对应决策笔记移入 `.agents/notes/implemented/`，并把被取代的旧笔记移入 `.agents/notes/archived/`。
+> [`.agents/notes/archived/2026-12-12-mobile-tablet-ui-redesign.md`](../../.agents/notes/archived/2026-12-12-mobile-tablet-ui-redesign.md)。
+> 执行中形成的新决定写入 `docs/adr/`；迁移前冻结的旧记录保持原址，只追加现行 ADR 的取代链接。
 
 ---
 
@@ -105,7 +105,7 @@
 - **测**：
   - 更新并跑通 `stats_bar_layout_test.dart`、`topbar_chips_test.dart`、`session_projections_test.dart`、`widget_test.dart`
   - 跑 `node mock/proto/tools/verify-icons.cjs`、headless `verify-proto.mjs`、`verify-authz.mjs`（18 项全绿）
-- **笔记归档**：本阶段合入时将 `2026-10-17-topbar-single-row-and-stats-scroll.md`、`2026-10-19-usage-to-drawer-and-wider-edge-drag.md`、`2026-11-04-floating-dock-over-wallpaper.md` 标注取代者并移入 `.agents/notes/archived/`。
+- **决策关系**：本阶段形成的决定写入现行 `docs/adr/`；三篇冻结旧记录保持原址，由现行 ADR 链接其取舍，不再移动或改写。
 
 ### Phase 3：消息流去噪、满载底部预算收敛与轨迹升级
 - **原型金样前置（已落 `mock/proto/`，供对照）**：过程披露条（`.proc-bar` 收敛轮内上下文注入与常规工具步）、严格单行轮次尾栏（`.tgrp-head`）、Ask 展开时 `GoalBar + QueueDock` 自动折叠为 `.dock-summary`、Ask 多题独立横滑标签行（`.tk-tabs`）与收起恢复提示（`.tk-min-hint`）、工作区检查器四页签壳（`子智能体 / 轨迹(壳) / 文件 / 任务`）与全屏切换钮；由 `verify-proto.mjs`（87 项）与 `verify-turns.mjs`（65 项）守卫，`shoot-redesign.mjs` 出图。
@@ -117,7 +117,7 @@
   - `app/lib/ui/trajectory_timeline.dart`、`trajectory_page.dart`、`side_pane.dart`、`side_panel_visibility.dart`：泳道 10dp + 色块图例；轨迹并入 `SidePane` 页签（切到轨迹页签时继续触发 `HostStateTrigger.viewFocus` 重读投影）。
 - **测**：
   - 跑 `chat_takeover_wiring_test.dart`（补满载叠加 + `FakeViewPadding` 键盘弹起零溢出回归）、`takeover_test.dart`、`trajectory_test.dart`、`trajectory_semantics_test.dart`、`turn_tail_actions_test.dart`、`ui_state_wiring_test.dart`。
-- **笔记归档**：将 `2026-10-25-bottom-budget-and-takeover-card.md` 标注取代者并移入 `.agents/notes/archived/`。
+- **决策关系**：如 [ADR-0213](../adr/0213-bottom-budget-and-takeover-card.md) 被取代，在原篇追加现行 ADR 的链接，保留原结论，不移动文件。
 
 ### Phase 4：平板 `≥768dp` 常驻分栏与共享导航树
 - **原型金样前置（已落 `mock/proto/`，供对照）**：`@media (min-width: 768px)` 常驻 `292px` 左栏（共享 `#hostNav` 演示电脑列表两列结构 + 会话树）+ 圆角浮起主画布（内容限宽 `720px` 居中，右侧不重复摆 `☰` 与电脑副标）+ 平板 5 项统计行 + `372px` 工作区检查器；由 `verify-tablet.mjs`（13 项，覆盖 `1194×834` / `768×1024` / 回缩 `390×844`）守卫，`shoot-redesign.mjs` 出图。
@@ -144,7 +144,7 @@
    node mock/proto/tools/verify-tool-paths.mjs
    ```
    以及 headless Chrome 跑 `verify-proto.mjs` / `verify-authz.mjs` / `verify-turns.mjs` / `verify-tablet.mjs` / `verify-drawer.mjs` / `verify-subs.mjs` / `verify-picker.mjs` / `verify-settings.mjs` / `verify-tasks.mjs`（命令见 `tools.md`）。
-2. **决策笔记转正**：将 `.agents/notes/proposed/2026-12-12-mobile-tablet-ui-redesign.md` 更新 `Status: implemented` 后移入 `.agents/notes/implemented/`，并在关键代码入口（`adaptive_shell.dart`、`stats_line.dart`、`compact_dock_summary.dart`、`dsh_app_bar.dart`）留一行 `// Note:` 回指注释。
+2. **决策关系收口**：执行中形成的取舍写入现行 `docs/adr/`（如 [ADR-0404](../adr/0404-mobile-ui-foundation-phase1.md)）；冻结的计划保持原貌。关键代码入口（`adaptive_shell.dart`、`stats_line.dart`、`compact_dock_summary.dart`、`dsh_app_bar.dart`）用 `// Note:` 回指对应的新 ADR。
 3. **真机原地装包与验收**（严守 `tools.md` 防误卸纪律：用 `flutter build apk` + `adb install -r`，**绝不用 `flutter install`**，验证 `firstInstallTime` 不变以保住配对凭据）：
    - 浅色 / 深色双主题对比度与滚动帧率（检查玻璃顶栏/输入卡在真机是否掉帧）；
    - 手机 411dp：顶栏切电脑、单行统计一屏看全、Ask + 目标 + 队列 + 附件 + 键盘零 `BOTTOM OVERFLOWED`；

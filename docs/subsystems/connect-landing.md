@@ -27,7 +27,7 @@
 
 **只有这一条入口**：快照重取自己**不选会话**。blank 复用只是第 4 档兜底 ——
 放在前面会出现"blank 先被选中、`landOnSession` 随后早退"，落点永远是 blank 且
-`host.last_session` 被覆盖（`.agents/notes/implemented/2026-10-27-connect-landing-single-path.md`）。
+`host.last_session` 被覆盖（`docs/adr/0235-connect-landing-single-path.md`）。
 
 **落点等的东西只有一样：`session.list` 的行**（`updatedAt` / `running` 就在行里）。
 其余八份快照（投影 / 设置 / 任务表 / 模型目录 / 权限目录 / 预设目录 / 工作区 /
