@@ -310,6 +310,43 @@ void main() {
       expect(WireDiagnostics.badCount, 0);
     });
 
+    test(
+      'readSessionList 解码 DSH 0.4.0 的 sessionWorktree 投影（与 forgeWorktree 同形）',
+      () {
+        final reading = readSessionList({
+          'sessions': [
+            {
+              'sid': 'sid_040',
+              'updatedAt': 1000,
+              'running': false,
+              'blank': false,
+              'subagent': false,
+              'projections': {
+                'kind': 'sequenced',
+                'asOfSeq': 4,
+                'values': {
+                  'title': '0.4.0 工作树会话',
+                  'sessionWorktree': {
+                    'path': '/repo/.wt/v040',
+                    'branch': 'dsh-v040',
+                    'from': null,
+                    'baseCommit': 'cafebabe',
+                    'repositoryRoot': '/repo',
+                  },
+                },
+              },
+            },
+          ],
+        });
+        expect(reading, isA<WireOk<List<SessionSummary>>>());
+        final summary = (reading as WireOk<List<SessionSummary>>).value.single;
+        expect(summary.forge?.worktree?.branch, 'dsh-v040');
+        expect(summary.forge?.worktree?.from, isNull);
+        expect(summary.forge?.changeRequests, isEmpty);
+        expect(WireDiagnostics.badCount, 0);
+      },
+    );
+
     test('老连接器缺 forgeChangeRequestStates 与投影键时不计数、forge 为 null', () {
       final reading = readSessionList({
         'sessions': [

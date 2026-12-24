@@ -50,7 +50,7 @@
 | 页面 | 单一「按包分组的卡片 + 行级开关」 | 「已安装」信息架构：内置插件配置 / 官方实验与可选 / 其他已安装包；统一详情页 |
 | 插件市场 / 发现 | 无 | **仍无**（见 §4） |
 | 第三方任意插件页 | 不做（ADR-0009） | **仍不做**；只保留清单/状态/启停/安装日志。声明式 `volatile` 通用表单至今只有设计结论、仓库尚无实现，本片不新增（也不拿它冒充已完成能力） |
-| 会话列表 forge 徽标 | 无 | `SESSION_ROW_PROJECTION_KEYS`（7 键）透传 `forgeWorktree` / `forgeChangeRequests`，`dsh/forge.ts` 懒订阅 `forgePanel.changeRequestStates` 并在 `session.list` 按当页未 `dismissed` URL 附带 `forgeChangeRequestStates`；首页与抽屉行尾展示 `DshIcon('branch')` + 6 态 `ChangeRequestGlyph`（带中文无障碍名，见 `docs/adr/0416-session-row-forge-badges.md`） |
+| 会话列表 forge 徽标 | 无 | `SESSION_ROW_PROJECTION_KEYS`（8 键）透传 `forgeWorktree`（rc.4/rc.5）/ `sessionWorktree`（0.4.0+）/ `forgeChangeRequests`，`dsh/forge.ts` 懒订阅 `forgePanel.changeRequestStates` 并在 `session.list` 按当页未 `dismissed` URL 附带 `forgeChangeRequestStates`；首页与抽屉行尾展示 `DshIcon('branch')` + 6 态 `ChangeRequestGlyph`（带中文无障碍名，见 `docs/adr/0416-session-row-forge-badges.md` 与 `docs/adr/0418-connector-dsh-040-compat.md`） |
 
 新增能力位 `caps.pluginConfigs` 的判据是 **`pluginManager` 与 `settings` 两个服务都在**
 （`connector/src/dsh/caps.ts` 的 `pluginConfigsAvailable`），一处定义、装配与 `repo.info` 同读。
@@ -67,8 +67,9 @@
 4. **第三方插件任意页面 / slot 的通用渲染**：不随本片改变（ADR-0009）；官方内置配置靠**显式 registry**，
    不从 Schemastery schema 反推字段。
 5. **升级、`approvedBuilds` 交互、安装源切换、版本豁免**：不在本片。
-6. **0.4.0-alpha.1 的任何 API**：不是当前可用前提；`connector/package.json` 的 peer 范围保持
-   `>=0.3.0-rc.1 <0.4.0-0`，不改。
+6. **0.5.0+ 的任何 API**：当前支持窗口是 `>=0.3.0-rc.4 <0.5.0-0`（含 `0.4.0-alpha.1` 线，见
+   `docs/adr/0418-connector-dsh-040-compat.md`）；0.4.0 新增的 `session/resumeQueue` 等方法本片不接入，
+   0.5.0 不在支持范围。
 7. **forge 交互面板与 PR 详情（行尾徽标已在 §3 覆盖）**：worktree / PR 悬停卡
    （`packages/experimental/client-ui-forge/src/client/SessionHoverForge.tsx`）与详情 sheet、PR diff、
    审阅线程、worktree 创建/恢复与独立审查页均未接入。行尾只呈现存在感与最紧急状态

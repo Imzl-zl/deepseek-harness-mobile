@@ -96,6 +96,8 @@ registry 做原生页面，而不是从 Schemastery schema 猜表单。同时 rc
   `packages/client/ui-sidebar-browser` 是纯客户端 UI 插件，connector 没有可用 RPC；明细见
   `docs/plugin-center-capability-matrix.md` §4.8。
 - 不把连接器 peer 范围改成 0.4；`>=0.3.0-rc.1 <0.4.0-0` 原样。
+  **此条已被 [ADR-0418](0418-connector-dsh-040-compat.md) 取代**（2026-12-25：connector 0.1.39 起区间为
+  `>=0.3.0-rc.4 <0.5.0-0`，纳入 0.4.0 线）。
 
 ## Alternatives considered
 

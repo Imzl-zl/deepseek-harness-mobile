@@ -9,7 +9,8 @@
  *
  * 覆盖：每版实际 dsh-app-boot.evaluatePluginCompatibility(本产物 manifest)、实际 Cordis
  * Context 上的模型目录 API（rc5 SessionController.modelCatalog → 0.3 ModelController.catalog），
- * 以及真实 SessionStore / SessionProjectionRegistry 快照与 SessionController 方法契约。
+ * 真实 SessionStore / SessionProjectionRegistry 快照，以及 SessionController /
+ * WorkspaceController / SubagentRuntime 的方法契约。
  * 这是包边界/服务调用 probe，不启动完整 DSH profile，也不声称覆盖真实 Gateway/RPC 端到端。
  */
 import assert from 'node:assert/strict'
@@ -21,10 +22,9 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 const connectorRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const workspaceRoot = path.dirname(connectorRoot)
 const versions = [
-  { dsh: '0.3.0-rc.1', cordis: '4.2.1', schemastery: '3.20.1' },
-  { dsh: '0.3.0-rc.2', cordis: '4.2.1', schemastery: '3.20.1' },
-  { dsh: '0.3.0-rc.3', cordis: '4.2.1', schemastery: '3.20.1' },
   { dsh: '0.3.0-rc.4', cordis: '4.2.1', schemastery: '3.20.1' },
+  { dsh: '0.3.0-rc.5', cordis: '4.2.1', schemastery: '3.20.1' },
+  { dsh: '0.4.0-alpha.1', cordis: '4.2.2-alpha.3', schemastery: '3.20.2-alpha.3' },
 ]
 const connectorManifest = JSON.parse(await readFile(path.join(connectorRoot, 'package.json'), 'utf8'))
 const artifactPath = path.join(connectorRoot, 'lib', 'index.js')
@@ -46,6 +46,15 @@ for (const relative of SESSION_CONTROLLER_ADAPTERS) {
 assert.ok(sessionControllerMethods.has('events'), 'adapter must read history through SessionController.events')
 const sessionControllerCalls = [...sessionControllerMethods].sort()
 
+// 同样从适配层源码抽工作区与子代理的方法名（不手抄）。
+async function methodsCalledOn(relative, receiver) {
+  const source = await readFile(path.join(connectorRoot, relative), 'utf8')
+  const pattern = new RegExp(`\\b${receiver}\\.([A-Za-z][A-Za-z0-9_]*)\\(`, 'gu')
+  return [...new Set([...source.matchAll(pattern)].map((match) => match[1]))].sort()
+}
+const workspaceControllerCalls = await methodsCalledOn('src/dsh/workspaces.ts', 'controller')
+const subagentRuntimeCalls = await methodsCalledOn('src/dsh/subagents.ts', 'subagents')
+
 const scratchRoot = await mkdtemp(path.join(workspaceRoot, '.dsh-host-compat-'))
 const npmCache = path.join(scratchRoot, 'npm-cache')
 const KEEP = process.env.KEEP_HOST_COMPAT_TMP === '1'
@@ -66,6 +75,8 @@ function installHost(directory, host) {
     `@deepseek-ai/dsh-app-boot@${host.dsh}`,
     `@deepseek-ai/dsh-api-session-controller@${host.dsh}`,
     `@deepseek-ai/dsh-api-settings-controller@${host.dsh}`,
+    `@deepseek-ai/dsh-api-workspace-controller@${host.dsh}`,
+    `@deepseek-ai/dsh-subagent@${host.dsh}`,
     `@deepseek-ai/dsh-session@${host.dsh}`,
     `@deepseek-ai/dsh-session-projection@${host.dsh}`,
     `@deepseek-ai/dsh-session-store@${host.dsh}`,
@@ -157,6 +168,22 @@ async function verifyHost(host) {
     assert.equal(typeof sessionPrototype[method], 'function', `DSH ${host.dsh} SessionController.${method} must exist`)
   }
   console.log(`  SessionController: ${sessionControllerCalls.join(' / ')} contract present`)
+
+  const workspaceApi = await importPackage(directory, '@deepseek-ai/dsh-api-workspace-controller')
+  const workspacePrototype = workspaceApi.WorkspaceController?.prototype
+  assert.ok(workspacePrototype, 'host package must export WorkspaceController')
+  for (const method of workspaceControllerCalls) {
+    assert.equal(typeof workspacePrototype[method], 'function', `DSH ${host.dsh} WorkspaceController.${method} must exist`)
+  }
+  console.log(`  WorkspaceController: ${workspaceControllerCalls.join(' / ')} contract present`)
+
+  const subagentApi = await importPackage(directory, '@deepseek-ai/dsh-subagent')
+  const subagentPrototype = subagentApi.SubagentRuntime?.prototype
+  assert.ok(subagentPrototype, 'host package must export SubagentRuntime')
+  for (const method of subagentRuntimeCalls) {
+    assert.equal(typeof subagentPrototype[method], 'function', `DSH ${host.dsh} SubagentRuntime.${method} must exist`)
+  }
+  console.log(`  SubagentRuntime: ${subagentRuntimeCalls.join(' / ')} contract present`)
 
   const { Context } = await importPackage(directory, '@deepseek-ai/cordis')
   const ctx = new Context()

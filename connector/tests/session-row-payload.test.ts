@@ -4,7 +4,7 @@
  * ## 这一组守什么
  *
  * `session.list` 的每一行原本带着宿主那整块 projection summary（本机 94.5% 的包体、
- * 其中 `turnOutline` + `trajectory` 一项就占 1 MB），而手机读一行只用五个键。
+ * 其中 `turnOutline` + `trajectory` 一项就占 1 MB），而手机读一行只用八个键。
  * 白名单是"哪几个键过线"的唯一判据，所以它不能靠人记：
  *
  * 1. **白名单 = `readSessionSummary` 真正读的那几个键** —— 直接解析
@@ -47,6 +47,7 @@ test('名单外的键一律不放行：宿主新加的投影、本仓自带的�
     tokenUsage: {},
     subagentCatalog: [],
     forgeWorktree: null,
+    sessionWorktree: null,
     forgeChangeRequests: [],
     // 下面这些手机读一行时一眼都不看，其中前两项是单包的最大两份
     turnOutline: [{ turn: 1 }],

@@ -187,12 +187,15 @@ async function main() {
     assert.ok(modelReset.value.defaultModel === undefined || modelReset.value.defaultModel === null)
 
     const bundles = await rpc('pluginManager/listBundles', {})
-    assert.equal(bundles.length, 29)
-    assert.equal(bundles.filter((item) => item.official === true).length, 21)
-    assert.equal(
-      bundles.filter((item) => item.official === true && item.optional === true).length,
-      19,
-    )
+    // 官方 bundle 表随 DSH 版本增减（0.4.0-alpha.1 退役了 ralph bundle：29 → 28、optional 19 → 18），
+    // 这里只断言"确实返回了完整官方表"，具体条目不写死；实质断言是下面那个官方可选 bundle 的启停闭环。
+    const officialCount = bundles.filter((item) => item.official === true).length
+    const officialOptionalCount = bundles.filter(
+      (item) => item.official === true && item.optional === true,
+    ).length
+    assert.ok(bundles.length >= 28, `listBundles 应返回完整官方表，实际 ${bundles.length}`)
+    assert.ok(officialCount >= 20, `official bundle 数应 >= 20，实际 ${officialCount}`)
+    assert.ok(officialOptionalCount >= 18, `official optional bundle 数应 >= 18，实际 ${officialOptionalCount}`)
 
     const bundleName = '@deepseek-ai/dsh-experimental-session-titles-bundle'
     const before = bundles.find((item) => item.name === bundleName)
@@ -224,7 +227,12 @@ async function main() {
       agentLoop: { default: 10, wrote: 3, reset: 10 },
       subagent: { default: { maxDepth: 1, maxActiveSubagents: 8 }, wrote: { maxDepth: 2, maxActiveSubagents: 4 } },
       modelSelection: { enabled: true, allowedModels: 1, defaultModel: route },
-      bundles: { total: 29, official: 21, officialOptional: 19, toggled: bundleName },
+      bundles: {
+        total: bundles.length,
+        official: officialCount,
+        officialOptional: officialOptionalCount,
+        toggled: bundleName,
+      },
     }, null, 2))
   } finally {
     stopTree(child)

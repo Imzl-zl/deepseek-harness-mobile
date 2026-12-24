@@ -24,7 +24,7 @@
  * ## 判据（白名单唯一的来源）
  *
  * 手机侧读列表行的地方只有一处：`app/lib/wire/rpc/session.dart` 的
- * `readSessionSummary`。它只取下面这五个键，其余键一眼都不读 ——
+ * `readSessionSummary`。它只取下面这八个键，其余键一眼都不读 ——
  * 所以白名单 = **手机读的那几个**：多一个就是白搬字节，少一个就是界面缺数据。
  *
  * `tests/session-row-payload.test.ts` 直接解析那个 Dart 文件两侧比对，**必须逐字相等**；
@@ -46,6 +46,12 @@ export const SESSION_ROW_PROJECTION_KEYS = [
   'subagentCatalog',
   /** 会话在自有工作树中时的 worktree 元数据（`parseForgeWorktreeValue`，见 `docs/adr/0416-session-row-forge-badges.md`）。 */
   'forgeWorktree',
+  /**
+   * DSH 0.4.0 起 worktree 投影改名后的键（`docs/adr/0418-connector-dsh-040-compat.md`）：
+   * 与 rc.4/rc.5 的 `forgeWorktree` 同形（`{path, branch, from, baseCommit, repositoryRoot}`），
+   * 由 `packages/experimental/worktree` 的 `sessionWorktree` 投影产出。
+   */
+  'sessionWorktree',
   /** 会话绑定的变更请求清单（`parseForgeChangeRequestsValue`，见 `docs/adr/0416-session-row-forge-badges.md`）。 */
   'forgeChangeRequests',
 ] as const

@@ -1,7 +1,8 @@
 /// 会话行 forge 事实模型与纯推导函数（见 `docs/adr/0416-session-row-forge-badges.md`）。
 ///
-/// 规则逐字对齐 DSH 0.3.0-rc.5：
-/// - `forgeWorktree` 投影：`packages/experimental/client-ui-forge/src/worktree.ts:25-31,61-71`
+/// 规则逐字对齐 DSH 0.3.0-rc.5 / 0.4.0-alpha.1：
+/// - worktree 投影：rc.4/rc.5 是 `forgeWorktree`（`client-ui-forge/src/worktree.ts`），
+///   0.4.0 起改名 `sessionWorktree`（`packages/experimental/worktree/src/session-worktree.ts`），两者同形
 /// - `forgeChangeRequests` 投影：`packages/experimental/forge-session/src/projection.ts:41-45,131`
 /// - `toneOf`：`packages/experimental/client-ui-forge/src/client/status.ts:61-69`
 /// - `URGENCY` 排序：`packages/experimental/client-ui-forge/src/client/session-list.ts:39,54-61`

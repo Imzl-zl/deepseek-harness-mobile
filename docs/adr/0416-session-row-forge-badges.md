@@ -120,6 +120,8 @@ dsh-mobile 第一片（ADR-0415）把 forge bundle 接进了插件中心的启�
   `forge_panel_change_requests` 存储发出首帧 `baseline`（实测为毫秒级本地读盘）。
 - 边界：只有已启用 `@deepseek-ai/dsh-experimental-forge-bundle` 的宿主会产出投影与状态；未启用或冷会话
   无缓存 summary 时不显示徽标（与 DSH 桌面 `packages/experimental/client-ui-forge/src/states.ts:300-302` 行为一致）。
+  0.4.0-alpha.1 起 `forgeWorktree` 投影改名 `sessionWorktree`（同形），白名单扩到 8 键并双读，见
+  [ADR-0418](0418-connector-dsh-040-compat.md)。
 
 ## 代码入口回指
 

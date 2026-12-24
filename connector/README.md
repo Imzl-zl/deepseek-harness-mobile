@@ -20,20 +20,19 @@
 
 | 项 | 版本 |
 |---|---|
-| DSH | `=0.2.2-rc.5 \|\| =0.3.0-rc.1 \|\| =0.3.0-rc.2` |
+| DSH | `>=0.3.0-rc.4 <0.5.0-0` |
 | Node | `^22.19.0 \|\| >=24.0.0` |
 | 对端 | 手机 App（[Release](https://github.com/Imzl-zl/deepseek-harness-mobile/releases) 里的 APK） |
 
-> 当前版本只声明三个经过测试的宿主版本：`0.2.2-rc.5`、`0.3.0-rc.1`、`0.3.0-rc.2`。
-> 这是精确白名单，不自动放行同一发布线的其他 rc 或正式版；判定使用
-> `semver.satisfies(runtime, range, { includePrerelease: true })`
+> 当前版本支持 DSH `0.3.0-rc.4` 起的 0.3 线与 0.4 线（实测 `0.3.0-rc.4` / `0.3.0-rc.5` / `0.4.0-alpha.1`，
+> 覆盖后续 0.3.x 与 0.4.x）；判定使用 `semver.satisfies(runtime, range, { includePrerelease: true })`
 >（`packages/boot/app-boot/src/plugin-compatibility.ts:52`）。
-> DSH 0.3 的模型目录从 `session.modelCatalog` 迁到 `models.catalog`，连接器按服务存在情况
-> 选择新旧入口；手机侧协议方法名保持不变。`0.2.2-rc.1`~`rc.4` 仍使用旧版连接器。
+> 模型目录统一走 `ModelController.catalog()`；会话列表的 worktree 投影兼容 rc.4/rc.5 的 `forgeWorktree`
+> 与 0.4.0 起的 `sessionWorktree`。更早的 DSH 版本（0.2.2 线、0.3.0-rc.1–rc.3）请使用对应的不可变旧版本连接器。
 
 ## 安装
 
-**两条通道，装哪个都行**（当前源码版本为 `0.1.36`；发布前请以 npm / Release 实际版本为准）：
+**两条通道，装哪个都行**（当前源码版本为 `0.1.39`；发布前请以 npm / Release 实际版本为准）：
 
 ```bash
 # ① npm（DSH 插件面板里按包名装 = 走这条；已带 provenance）

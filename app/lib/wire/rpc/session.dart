@@ -342,8 +342,11 @@ SessionSummary _buildSessionRow(
   final values = fields.envelopeValues('projections');
   final modelSelection = modelSelectionOf(values?['modelSelection'], fields);
   // 会话行 forge 投影与当页已知状态关联（见 `docs/adr/0416-session-row-forge-badges.md`）。
+  // worktree 投影在 DSH 0.4.0 改名为 `sessionWorktree`（ADR-0418），两个键同形，谁在取谁。
   final forge = sessionForgeFacts(
-    worktree: parseForgeWorktreeValue(values?['forgeWorktree']),
+    worktree: parseForgeWorktreeValue(
+      values?['sessionWorktree'] ?? values?['forgeWorktree'],
+    ),
     bindings: parseForgeChangeRequestsValue(values?['forgeChangeRequests']),
     states: forgeStates,
   );
