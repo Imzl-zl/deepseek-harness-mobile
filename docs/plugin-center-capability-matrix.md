@@ -77,7 +77,9 @@
    图形是 `merged` 的变更请求形状（`packages/experimental/client-ui-forge/src/client/glyphs.tsx:55-61`）。dsh-mobile 的列表投影
    白名单只有 5 个键（`connector/src/protocol/session-row.ts:36-47`），不含 `forgeWorktree` /
    `forgeChangeRequests`，App 也没有渲染位 → **本片只把 forge bundle 放进「官方实验与可选」
-   组可启停，未接会话列表状态**。下一片若接，先扩白名单与 Dart 解析，再画图标。
+   组可启停，未接会话列表状态**。生命周期 state 不在 summary 里，来自
+   `forgePanel.changeRequestStates(signal)` 流（`packages/experimental/client-ui-forge/src/index.ts:309-313`）——
+   下一片若接，除了白名单与 Dart 解析，还得接这条服务流，不能从 URL 猜 merged。
 8. **浏览器（Orca Mobile 的 `MobileBrowserPane`）**：那是 Orca 自己 host browser RPC 的远程
    截屏面板（`D:\sudy\github\orca\mobile\src\browser\MobileBrowserPane.tsx:185-224`），
    dsh-mobile 没有对应的浏览器 RPC。rc5 的 DSH 自带 `packages/client/ui-sidebar-browser`

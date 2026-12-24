@@ -55,6 +55,7 @@
 | `postmortem/` | 真实事故与止血措施（血泪史只在这里） |
 | `architecture.md` | 代码骨架与子系统索引（给改代码的人） |
 | `channel-review-notes.md` | 通道方案评审证据与 DSH 侧行号 |
+| [`reference-borrowing-notes.md`](reference-borrowing-notes.md) | 开源移动客户端的可借模式、出处与落地顺序 |
 
 `docs/AGENTS.md` 是这些文档的写作规则；根 `AGENTS.md` 是硬约束；
 `tools.md` 是命令与门禁条数的唯一出处。
