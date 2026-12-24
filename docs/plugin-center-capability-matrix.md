@@ -68,6 +68,25 @@
 5. **升级、`approvedBuilds` 交互、安装源切换、版本豁免**：不在本片。
 6. **0.4.0-alpha.1 的任何 API**：不是当前可用前提；`connector/package.json` 的 peer 范围保持
    `>=0.3.0-rc.1 <0.4.0-0`，不改。
+7. **会话列表的 worktree / 变更请求状态徽标**：rc5 的 forge bundle 在会话行尾有两类图标 ——
+   `packages/experimental/client-ui-forge/src/client/SessionRowForge.tsx:68-72` 的 worktree
+   分支图形（条件 `values.forgeWorktree !== null`，
+   `packages/experimental/client-ui-forge/src/client/session-list.ts:53`），以及
+   `packages/experimental/client-ui-forge/src/client/SessionRowForge.tsx:73-83` 的最紧急变更请求状态图形（排序见
+   `packages/experimental/client-ui-forge/src/client/session-list.ts:39,54-61`）。截图里的紫色三节点
+   图形是 `merged` 的变更请求形状（`packages/experimental/client-ui-forge/src/client/glyphs.tsx:55-61`）。dsh-mobile 的列表投影
+   白名单只有 5 个键（`connector/src/protocol/session-row.ts:36-47`），不含 `forgeWorktree` /
+   `forgeChangeRequests`，App 也没有渲染位 → **本片只把 forge bundle 放进「官方实验与可选」
+   组可启停，未接会话列表状态**。下一片若接，先扩白名单与 Dart 解析，再画图标。
+8. **浏览器（Orca Mobile 的 `MobileBrowserPane`）**：那是 Orca 自己 host browser RPC 的远程
+   截屏面板（`D:\sudy\github\orca\mobile\src\browser\MobileBrowserPane.tsx:185-224`），
+   dsh-mobile 没有对应的浏览器 RPC。rc5 的 DSH 自带 `packages/client/ui-sidebar-browser`
+   （Electron `<webview>` / Web iframe 的 client UI，
+   `packages/client/ui-sidebar-browser/README.zh.md:12`），但它是纯客户端插件，host 侧
+   `packages/client/ui-sidebar-browser/src/index.ts:1-4` 只有空 `apply()`，connector 也没有接
+   → **本片只借鉴了列表 / 详情结构和分段控件，没有做浏览器面板**；App 现有的只有
+   `docs/subsystems/html-preview.md` 的离线
+   HTML 预览，不是浏览器。
 
 ## 5. 运行证据（2026-12-24，本机隔离 `DSH_HOME`）
 

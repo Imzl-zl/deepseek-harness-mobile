@@ -87,6 +87,12 @@ registry 做原生页面，而不是从 Schemastery schema 猜表单。同时 rc
   不放死按钮、假数据或「还没做」入口。
 - on-demand 安装、升级、`approvedBuilds`、版本豁免、安装源切换。
 - 第三方插件任意页面 / slot 渲染（ADR-0009 仍然有效）。
+- 会话列表的 forge / worktree 状态徽标：forge bundle 可在本片里启停，但
+  `connector/src/protocol/session-row.ts:36-47` 的投影白名单不含 `forgeWorktree` /
+  `forgeChangeRequests`，App 没有渲染位；明细见 `docs/plugin-center-capability-matrix.md` §4.7。
+- Orca Mobile 的浏览器面板（远程截屏 browser pane）：不随本片移植；DSH rc5 的
+  `packages/client/ui-sidebar-browser` 是纯客户端 UI 插件，connector 没有可用 RPC；明细见
+  `docs/plugin-center-capability-matrix.md` §4.8。
 - 不把连接器 peer 范围改成 0.4；`>=0.3.0-rc.1 <0.4.0-0` 原样。
 
 ## Alternatives considered
