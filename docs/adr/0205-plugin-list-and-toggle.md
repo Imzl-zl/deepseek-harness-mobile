@@ -91,3 +91,7 @@ Schemastery 只发 `volatile` 字段、配置表单渲染器不存在），那�
   `app/lib/ui/plugins_page.dart`、装配点 `app/lib/main.dart` 的抽屉底栏。
 - 契约：`docs/subsystems/remote-channel.md` §5.7 的两行；边界与不做清单
   仍以 `docs/plugin-and-jobs-notes.md` 为准（本轮补了 §A.4 的一行）。
+
+- 相关结论部分已被 [ADR-0415](0415-plugin-center-vertical-slice.md)
+  取代：「bundle 级启停（setBundleEnabled）不做」这一条不再成立 —— 0415 在官方可选 bundle 与已安装包上
+  接入了它；行级启停与「回读真值」的结论保留。

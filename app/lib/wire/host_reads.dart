@@ -22,6 +22,7 @@ import '../core/snapshot_digest.dart';
 import '../core/sync_client.dart';
 import '../core/workspace_snapshot.dart';
 import '../model/agent_preset.dart' show AgentPresetRoster;
+import '../model/builtin_config.dart' show BuiltinConfigGroup;
 import '../model/changes.dart' show ChangesSummary;
 import '../model/file_diff.dart' show FileDiff;
 import '../model/image_attachment.dart'
@@ -94,6 +95,10 @@ final class WireHostReads implements HostReads {
 
   @override
   Future<PluginInventory?> plugins() => wire.loadPluginInventory(client);
+
+  @override
+  Future<List<BuiltinConfigGroup>?> builtinConfigs() =>
+      wire.loadBuiltinConfigs(client);
 
   @override
   Future<AttachmentImage?> attachmentImage({

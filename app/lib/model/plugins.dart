@@ -139,7 +139,7 @@ class PluginToggleOutcome {
   };
 }
 
-/// 一个**包**（宿主的 `BundleInfo`，`plugin-manager/src/types.ts:84-138`）。
+/// 一个**包**（宿主的 `BundleInfo`，`plugin-manager/src/types.ts:75-121`）。
 ///
 /// 与"插件行"是两个东西：一行是一个 Loader entry（可单独启停），一个包可能带来多行；
 /// 而**卸载只按包名**（`removeBundle(name)`）。所以卸载按钮挂在包上。
@@ -154,6 +154,11 @@ class PluginBundle {
     this.version = '',
     this.installed = false,
     this.enabled = false,
+    this.official = false,
+    this.optional = false,
+    this.metaTitle = '',
+    this.metaDescription = '',
+    this.description = '',
     this.removable = false,
     this.readOnlyReason = '',
     this.rows = const <PluginBundleRow>[],
@@ -166,11 +171,19 @@ class PluginBundle {
     final version = row['version'];
     final readOnlyReason = row['readOnlyReason'];
     final rows = row['rows'];
+    final meta = row['meta'];
+    final metaMap = meta is Map ? meta : null;
+    final description = row['description'];
     return PluginBundle(
       name: name,
       version: version is String ? version : '',
       installed: row['installed'] == true,
       enabled: row['enabled'] == true,
+      official: row['official'] == true,
+      optional: row['optional'] == true,
+      metaTitle: localizedTextOf(metaMap?['title']),
+      metaDescription: localizedTextOf(metaMap?['description']),
+      description: description is String ? description : '',
       removable: row['removable'] == true,
       readOnlyReason: readOnlyReason is String ? readOnlyReason : '',
       rows: rows is List
@@ -187,13 +200,28 @@ class PluginBundle {
   final bool installed;
   final bool enabled;
 
+  /// 宿主 `BundleInfo.official`：是否属于官方 bundle 目录（rc5 `types.ts:78`）。
+  final bool official;
+
+  /// 宿主 `BundleInfo.optional`：随安装自带、由用户按需开启的官方 bundle（rc5 `types.ts:106`）。
+  final bool optional;
+
+  /// 宿主 `meta.title` 按界面语言挑出来的一档。
+  final String metaTitle;
+
+  /// 宿主 `meta.description` 按界面语言挑出来的一档。
+  final String metaDescription;
+
+  /// manifest 的原始 description（无翻译兜底）。
+  final String description;
+
   /// 宿主说能不能 `pnpm remove` 它（**手机不猜**）。
   final bool removable;
 
   /// 这一层不能在这里改的原因（宿主的 `readOnlyReason`）。
   final String readOnlyReason;
 
-  /// 这个包的 patch 声明了哪些行（宿主 `BundleInfo.rows`，`types.ts:61-70` 原样）。
+  /// 这个包的 patch 声明了哪些行（宿主 `BundleInfo.rows`，`types.ts:63-72` 原样）。
   ///
   /// 有了它，插件页才能把插件行放进**它所属的包**里，卸载按钮就长在那张卡上；
   /// 没有它就只能按 `moduleName` 猜"哪个插件属于哪个包"，那是第二份判据。
@@ -204,9 +232,43 @@ class PluginBundle {
     final at = name.indexOf('/');
     return at >= 0 ? name.substring(at + 1) : name;
   }
+
+  /// 列表里的展示名：宿主本地化标题优先，否则短包名（不编一个）。
+  String get displayName => metaTitle.isNotEmpty ? metaTitle : shortName;
+
+  /// 一行说明：本地化说明优先，否则 manifest 原始 description。
+  String get summary =>
+      metaDescription.isNotEmpty ? metaDescription : description;
+
+  /// bundle 级开关能不能点（宿主给了只读原因就不点）。
+  bool get canToggle => readOnlyReason.isEmpty;
+
+  /// 只读原因的人话；原始值保留在 [readOnlyReason]。
+  String get readOnlyHint => switch (readOnlyReason) {
+    'management-required' => '只能在电脑上改',
+    'unaddressable' => '定位不到它的 profile 行',
+    '' => '',
+    _ => '不能在这里改',
+  };
+
+  /// 把启停回读后的状态换进这一行（其余字段一个不动）。
+  PluginBundle withEnabled(bool next) => PluginBundle(
+    name: name,
+    version: version,
+    installed: installed,
+    enabled: next,
+    official: official,
+    optional: optional,
+    metaTitle: metaTitle,
+    metaDescription: metaDescription,
+    description: description,
+    removable: removable,
+    readOnlyReason: readOnlyReason,
+    rows: rows,
+  );
 }
 
-/// 包声明的一行（宿主 `BundleRowInfo`，`plugin-manager/src/types.ts:61-70`）。
+/// 包声明的一行（宿主 `BundleRowInfo`，`plugin-manager/src/types.ts:63-72`）。
 class PluginBundleRow {
   const PluginBundleRow({
     required this.rowId,

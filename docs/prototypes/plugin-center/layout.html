@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="zh"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>插件中心 · 布局实验</title>
+<style>
+:root { color-scheme: light; --bg:#F6F7FB; --layer:#FFFFFF; --layer2:#F0F2F7; --ink:#10141F; --sec:#434B5C; --cap:#5E687D; --line:rgba(15,23,42,.075); --accent:#3B5BFF; --ok:#15803D; --okbg:#E7F7EC; }
+* { box-sizing:border-box; }
+html,body { margin:0; background:var(--bg); color:var(--ink); font:15px/1.45 system-ui,-apple-system,"Segoe UI","Noto Sans SC",sans-serif; }
+.bar { position:sticky; top:0; z-index:2; display:flex; align-items:center; gap:4px; height:56px; padding:0 8px; background:rgba(246,247,251,.94); backdrop-filter:blur(14px); border-bottom:.5px solid var(--line); }
+.bar h1 { flex:1; font-size:17px; font-weight:600; margin:0; text-align:center; }
+.iconbtn { width:44px; height:44px; border:0; background:transparent; border-radius:22px; display:grid; place-items:center; }
+.iconbtn svg { width:20px; height:20px; }
+main { padding:10px 14px 40px; max-width:720px; margin:0 auto; }
+.group { margin: 10px 0 18px; }
+.grouphead { display:flex; align-items:center; gap:8px; padding: 0 4px 8px; }
+.grouphead h2 { margin:0; font-size:13px; font-weight:650; color:var(--sec); letter-spacing:.02em; flex:1; }
+.caption { font-size:12px; color:var(--cap); }
+.card { background:var(--layer); border:.7px solid rgba(15,23,42,.06); border-radius:18px; overflow:hidden; box-shadow:0 1px 2px rgba(15,23,42,.04), 0 10px 24px rgba(15,23,42,.04); }
+.row { display:flex; align-items:center; min-height:60px; }
+.row + .row { border-top:.5px solid var(--line); }
+.rowbody { flex:1; min-width:0; min-height:60px; display:flex; align-items:center; gap:10px; padding:8px 4px 8px 14px; background:transparent; border:0; text-align:left; color:inherit; font:inherit; }
+.rowbody .txt { flex:1; min-width:0; }
+.rowtitle { font-size:15px; font-weight:560; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.rowdesc { font-size:12px; color:var(--cap); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; margin-top:1px; }
+.chev { flex:0 0 auto; width:18px; height:18px; color:var(--cap); }
+.switchwrap { flex:0 0 auto; display:flex; align-items:center; justify-content:center; padding-right:6px; }
+.switch { position:relative; width:52px; height:44px; border:0; background:transparent; padding:0; }
+.switch .track { position:absolute; left:2px; top:11px; width:44px; height:24px; border-radius:12px; background:#D5DAE6; transition:background .15s; }
+.switch .thumb { position:absolute; top:14px; left:5px; width:18px; height:18px; border-radius:9px; background:#fff; box-shadow:0 1px 3px rgba(15,23,42,.25); transition:transform .15s; }
+.switch[aria-checked="true"] .track { background:var(--accent); }
+.switch[aria-checked="true"] .thumb { transform:translateX(20px); }
+.pill { display:inline-flex; align-items:center; height:22px; padding:0 8px; border-radius:11px; font-size:11px; color:var(--cap); background:var(--layer2); white-space:nowrap; }
+.pill.on { color:var(--ok); background:var(--okbg); }
+.expandbtn { width:100%; min-height:48px; border:0; border-top:.5px solid var(--line); background:transparent; font:inherit; font-size:13px; color:var(--accent); }
+.inline { padding: 4px 14px 14px; border-top:.5px solid var(--line); background:var(--layer); }
+.field { display:flex; align-items:center; gap:10px; padding:10px 0; }
+.field label { flex:1; font-size:14px; }
+.field input { width:96px; height:40px; border:1px solid rgba(15,23,42,.15); border-radius:10px; padding:0 10px; font:inherit; text-align:right; }
+.hint { font-size:12px; color:var(--cap); }
+.detail { max-width:720px; margin:0 auto; padding:10px 14px 40px; }
+.detail h2 { font-size:20px; margin:8px 0 2px; }
+.detail .lead { color:var(--sec); font-size:13px; margin:0 0 14px; }
+.sectiontitle { font-size:12px; color:var(--cap); margin:16px 4px 7px; font-weight:600; }
+.savebar { position:fixed; left:0; right:0; bottom:0; padding:10px 14px calc(10px + env(safe-area-inset-bottom)); background:linear-gradient(transparent, var(--bg) 30%); }
+.savebtn { width:100%; max-width:720px; margin:0 auto; display:block; height:48px; border:0; border-radius:14px; background:var(--accent); color:#fff; font-size:16px; font-weight:600; }
+.hidden { display:none !important; }
+@media (min-width:768px) { main { padding-top:16px; } }
+</style></head>
+<body>
+<header class="bar">
+  <button class="iconbtn" id="back" aria-label="返回"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M15 5l-7 7 7 7"/></svg></button>
+  <h1 id="title">插件</h1>
+  <button class="iconbtn" aria-label="安装插件"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 5v14M5 12h14"/></svg></button>
+  <button class="iconbtn" aria-label="重新读取"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M20 11a8 8 0 10-2.3 6.3M20 4v7h-7"/></svg></button>
+</header>
+<main id="list">
+  <section class="group" data-group="builtin">
+    <div class="grouphead"><h2>内置插件配置</h2><span class="caption">3 项</span></div>
+    <div class="card" id="builtin-card"></div>
+  </section>
+  <section class="group" data-group="official">
+    <div class="grouphead"><h2>官方实验与可选</h2><span class="caption" id="official-count"></span></div>
+    <div class="card" id="official-card"></div>
+  </section>
+  <section class="group" data-group="installed">
+    <div class="grouphead"><h2>其他已安装包</h2><span class="caption">1 个</span></div>
+    <div class="card" id="installed-card"></div>
+  </section>
+</main>
+<section class="detail hidden" id="detail">
+  <h2 id="dtitle"></h2>
+  <p class="lead" id="dlead"></p>
+  <div class="sectiontitle">字段</div>
+  <div class="card"><div class="field"><label for="dnum">并行工具调用上限</label><input id="dnum" inputmode="numeric" value="10"></div></div>
+  <div class="savebar"><button class="savebtn">保存</button></div>
+</section>
+<script>
+const BUILTINS = [
+  { id:'agent-loop', title:'Agent 循环', desc:'并行工具调用上限' },
+  { id:'shell', title:'终端 / Shell', desc:'命令最长运行时间 · 每个输出流保留上限' },
+  { id:'subagent', title:'子智能体', desc:'层级 · 并发容量 · 默认模型 · 模型授权' },
+];
+const BUNDLES = [{"name":"@deepseek-ai/dsh-experimental-inspector-profile","title":"开发者工具","description":"用于排查问题：在「会话数据诊断」中查看 DSH 为会话记录的内容，在「统计」页签查看每轮/每步的上下文、耗时、缓存和工具成本，在「插槽」页签浏览实时 Slot 树，并在 Chrome DevTools 中调试 DSH 后端。"},{"name":"@deepseek-ai/dsh-experimental-voice-input-bundle","title":"语音输入","description":"登录 DeepSeek 账号或配置 API Key 后使用云端识别转写录音，也可以下载本地 SenseVoice 模型。"},{"name":"@deepseek-ai/dsh-read-aloud-bundle","title":"语音朗读","description":"登录 DeepSeek 账号或配置 API Key 后，朗读助手回复。使用 DeepSeek 云端语音合成，按字符计费。"},{"name":"@deepseek-ai/dsh-experimental-auto-review","title":"自动授权审查","description":"提供“自动审查”访问模式：每次工具调用前，由模型对照你的要求检查，获准的调用立即运行，被拒绝的调用等你审批。"},{"name":"@deepseek-ai/dsh-experimental-cot-translation-bundle","title":"思考过程机器翻译","description":"智能体输出时，把展开的“思考”行翻译成你选择的语言，点击“查看原文”可切换回原文。"},{"name":"@deepseek-ai/dsh-experimental-badge-skill-bundle","title":"DSH 徽章技能","description":"让 Agent 为文档、PR 等产出添加「powered by dsh」徽章。"},{"name":"@deepseek-ai/dsh-experimental-ralph-bundle","title":"Ralph 循环","description":"要求用 Ralph 循环完成一个目标后，智能体会一轮接一轮地启动新的智能体处理它，直到目标达成、报告受阻或达到轮次上限。"},{"name":"@deepseek-ai/dsh-experimental-session-titles-bundle","title":"随对话更新的标题","description":"根据你的所有消息生成会话标题，并在主要任务变化时更新，而不是只根据第一条消息生成。"},{"name":"@deepseek-ai/dsh-experimental-terminal-bundle","title":"持久终端","description":"为智能体提供以侧栏标签页打开的终端，你可以旁观，也可以直接在其中键入来接管。进程在多次工具调用之间持续运行，因此它可以启动开发服务器或 REPL，稍后再读取输出；它也能读取你自己打开的终端。"},{"name":"@deepseek-ai/dsh-experimental-liveshare","title":"LiveShare 会话分享","description":"把当前会话分享给同事，对方可在浏览器中驱动该会话、在分享允许写入时修改授权工作区内的文件，或从已完成历史分支出自己的会话。"},{"name":"@deepseek-ai/dsh-experimental-session-search","title":"会话搜索","description":"询问以往的工作，例如“上周我们是怎么修好连接池泄漏的？”，智能体会搜索同一工作区的历史会话来回答。"},{"name":"@deepseek-ai/dsh-experimental-tool-worktree","title":"Git 工作树","description":"要求在新分支上工作时，智能体会创建单独的 Git 工作树并在其中继续，你当前的工作树保持原样。"},{"name":"@deepseek-ai/dsh-timeline","title":"时间线","description":"在长程任务中替代待办工具。智能体主动维护任务树，你可以通过实时进度条和定时报告跟踪进展。"},{"name":"@deepseek-ai/dsh-experimental-plugin-market-bundle","title":"自定义插件索引","description":"在插件页添加“发现”标签页，从你添加的插件索引中浏览和安装插件。"},{"name":"@deepseek-ai/dsh-experimental-forge-bundle","title":"变更请求与工作树","description":"在会话侧栏集中跟踪关联的代码变更请求，支持 GitHub PR 以及 GitLab MR：查看检查状态、评审意见与代码差异，并把修改建议交给智能体继续处理。也可查看本地改动，用独立工作树隔离任务。GitHub 功能需要本机安装 gh 并登录。GitLab 合并请求需要本机安装 glab 并登录。"},{"name":"@deepseek-ai/dsh-client-ui-connectors","title":"连接器","description":"在“插件”页新增“连接器”标签，可查看、安装和打开官方连接器。"},{"name":"@deepseek-ai/dsh-office-frame-forwarding-bundle","title":"Office 只读预览","description":"实验性原生 Office 只读预览。默认关闭，仅在 Desktop 中渲染。"},{"name":"@deepseek-ai/dsh-session-auto-resume","title":"会话续跑","description":"重启后，继续退出前智能体仍在工作的会话。每个会话各开始一个新回合，会产生模型调用，因此退出并不会终止这些工作。如果上次启动后很快就退出，右上角会先弹出卡片，询问要继续哪些会话。"},{"name":"@deepseek-ai/dsh-client-ui-exec-host","title":"主机","description":"新增一个新建会话选项，让会话的工具调用在选定目录里、一台已注册的执行主机上运行。"}];
+const params = new URLSearchParams(location.search);
+const MODE = { row: params.get('row') || 'push', group: params.get('group') || 'collapse', sw: params.get('switch') || 'right' };
+let enabled = new Set((params.get('enabled') || '').split(',').filter(Boolean));
+let groupOpen = MODE.group === 'all';
+let openId = null;
+
+const switchHtml = (id, on, label) => MODE.sw === 'right'
+  ? '<div class="switchwrap"><button class="switch" role="switch" aria-checked="' + on + '" aria-label="' + label + '" data-kind="switch" data-id="' + id + '"><span class="track"></span><span class="thumb"></span></button></div>'
+  : '';
+
+function renderBuiltin() {
+  const host = document.getElementById('builtin-card');
+  host.innerHTML = BUILTINS.map(b => '<div class="row" data-kind="rowwrap">' +
+    '<button class="rowbody" data-kind="row" data-id="' + b.id + '"><span class="txt"><div class="rowtitle">' + b.title + '</div><div class="rowdesc">' + b.desc + '</div></span>' +
+    '<svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M9 5l7 7-7 7"/></svg></button></div>').join('');
+  if (openId && MODE.row === 'expand') {
+    const b = BUILTINS.find(x => x.id === openId);
+    const row = host.querySelector('[data-id="' + openId + '"]').closest('.row');
+    row.insertAdjacentHTML('afterend', '<div class="inline" data-inline="' + b.id + '"><div class="hint">' + b.title + ' · 直接在行内展开配置</div><div class="field"><label>并行工具调用上限</label><input inputmode="numeric" value="10"></div></div>');
+  }
+}
+function visibleOfficial() {
+  const all = BUNDLES.map((b, i) => ({...b, id: 'b' + i}));
+  if (groupOpen) return all;
+  return all.filter(b => enabled.has(b.id));
+}
+function renderOfficial() {
+  const host = document.getElementById('official-card');
+  const vis = visibleOfficial();
+  document.getElementById('official-count').textContent = '已启用 ' + enabled.size + ' / ' + BUNDLES.length;
+  let html = vis.length === 0
+    ? '<div class="hint" style="padding:14px">暂无已启用项。展开可查看全部 ' + BUNDLES.length + ' 个官方可选 bundle。</div>'
+    : vis.map(b => '<div class="row" data-kind="rowwrap"><button class="rowbody" data-kind="row" data-id="' + b.id + '"><span class="txt"><div class="rowtitle">' + b.title + '</div><div class="rowdesc">' + (b.description || b.name) + '</div></span>' +
+        '<span class="pill ' + (enabled.has(b.id) ? 'on' : '') + '">' + (enabled.has(b.id) ? '已启用' : '未启用') + '</span>' +
+        '<svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M9 5l7 7-7 7"/></svg></button>' +
+        (MODE.sw === 'right' ? '<div class="switchwrap"><button class="switch" role="switch" aria-checked="' + enabled.has(b.id) + '" aria-label="启用 ' + b.title + '" data-kind="switch" data-id="' + b.id + '"><span class="track"></span><span class="thumb"></span></button></div>' : '') +
+        '</div>' + (MODE.sw === 'bottom' ? '<div class="row" style="min-height:0;padding:0 14px 10px"><button class="switch" role="switch" aria-checked="' + enabled.has(b.id) + '" aria-label="启用 ' + b.title + '" data-kind="switch" data-id="' + b.id + '"><span class="track"></span><span class="thumb"></span></button><span class="hint">' + (enabled.has(b.id) ? '已启用' : '未启用') + '</span></div>' : '')).join('');
+  if (!groupOpen || enabled.size > 0) {
+    html += '<button class="expandbtn" id="official-toggle" aria-expanded="' + groupOpen + '">' + (groupOpen ? '收起（已启用项保持可见）' : '展开全部 ' + BUNDLES.length + ' 个') + '</button>';
+  }
+  host.innerHTML = html;
+}
+function renderInstalled() {
+  document.getElementById('installed-card').innerHTML = '<div class="row" data-kind="rowwrap"><button class="rowbody" data-kind="row" data-id="connector"><span class="txt"><div class="rowtitle">dsh-mobile-connector</div><div class="rowdesc">手机远程通道 · v0.1.38</div></span><span class="pill on">已启用</span><svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M9 5l7 7-7 7"/></svg></button><div class="switchwrap"><button class="switch" role="switch" aria-checked="true" aria-label="启用 dsh-mobile-connector" data-kind="switch" data-id="connector"><span class="track"></span><span class="thumb"></span></button></div></div>';
+}
+function openDetail(id) {
+  const b = BUILTINS.find(x => x.id === id);
+  document.getElementById('list').classList.add('hidden');
+  document.getElementById('detail').classList.remove('hidden');
+  document.getElementById('title').textContent = b ? b.title : '详情';
+  document.getElementById('dtitle').textContent = b ? b.title : id;
+  document.getElementById('dlead').textContent = b ? b.desc : '';
+  window.scrollTo(0, 0);
+}
+function closeDetail() {
+  document.getElementById('detail').classList.add('hidden');
+  document.getElementById('list').classList.remove('hidden');
+  document.getElementById('title').textContent = '插件';
+  openId = null; renderBuiltin();
+}
+document.getElementById('back').onclick = closeDetail;
+document.body.addEventListener('click', (e) => {
+  const sw = e.target.closest('[data-kind="switch"]');
+  if (sw) { const id = sw.dataset.id; enabled.has(id) ? enabled.delete(id) : enabled.add(id); renderOfficial(); renderInstalled(); return; }
+  const expand = e.target.closest('#official-toggle');
+  if (expand) { groupOpen = !groupOpen; renderOfficial(); return; }
+  const row = e.target.closest('[data-kind="row"]');
+  if (row) {
+    if (MODE.row === 'push') openDetail(row.dataset.id);
+    else { openId = openId === row.dataset.id ? null : row.dataset.id; renderBuiltin(); }
+  }
+});
+renderBuiltin(); renderOfficial(); renderInstalled();
+window.__proto = { get enabled() { return [...enabled]; }, get groupOpen() { return groupOpen; } };
+</script>
+</body></html>

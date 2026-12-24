@@ -39,6 +39,7 @@ import 'package:dsh_mobile/core/setting_section.dart' show SettingSection;
 import 'package:dsh_mobile/core/sync_client.dart' show SessionEvent;
 import 'package:dsh_mobile/core/workspace_snapshot.dart' show WorkspaceSnapshot;
 import 'package:dsh_mobile/model/agent_preset.dart' show parseAgentPresetRoster;
+import 'package:dsh_mobile/model/builtin_config.dart' show BuiltinConfigGroup;
 import 'package:dsh_mobile/model/changes.dart' show ChangesSummary;
 import 'package:dsh_mobile/model/chat_item.dart';
 import 'package:dsh_mobile/model/command.dart';
@@ -759,6 +760,7 @@ void main() {
     expect(info.mentionsAvailable, caps['references'] == true);
     expect(info.filesAvailable, caps['files'] == true);
     expect(info.pluginsAvailable, caps['plugins'] == true);
+    expect(info.pluginConfigsAvailable, caps['pluginConfigs'] == true);
     // P2P 能力位：同一份金样里的 `caps.p2p` 必须与解码结果一致（它是"要不要发起协商"的唯一判据）。
     expect(info.p2pAvailable, caps['p2p'] == true);
     // 金样采样时把 `methods` 归一掉了（它会随任何方法增减而变），所以这里是 0 条。
@@ -1113,6 +1115,91 @@ void main() {
     );
     expect(valueOrReport(bad, 'plugin.setEnabled'), isNull);
     expect(WireDiagnostics.badCount, 1);
+  });
+
+  test('plugin.setBundleEnabled：name/enabled 是回读后的真值；缺 enabled ⇒ WireBad', () {
+    final sample = _sampleOf(golden, 'plugin.setBundleEnabled');
+    final reading = readPluginBundleToggle(sample);
+    expect(
+      reading,
+      isA<
+        WireOk<
+          ({
+            String name,
+            bool enabled,
+            String application,
+            String restartReason,
+          })
+        >
+      >(),
+    );
+    final toggled =
+        (reading
+                as WireOk<
+                  ({
+                    String name,
+                    bool enabled,
+                    String application,
+                    String restartReason,
+                  })
+                >)
+            .value;
+    expect(toggled.name, sample['name']);
+    expect(toggled.enabled, sample['enabled']);
+    expect(
+      readPluginBundleToggle({'name': sample['name']}),
+      isA<
+        WireBad<
+          ({
+            String name,
+            bool enabled,
+            String application,
+            String restartReason,
+          })
+        >
+      >(),
+    );
+  });
+
+  test('plugin.builtinConfigs：registry 的组/段/字段从金样解出，坏组丢一条并计数', () {
+    final sample = _sampleOf(golden, 'plugin.builtinConfigs');
+    final raw = (sample['groups']! as List).cast<Object?>();
+    final reading = readBuiltinConfigs(sample);
+    expect(reading, isA<WireOk<List<BuiltinConfigGroup>>>());
+    final groups = (reading as WireOk<List<BuiltinConfigGroup>>).value;
+    expect(groups.length, raw.length);
+    final first = raw.first! as Map;
+    final firstSections = (first['sections']! as List).cast<Map>();
+    expect(groups.first.id, first['id']);
+    expect(
+      groups.first.sections.first.revision,
+      firstSections.first['revision'],
+    );
+
+    WireDiagnostics.reset();
+    final bad = readBuiltinConfigs({
+      'groups': [
+        {'id': 'x'},
+      ],
+    });
+    expect(bad, isA<WireOk<List<BuiltinConfigGroup>>>());
+    expect((bad as WireOk<List<BuiltinConfigGroup>>).value, isEmpty);
+    expect(WireDiagnostics.badCount, 1);
+  });
+
+  test('plugin.saveBuiltinConfig：回 {group}（新 revision），缺 group ⇒ WireBad', () {
+    final sample = _sampleOf(golden, 'plugin.saveBuiltinConfig');
+    final raw = (sample['group']! as Map).cast<String, Object?>();
+    final reading = readBuiltinConfigSaved(sample);
+    expect(reading, isA<WireOk<BuiltinConfigGroup>>());
+    final group = (reading as WireOk<BuiltinConfigGroup>).value;
+    final sections = (raw['sections']! as List).cast<Map>();
+    expect(group.id, raw['id']);
+    expect(group.sections.first.revision, sections.first['revision']);
+    expect(
+      readBuiltinConfigSaved(<String, Object?>{}),
+      isA<WireBad<BuiltinConfigGroup>>(),
+    );
   });
 
   test('team.setEnabled：应答是空对象；不是对象 ⇒ WireBad + 计数 1', () {

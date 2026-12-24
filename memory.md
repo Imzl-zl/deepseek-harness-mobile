@@ -14,6 +14,13 @@
 - App `0.2.28` 与 Connector `0.1.38` 已发布；图片预览、HTML 沙箱预览、同机重扫直连、连接操作弹框 v3、全端 UI 重构 v3 与 DSH 0.3 线适配均已在当前基线中。
 - 发布、实现细节与 2026-12-17/18 的全量验证证据已归档到 [memory/archive/2026-12.md](<memory/archive/2026-12.md>)。
 
+## 当前未合入工作（2026-12-24）
+
+- `feat/dsh-plugin-center` 插件中心第一竖切：官方内置配置显式 registry（Agent Loop / Shell / Subagent）、官方可选 bundle 启停、三段「已安装」IA + 统一详情页；见 [ADR-0415](<docs/adr/0415-plugin-center-vertical-slice.md>) 与 [capability matrix](<docs/plugin-center-capability-matrix.md>)。
+- 契约方法面 60（`METHODS` 61）、线上金样 52；`caps.pluginConfigs` 为独立能力位。真实 rc5 证据：`node connector/tools/verify-plugin-center-host.mjs`。
+- 未做：插件市场 / 发现、升级、on-demand 安装、Web Search/Fetch 与 CUA 页面、第三方 volatile 通用表单（仓库尚无实现）。
+
 ## 下一步
 
 - 真机验收已安装的 v0.2.28：会话图片缩略图 / 全屏预览、HTML 代码块与文件页预览、换 WiFi 后「扫码更新直连」入口、连接弹框观感；后续问题按新版本跟进。
+- 评审并合并 `feat/dsh-plugin-center`，再按真机结果决定插件中心下一片。

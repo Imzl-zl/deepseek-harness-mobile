@@ -18,6 +18,7 @@ final class RepoInfo {
     required this.filesAvailable,
     required this.changesAvailable,
     required this.pluginsAvailable,
+    required this.pluginConfigsAvailable,
     required this.skillsAvailable,
     required this.jobsAvailable,
     required this.teamAvailable,
@@ -44,6 +45,11 @@ final class RepoInfo {
 
   /// `caps.plugins`：插件页显不显示。
   final bool pluginsAvailable;
+
+  /// `caps.pluginConfigs`：官方内置插件配置段显不显示。
+  ///
+  /// 与 `caps.plugins` 是两个能力位：老连接器只有插件清单、没有内置配置面。
+  final bool pluginConfigsAvailable;
 
   /// `caps.skills`：`/` 菜单里"技能"那一段出不出现（`skill.catalog`）。
   ///

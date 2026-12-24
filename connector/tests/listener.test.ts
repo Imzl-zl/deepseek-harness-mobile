@@ -41,6 +41,7 @@ const CAPS: Caps = {
   subagents: false,
   references: false,
   plugins: false,
+  pluginConfigs: false,
   files: false,
   changes: false,
   settings: false,

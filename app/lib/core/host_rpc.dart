@@ -32,6 +32,7 @@
 library;
 
 import '../model/agent_preset.dart' show AgentPresetRoster;
+import '../model/builtin_config.dart' show BuiltinConfigGroup, BuiltinConfigOp;
 import '../model/changes.dart' show ChangesSummary;
 import '../model/chat_item.dart' show ModelRef;
 import '../model/command.dart' show CommandOutcome;
@@ -99,6 +100,9 @@ abstract interface class HostReads {
   ///
   /// **没有摘要三态**：两侧都读不出才回 `null`，一侧坏了就那一侧空表。
   Future<PluginInventory?> plugins();
+
+  /// 读官方内置插件配置（`plugin.builtinConfigs`；显式 registry，不是 schema 猜）。
+  Future<List<BuiltinConfigGroup>?> builtinConfigs();
 
   /// 读一张会话图片附件的压缩显示版本（`attachment.read`）。
   ///
@@ -264,6 +268,25 @@ abstract interface class HostWrites {
   setPluginEnabled({
     required String id,
     required bool enabled,
+    required String requestId,
+  });
+
+  /// 启停一个 bundle（`plugin.setBundleEnabled`），回宿主重读后的真值。
+  Future<
+    ({String name, bool enabled, String application, String restartReason})?
+  >
+  setBundleEnabled({
+    required String name,
+    required bool enabled,
+    required String requestId,
+  });
+
+  /// 保存一个官方内置配置段（`plugin.saveBuiltinConfig`，带乐观锁）。
+  Future<BuiltinConfigGroup?> saveBuiltinConfig({
+    required String groupId,
+    required String sectionId,
+    required List<BuiltinConfigOp> ops,
+    required int expectedRevision,
     required String requestId,
   });
 

@@ -42,6 +42,7 @@ import type { AttachmentsFace } from './dsh/attachments.js'
 import type { FilesFace } from './dsh/files.js'
 import { installableFromPhone, type PluginInstallFace } from './dsh/plugin-install.js'
 import type { PluginsFace } from './dsh/plugins.js'
+import type { BuiltinConfigsFace } from './dsh/builtin-configs.js'
 import type { TeamFace } from './dsh/team.js'
 import type { ReferencesFace } from './dsh/references.js'
 import type { SubagentsPort } from './dsh/subagents.js'
@@ -328,6 +329,11 @@ export interface HandlerDeps {
    * `application`（`overridden` 时请求值不是终态）。安装 / 卸载 / 升级 **不做**。
    */
   plugins?: PluginsFace
+  /**
+   * 官方内置插件配置（`plugin.builtinConfigs` / `plugin.saveBuiltinConfig`）。
+   * 只在 `caps.pluginConfigs`（pluginManager + settings）为 true 时给。
+   */
+  builtinConfigs?: BuiltinConfigsFace
   /**
    * 会话图片附件读取面（`attachment.read`，可选服务 `attachments`）。
    *
@@ -1674,6 +1680,66 @@ export function createHandlers(deps: HandlerDeps): Partial<Record<MethodName, Me
         throw new ProtocolError('protocol/bad-frame', 'enabled 必须是布尔值')
       }
       return plugins.setEnabled(id, enabled)
+    }
+    // bundle 级启停：官方可选 bundle 的全部价值。回读后的 enabled 才是终态。
+    handlers['plugin.setBundleEnabled'] = (params) => {
+      const name = requireString(params, 'name')
+      const enabled = paramOf(params, 'enabled')
+      if (typeof enabled !== 'boolean') {
+        throw new ProtocolError('protocol/bad-frame', 'enabled 必须是布尔值')
+      }
+      return plugins.setBundleEnabled(name, enabled)
+    }
+  }
+
+  if (deps.builtinConfigs !== undefined) {
+    const builtinConfigs = deps.builtinConfigs
+    handlers['plugin.builtinConfigs'] = () => ({ groups: builtinConfigs.list() })
+    handlers['plugin.saveBuiltinConfig'] = async (params) => {
+      const opsRaw = paramOf(params, 'ops')
+      if (!Array.isArray(opsRaw)) {
+        throw new ProtocolError('protocol/bad-frame', 'ops 必须是数组')
+      }
+      const ops = opsRaw.map((item) => {
+        if (typeof item !== 'object' || item === null) {
+          throw new ProtocolError('protocol/bad-frame', 'ops 的每一项必须是对象')
+        }
+        const record = item as Record<string, unknown>
+        const path = record['path']
+        if (!Array.isArray(path) || path.some((part) => typeof part !== 'string')) {
+          throw new ProtocolError('protocol/bad-frame', 'op.path 必须是字符串数组')
+        }
+        const reset = record['reset']
+        if (reset !== undefined && typeof reset !== 'boolean') {
+          throw new ProtocolError('protocol/bad-frame', 'op.reset 必须是布尔值')
+        }
+        return {
+          path: path as string[],
+          ...(record['value'] === undefined ? {} : { value: record['value'] }),
+          ...(reset === true ? { reset: true } : {}),
+        }
+      })
+      const expectedRevision = paramOf(params, 'expectedRevision')
+      if (
+        typeof expectedRevision !== 'number' ||
+        !Number.isSafeInteger(expectedRevision)
+      ) {
+        throw new ProtocolError('protocol/bad-frame', 'expectedRevision 必须是整数')
+      }
+      try {
+        const group = await builtinConfigs.save({
+          groupId: requireString(params, 'groupId'),
+          sectionId: requireString(params, 'sectionId'),
+          ops,
+          expectedRevision,
+        })
+        return { group }
+      } catch (error) {
+        if (error instanceof SettingsConflictError) {
+          throw new ProtocolError('settings/conflict', error.message)
+        }
+        throw error
+      }
     }
   }
 

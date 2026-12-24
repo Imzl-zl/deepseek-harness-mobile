@@ -164,6 +164,13 @@ export interface Caps {
    */
   plugins: boolean
   /**
+   * 官方内置插件配置（`plugin.builtinConfigs` / `plugin.saveBuiltinConfig`）。
+   *
+   * 判据是 `pluginManager` **与** `settings` 都在：配置读写走 settings 面，
+   * 插件身份走 pluginManager。两者缺一不挂方法、手机不画「内置插件配置」段。
+   */
+  pluginConfigs: boolean
+  /**
    * 图片附件读取面（`attachment.read`）：宿主 `attachments` 服务在不在。
    * 手机据此决定要不要请求会话里的图片附件预览。
    */
@@ -252,6 +259,11 @@ export function pluginsAvailable(ctx: Context): boolean {
   return present(ctx, 'pluginManager')
 }
 
+/** 官方内置配置的可用判据：同一个 `pluginManager` 加 `settings` 两服务都在。 */
+export function pluginConfigsAvailable(ctx: Context): boolean {
+  return pluginsAvailable(ctx) && present(ctx, 'settings')
+}
+
 /**
  * 工作区文件面能不能挂（`file.list` / `file.read`）。
  *
@@ -320,6 +332,7 @@ export function readCaps(
     subagents: present(ctx, 'subagents'),
     references: referencesAvailable(ctx),
     plugins: pluginsAvailable(ctx),
+    pluginConfigs: pluginConfigsAvailable(ctx),
     attachments: attachmentsAvailable(ctx),
     files: filesAvailable(ctx),
     changes: changesAvailable(ctx),

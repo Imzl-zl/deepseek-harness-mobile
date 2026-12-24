@@ -363,7 +363,7 @@ dsh-mobile/
 - **手机本地偏好**：外观、壁纸、透明度、语言、字号、工作步骤、性能与用量、链接打开方式和发送行为仅影响本机呈现，保存在设备侧（有意偏离）。
 - **模型与密钥**：连接模式下模型目录来自电脑，本机模式由手机管理（§13）；API 密钥只允许单向写入，经端到端加密发送，密钥值不回传手机（`settings-controller/src/credentials.ts:83-113`）。
 - **电脑设置边界与状态**：DSH 设置客户端仅在 loopback 创建持久化 `SettingsDocumentStore`（`ui-settings-general/src/client/index.ts:180-190`）；经 bridge 暴露真实能力并区分 `readOnly`、`unavailable`、`overridden`、`saveFailed`（见 `subsystems/settings-and-versions.md`），不为未接通能力造假入口。
-- **独立用量页与插件页**：统一采用 Crisp Ocean Craft 卡片规范；用量页展示累计总量、7/30/90 天窗口、输入/缓存/输出构成、每日柱图与按项目分布；插件页按组合包分组，含安装/卸载二次确认与组件级启停。
+- **独立用量页与插件页**：统一采用 Crisp Ocean Craft 卡片规范；用量页展示累计总量、7/30/90 天窗口、输入/缓存/输出构成、每日柱图与按项目分布；插件页三段为内置插件配置 / 官方可选 bundle / 其他已安装包，行主体进详情、开关独立，含安装/卸载二次确认与组件级启停（详见 `plugin-center-capability-matrix.md`）。
 - **基线按面划分**：会话页与输入栏以 `mock/proto/` 为交互金样；首页双视图、电脑、用量、插件、轨迹、文件、设置、配对以专项 `docs/` + `app/` 为基线。不进第一版：快捷键、桌面更新、预览版说明和首次引导。
 
 ---

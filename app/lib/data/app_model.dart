@@ -87,6 +87,7 @@ import 'item_derivations.dart';
 import 'job_book.dart';
 import 'notices.dart';
 import 'p2p_trigger.dart' show shouldTryP2pUpgrade;
+import 'plugin_center.dart';
 import 'projection.dart';
 import 'projection_coalescer.dart';
 import 'session_rows.dart';
@@ -323,6 +324,15 @@ class AppModel extends ChangeNotifier implements HostStateTarget {
   late final ItemDerivations _derivations = ItemDerivations(() => items);
 
   late final HostCatalogs _catalogs = HostCatalogs(
+    client: client,
+    onChange: () {
+      if (!_disposed) notifyListeners();
+    },
+  );
+
+  /// 插件中心（清单 / bundle / 官方内置配置 / 安装任务）。ADR-0415 把这一簇
+  /// 从 `AppModel` 整簇搬出，页面直接读这里；`AppModel` 只转发旧 getter。
+  late final PluginCenter pluginCenter = PluginCenter(
     client: client,
     onChange: () {
       if (!_disposed) notifyListeners();
@@ -2183,7 +2193,7 @@ class AppModel extends ChangeNotifier implements HostStateTarget {
         _mentionsAvailable = false;
         _skillsAvailable = false;
         _filesAvailable = false;
-        _pluginsAvailable = false;
+        pluginCenter.configureCapabilities(plugins: false, configs: false);
         _p2pAvailable = false;
         if (!_disposed) notifyListeners();
         return;
@@ -2198,7 +2208,10 @@ class AppModel extends ChangeNotifier implements HostStateTarget {
       _skillsAvailable = info.skillsAvailable;
       _filesAvailable = info.filesAvailable;
       _changesAvailable = info.changesAvailable;
-      _pluginsAvailable = info.pluginsAvailable;
+      pluginCenter.configureCapabilities(
+        plugins: info.pluginsAvailable,
+        configs: info.pluginConfigsAvailable,
+      );
       _jobsAvailable = info.jobsAvailable;
       _teamAvailable = info.teamAvailable;
       _p2pAvailable = info.p2pAvailable;
@@ -2476,11 +2489,6 @@ class AppModel extends ChangeNotifier implements HostStateTarget {
     }
   }
 
-  // ---- 插件（`plugin.list` / `plugin.setEnabled`）----
-
-  /// 电脑侧有没有插件面（`repo.info.caps.plugins`）。老连接器 ⇒ false。
-  bool get pluginsAvailable => _pluginsAvailable;
-
   /// 这台电脑有没有任务面（`caps.jobs`）。**只用来决定要不要发 `job.list`**。
   ///
   /// 默认 `true`（还没读到 `repo.info` 时按"有"处理）：猜错的代价是一次多余的
@@ -2488,7 +2496,6 @@ class AppModel extends ChangeNotifier implements HostStateTarget {
   /// 那四个决定 **UI 显不显示**，这个决定 **要不要发一次调用**。
   bool get jobsAvailable => _jobsAvailable;
   bool _jobsAvailable = true;
-  bool _pluginsAvailable = false;
 
   /// 电脑侧愿不愿意试跨网打洞（`repo.info.caps.p2p`）。老连接器 ⇒ false。
   ///
@@ -2510,140 +2517,15 @@ class AppModel extends ChangeNotifier implements HostStateTarget {
     if (!_disposed) notifyListeners();
   }
 
-  /// 已经读到的插件行（**顺序就是电脑侧给的顺序**，手机不重排）。
-  List<PluginRow> get plugins => _plugins;
-  List<PluginRow> _plugins = const <PluginRow>[];
+  // ---- 插件（状态在 `data/plugin_center.dart`，ADR-0415）----
 
-  /// 读到过没有（`false` = 还在读 / 没读过）。
-  bool get pluginsLoaded => _pluginsLoaded;
-  bool _pluginsLoaded = false;
-
-  bool get pluginsLoading => _pluginsLoading;
-  bool _pluginsLoading = false;
-
-  /// 上一次读取失败的原因（`null` = 没失败）。
-  String? get pluginsFailure => _pluginsFailure;
-  String? _pluginsFailure;
-
-  /// 已经读到的**包**清单（卸载按包名走，见 `PluginBundle`）。
-  List<PluginBundle> get pluginBundles => _pluginBundles;
-  List<PluginBundle> _pluginBundles = const <PluginBundle>[];
-
-  /// 拉一次插件清单（只读、不落盘）。
-  ///
-  /// **没有能力位就不发请求**：老连接器上这个方法不存在，发出去只会拿一个
-  /// `connector/unsupported` 回来，而那会被画成"读取失败"—— 比"这台电脑没有
-  /// 插件服务"更难懂。
-  Future<void> refreshPlugins() async {
-    if (!_pluginsAvailable) return;
-    _pluginsLoading = true;
-    if (!_disposed) notifyListeners();
-    try {
-      // 两个面各一发（并发）：插件行与包是两张表，卸载按包名走。形状在
-      // `wire/rpc/plugin.dart`（行本体仍由 `model/plugins.dart` 的 fromWire 解）。
-      final inventory = await _reads.plugins();
-      if (inventory == null) {
-        _recordError('读取插件清单失败', StateError('电脑侧的插件应答形状认不出'));
-        _pluginsFailure = '电脑侧的插件应答形状认不出';
-        return;
-      }
-      _plugins = inventory.rows;
-      _pluginBundles = inventory.bundles;
-      _pluginsLoaded = true;
-      _pluginsFailure = null;
-    } catch (error) {
-      _recordError('读取插件清单失败', error);
-      _pluginsFailure = _lastError?.message ?? '$error';
-    } finally {
-      _pluginsLoading = false;
-      if (!_disposed) notifyListeners();
-    }
-  }
-
-  /// 启停一行（`plugin.setEnabled`）。
-  ///
-  /// 回执里的 `enabled` 是**宿主回读后的真值**，所以这里用它就地更正那一行 ——
-  /// 请求值与终态可能不同（宿主回 `overridden`）。失败原因在 [lastError]。
-  Future<PluginToggleOutcome?> setPluginEnabled(String id, bool enabled) async {
-    try {
-      // 回执的 `enabled` 是**宿主回读后的真值**（`wire/rpc/plugin.dart`）。
-      final toggled = await _writes.setPluginEnabled(
-        id: id,
-        enabled: enabled,
-        requestId: newRequestId('plug'),
-      );
-      if (toggled == null) {
-        _recordError('启停插件失败', StateError('电脑侧的回执形状认不出'));
-        return null;
-      }
-      final outcome = PluginToggleOutcome(
-        entryId: id,
-        enabled: toggled.enabled,
-        application: toggled.application,
-        restartReason: toggled.restartReason,
-      );
-      _plugins = [
-        for (final row in _plugins)
-          row.entryId == id ? row.withEnabled(outcome.enabled) : row,
-      ];
-      if (!_disposed) notifyListeners();
-      return outcome;
-    } catch (error) {
-      _recordError('启停插件失败', error);
-      return null;
-    }
-  }
-
-  /// 发起一次安装（`plugin.install`）。返回任务 id（**同一个 id 就是幂等键**）。
-  ///
-  /// **立刻返回**：真实安装跑 pnpm、常超 60 s 请求超时，所以结论靠
-  /// [pluginJobStatus] 轮询（与 `session.projections` 同一种节奏）。
-  Future<String?> installPlugin(String spec) async {
-    if (!_pluginsAvailable) return null;
-    try {
-      return await _writes.installPlugin(
-        spec: spec,
-        requestId: newRequestId('plug'),
-      );
-    } catch (error) {
-      _recordError('发起插件任务失败', error);
-      return null;
-    }
-  }
-
-  /// 卸载一个**包**（`plugin.remove`，按包名）。形状与安装相同。
-  Future<String?> removePluginBundle(String name) async {
-    if (!_pluginsAvailable) return null;
-    try {
-      return await _writes.removePlugin(
-        name: name,
-        requestId: newRequestId('plug'),
-      );
-    } catch (error) {
-      _recordError('发起插件任务失败', error);
-      return null;
-    }
-  }
-
-  /// 问一次任务状态（`plugin.installStatus`）。失败原因在 [lastError]。
-  Future<PluginJob?> pluginJobStatus(String requestId) async {
-    try {
-      return await _reads.pluginJobStatus(requestId: requestId);
-    } catch (error) {
-      _recordError('读取插件任务状态失败', error);
-      return null;
-    }
-  }
-
-  /// 取消一次安装（`plugin.cancelInstall`）。回宿主的三档状态（原样）。
-  Future<String?> cancelPluginInstall(String requestId) async {
-    try {
-      return await _writes.cancelPluginInstall(requestId: requestId);
-    } catch (error) {
-      _recordError('取消安装失败', error);
-      return null;
-    }
-  }
+  bool get pluginsAvailable => pluginCenter.pluginsAvailable;
+  bool get pluginConfigsAvailable => pluginCenter.configsAvailable;
+  List<PluginRow> get plugins => pluginCenter.plugins;
+  bool get pluginsLoaded => pluginCenter.loaded;
+  bool get pluginsLoading => pluginCenter.loading;
+  String? get pluginsFailure => pluginCenter.failure;
+  List<PluginBundle> get pluginBundles => pluginCenter.bundles;
 
   // ---- `@` 候选（`refs.files` / `refs.sessions`，只读）----
 

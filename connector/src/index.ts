@@ -72,6 +72,7 @@ import {
   attachmentsAvailable,
   changesAvailable,
   filesAvailable,
+  pluginConfigsAvailable,
   pluginsAvailable,
   readCaps,
   referencesAvailable,
@@ -83,8 +84,9 @@ import { createSubagentsPort } from './dsh/subagents.js'
 import type { SubagentRuntime } from '@deepseek-ai/dsh-subagent'
 import { createProjectionsPort } from './dsh/projections.js'
 import { createSkillCatalogPort } from './dsh/skills.js'
-import { createSettingsPort } from './dsh/settings.js'
+import { createSettingsConfigPort, createSettingsPort } from './dsh/settings.js'
 import { createSettingsFace } from './dsh/settings-face.js'
+import { createBuiltinConfigsFace } from './dsh/builtin-configs.js'
 import { hostDshVersion } from './dsh/host-version.js'
 import type { SettingsForms } from '@deepseek-ai/dsh-settings'
 import { registerTrajectoryProjection } from './dsh/trajectory.js'
@@ -1225,6 +1227,13 @@ function buildSteps(assembly: Assembly): LifecycleStep[] {
           // 安装面与清单/启停**同一份服务**，但需要宿主的事件订阅（阶段 + 日志），
           // 所以单独建一个面。它自己也走 `ctx.get('pluginManager')`。
           handlerDeps.pluginInstall = createPluginInstallFace(ctx)
+        }
+
+        // 官方内置插件配置：pluginManager + settings 都在才挂（与 caps.pluginConfigs 同判据）。
+        if (pluginConfigsAvailable(ctx) && settingsService !== undefined) {
+          handlerDeps.builtinConfigs = createBuiltinConfigsFace(
+            createSettingsConfigPort(settingsService),
+          )
         }
 
         /**

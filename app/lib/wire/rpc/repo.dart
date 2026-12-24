@@ -76,6 +76,7 @@ WireReading<RepoInfo> readRepoInfo(Object? result) =>
         filesAvailable: caps['files'] == true,
         changesAvailable: caps['changes'] == true,
         pluginsAvailable: caps['plugins'] == true,
+        pluginConfigsAvailable: caps['pluginConfigs'] == true,
         // `caps.skills`：技能目录（`skill.catalog`）。**缺失 = 没有技能段**
         // （老连接器不会有这个键），与 `files` / `changes` 同一条口径。
         skillsAvailable: caps['skills'] == true,

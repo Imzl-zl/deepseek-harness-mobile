@@ -111,6 +111,9 @@ const SAMPLED_METHODS = [
   'plugin.list',
   'plugin.listBundles',
   'plugin.setEnabled',
+  'plugin.setBundleEnabled',
+  'plugin.builtinConfigs',
+  'plugin.saveBuiltinConfig',
   // Agent Teams 的开关（写）。**只有这一条 Team 方法** —— 任务板是投影，不占方法。
   'team.setEnabled',
   'plugin.install',
@@ -241,6 +244,19 @@ const SAMPLES: Record<SampledMethod, readonly WireSample[]> = {
   'plugin.list': [{}],
   'plugin.listBundles': [{}],
   'plugin.setEnabled': [{ params: { id: 'plugin-1', enabled: false } }],
+  'plugin.setBundleEnabled': [{ params: { name: 'dsh-mobile', enabled: false } }],
+  'plugin.builtinConfigs': [{}],
+  'plugin.saveBuiltinConfig': [
+    {
+      params: {
+        groupId: 'agent-loop',
+        sectionId: 'values',
+        ops: [{ path: ['maxParallelToolCalls'], value: 3 }],
+        expectedRevision: 0,
+      },
+      context: { requestId: 'cfg-1' },
+    },
+  ],
   // Team 开关：应答是空对象（真值在 `agentTeam` 投影里，写完由手机重读）。
   // 两种档位各收一条 —— 同一份形状，但"关"这条能证明我们没在连接器里自作主张不回包。
   'team.setEnabled': [

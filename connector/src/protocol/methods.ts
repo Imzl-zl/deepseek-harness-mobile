@@ -149,6 +149,11 @@ export const METHODS = [
   // `packages/boot/plugin-manager/src/index.ts:463`。
   'plugin.listBundles',
   'plugin.setEnabled',
+  // bundle 级启停（rc5 `setBundleEnabled`）：官方可选 bundle 的开关。
+  'plugin.setBundleEnabled',
+  // 官方内置插件配置：显式 registry 的读 / 写（ADR-0415）。
+  'plugin.builtinConfigs',
+  'plugin.saveBuiltinConfig',
   // 安装 / 卸载 / 取消 / 看进度（`packages/boot/plugin-manager/src/index.ts:835,972,982,999`）。
   // **发起即返回 + 轮询**：宿主这两个方法会跑 pnpm 并等它结束，远超 §10 的 60 s 请求超时。
   // `requestId` 就是幂等键（与宿主按 requestId 记控制块同一个 id）。
@@ -268,6 +273,10 @@ export const IDEMPOTENT_METHODS: ReadonlySet<MethodName> = new Set([
   // 启停插件是用户指令：重发不该把同一行的 profile patch 写两遍 / 热重载两轮。
   // 它天然按目标态幂等（同一个 `enabled` 落到同一个终态），键仍由这里强制。
   'plugin.setEnabled',
+  // bundle 启停与行级启停同一个口径：按目标态幂等，键仍强制。
+  'plugin.setBundleEnabled',
+  // 内置配置保存是用户指令（一次 mutate 可能改多个字段）：键强制。
+  'plugin.saveBuiltinConfig',
   // Team 开关是用户指令：重发不该落两条 `team/mode`（宿主自己按"当前值是否相同"收束，
   // `agent-team/src/index.ts:116` 只在档位变了才 append；指令层不靠它兜，键仍由这里强制）。
   'team.setEnabled',

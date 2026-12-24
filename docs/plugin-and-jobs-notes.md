@@ -187,10 +187,16 @@
 | **配置读写** | 支持，但**不在 pluginManager** | `settings.describe` `packages/api/settings-controller/src/index.ts:97-105`、`settings.update` `:115-122`、`settings.replace` `:132-139`、`settings.mutate` `:151-158`、`settings.openSettingsDocument` `:166-185` | `ctx.configForms.get(ns)` `packages/client/ui-settings/src/client/config-form.ts:293-302`；`mutate(ops, expectedRevision)` `:134-153` |
 
 **手机侧已接线的**：清单（`plugin.list`，宿主 `listPlugins:439`）、包清单
-（`plugin.listBundles`，宿主 `:463`，带 `rows[].entryId` 供界面把行挂到包下面）、
-行级启停（`plugin.setEnabled`，宿主 `:796`）、
+（`plugin.listBundles`，宿主 `:463`，带 `rows[].entryId` 供界面把行挂到包下面；rc5 起另透
+`official` / `optional` / `meta` / `description`）、
+行级启停（`plugin.setEnabled`，宿主 `:796`）、**bundle 级启停**（`plugin.setBundleEnabled`，
+宿主 `setBundleEnabled:1025-1031`，回读真值）、
 安装 / 取消 / 状态（`plugin.install` / `plugin.cancelInstall` / `plugin.installStatus`，
 宿主 `:835` / `:982` / `:972`）与卸载（`plugin.remove`，宿主 `:999`）。
+**官方内置插件配置**（rc5）：`plugin.builtinConfigs` / `plugin.saveBuiltinConfig`，由
+`connector/src/dsh/builtin-configs.ts` 的显式 registry 选择 Agent Loop / Shell / Subagent
+三组；能力位 `caps.pluginConfigs`。见 `docs/plugin-center-capability-matrix.md` 与
+`docs/adr/0415-plugin-center-vertical-slice.md`。
 **卸载按钮在每个装着的包上都给**：`removable` 不拿来隐藏它，判定在 `removeBundle`
 （宿主拒绝时是 `not-removable`，原话照显示）—— 取舍见
 `docs/adr/0271-plugin-page-owns-the-delete.md`。
@@ -206,9 +212,9 @@
 不该由一个已配对设备发起 —— 这是我们的政策，判据在
 `connector/src/dsh/plugin-install.ts` 的 `installableFromPhone`。
 
-**仍未接**：升级（`updateBundle:677` + `listVersions:626`）与 bundle 级启停
-（`setBundleEnabled:814`，会连带改一串行）；安装时"批准 pnpm 构建脚本"
-（`approvedBuilds`）没有手机入口，宿主要求显式批准时只会体现在失败原文里。
+**仍未接**：升级（`updateBundle:677` + `listVersions:626`）、on-demand 官方 bundle 的安装入口、
+安装时"批准 pnpm 构建脚本"（`approvedBuilds`）没有手机入口（宿主要求显式批准时只会体现在
+失败原文里）；**插件市场 / 发现**也没有入口（缺真实可用的安装 + 更新闭环，留到下一片）。
 另：`packages/host/plugin-inventory/src/index.ts:70` 的 `list()` **没有 `@Remote`**，
 不是方法面 —— 方法面全在 `pluginManager` 上。
 
@@ -539,3 +545,17 @@ Plugins 页把三个「插件自带配置」的位置留出来，注册方拿到
 3. **给插件作者一条正路**：字段声明 `.volatile()` 并写 `description`，就自动进入手机端表单 —— 把"能不能在手机上配"变成插件作者的一个显式选择，而不是我们逐个人肉适配。
 
 > 这条与设计文档 §12 的结论一致，并补上了 schema 机制与限制的源码证据。
+
+## D. 插件中心（0.3.0-rc.5 竖切）的边界
+
+- **官方内置配置**是第二类东西：由 `connector/src/dsh/builtin-configs.ts` 的显式 registry
+  选 namespace 与字段（首片 Agent Loop / Shell / Subagent），不是按 Schemastery schema 猜。
+  完整矩阵（含 Web Search/Fetch、CUA 的 rc5 字段与「本片不做」）见
+  `docs/plugin-center-capability-matrix.md`。
+- **官方可选 bundle** = `BundleInfo.official && optional`（rc5 实测 19 条）。on-demand 的 2 条
+  （Claude Code / Codex）与 base 组合不进这一组。bundle 级启停走 `plugin.setBundleEnabled`。
+- **已安装页**三段：内置插件配置 → 官方实验与可选 → 其他已安装包。官方组默认折叠但
+  **已启用项固定露出**；行主体 push 详情，行尾开关是另一个独立命中区（原型量测见
+  `docs/prototypes/plugin-center/measure-results.json` 与 ADR-0415）。
+- **非目标**：插件市场 / 发现、升级、on-demand 安装、approvedBuilds、Web Search/Fetch 与 CUA
+  页面、第三方插件任意页（ADR-0009 不变）。

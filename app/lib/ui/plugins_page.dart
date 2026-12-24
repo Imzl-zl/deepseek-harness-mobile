@@ -1,40 +1,12 @@
-/// 插件页：**按包分组的清单 + 行级启停 + 包级卸载**（契约 §5.7）。
+/// 「插件」页：已安装的移动端信息架构（ADR-0415）。
 ///
-/// ## 为什么按包分组，而不是"插件一段、包一段"
+/// 三段顺序是原型量测后的选择：
+/// 1. **内置插件配置** —— 官方 registry 的 Agent 循环 / 终端 / 子智能体；
+/// 2. **官方实验与可选** —— `official && optional` 的 bundle，默认折叠但**已启用项固定露出**；
+/// 3. **其他已安装包** —— `installed && !official` 的第三方包。
 ///
-/// 卸载只按**包名**走（宿主 `removeBundle(name)`），而一个包可以带来多行 ——
-/// "这个插件属于哪个可卸载的包"是用户点卸载之前唯一要回答的问题。
-/// 分成两段列表时，那个答案要靠人自己去两个列表之间对照，卸载按钮也就落在了
-/// 一个跟插件行毫无关系的地方（用户原话：「只能禁用、停用，没有删除？我想删除咋办」）。
-///
-/// 分组用的是**宿主给的对应关系**：`plugin.listBundles` 的 `rows[].entryId`
-/// （`BundleInfo.rows`，`plugin-manager/src/types.ts:61-70`）。按 `moduleName` 猜
-/// 就是第二份判据。没有归属的插件行单独一段（内建模板配的行不来自任何包）。
-///
-/// ## 卸载按钮**不按 `removable` 隐藏**
-///
-/// `removable` 只是宿主的一句预告，真正的判定在 `removeBundle` 里
-/// （`plugin-manager/src/index.ts:1039` 抛 `not-removable`）。手机上的那一下是
-/// **用户的决定**：他自己装的东西，卸出问题也是他自己收拾。所以按钮一直在，
-/// 被拒时把电脑侧的原话显示出来（`ManagementError.code` 已经是人话）。
-/// 取舍见 `.agents/notes/implemented/2026-11-01-plugin-page-owns-the-delete.md`。
-///
-/// ## 安装 / 卸载：发起即返回 + 轮询
-///
-/// 它们动的是电脑侧 profile 的 `package.json` 与 `pnpm-lock`，**跑的是 pnpm** ——
-/// 一次真实安装常超契约 §10 的 60 s 请求超时。所以形状是
-/// `plugin.install` / `plugin.remove` 立刻回一个任务 id，页面每 [kPluginJobPoll]
-/// 问一次 `plugin.installStatus`。进度卡钉在页面顶部（不随列表滚走），
-/// **有一句话结论的地方在屏幕中央**（[DshCenterNotice]）——
-/// 列表可以滚，用户此刻在看哪儿说不准。
-///
-/// ## 三态与"能不能改"
-///
-/// - 老连接器（没有 `caps.plugins`）⇒ 一句话说清"这台电脑没有插件服务"，
-///   **不发请求**（`AppModel.refreshPlugins` 自己早退）。
-/// - 读失败 ⇒ 显示电脑侧给的原因 + 重试，不摆空列表冒充"一个插件都没有"。
-/// - 每一行的开关**只在宿主给了 `patchId` 时才可点**（`PluginRow.canToggle`）：
-///   不可点的行把原因写在下面（"只能在电脑上改"），而不是让用户点一个必然失败的开关。
+/// 列表只做扫描与进入：行主体是「打开详情」按钮，右侧开关是另一个独立命中区。
+/// 安装 / 卸载仍沿用「发起即返回 + 轮询」；进度卡钉在页顶。
 library;
 
 import 'dart:async';
@@ -42,15 +14,16 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../data/app_model.dart';
+import '../model/builtin_config.dart';
 import '../model/plugins.dart';
 import '../theme/dsh_colors.dart';
-import '../theme/dsh_icons.dart';
-import '../theme/dsh_theme.dart';
 import 'dsh_app_bar.dart';
 import 'dsh_center_notice.dart';
-import 'dsh_switch.dart';
+import 'plugin_builtin_detail_page.dart';
+import 'plugin_bundle_detail_page.dart';
+import 'plugin_center_widgets.dart';
 
-/// 页面入口：进页拉一次清单，之后听 `AppModel`（**页面自己不发读请求**）。
+/// 页面入口：进页拉一次清单，之后听 `AppModel`（页面自己不发读请求）。
 class PluginsPageHost extends StatefulWidget {
   const PluginsPageHost({super.key, required this.app});
 
@@ -60,70 +33,72 @@ class PluginsPageHost extends StatefulWidget {
   State<PluginsPageHost> createState() => _PluginsPageHostState();
 }
 
-/// 轮询间隔（**通道层参数**：我们这条管道问一次"跑到哪了"的节奏）。
+/// 轮询间隔（通道层参数：问一次「跑到哪了」的节奏）。
 const Duration kPluginJobPoll = Duration(seconds: 1);
 
 class _PluginsPageHostState extends State<PluginsPageHost> {
-  /// 当前这一次安装/卸载任务（`null` = 没有）。
   PluginJob? _job;
   Timer? _poll;
+  bool _officialExpanded = false;
+  final Set<String> _togglingBundles = <String>{};
+  final Set<String> _togglingRows = <String>{};
 
   @override
   void initState() {
     super.initState();
-    // 没有能力位时 `refreshPlugins` 自己早退 —— 一次请求都不发。
-    unawaited(widget.app.refreshPlugins());
+    _reload();
   }
 
   @override
   void dispose() {
     _poll?.cancel();
-    // 居中提示是 overlay 级的静态状态：页面拆了必须收掉，否则它会在别的页面上飘。
     DshCenterNotice.dismiss();
     super.dispose();
   }
 
-  /// 起一个任务并按 [kPluginJobPoll] 轮询到它有结论。
-  Future<void> _startJob(Future<String?> Function() start) async {
+  void _reload() {
+    final center = widget.app.pluginCenter;
+    unawaited(center.refresh());
+    if (center.configsAvailable) unawaited(center.refreshBuiltinConfigs());
+  }
+
+  Future<bool> _startJob(Future<String?> Function() start) async {
     final requestId = await start();
-    if (!mounted) return;
+    if (!mounted) return false;
     if (requestId == null) {
-      _notify(widget.app.lastError?.message ?? '发起失败', error: true);
-      return;
+      _notify(widget.app.pluginCenter.lastError ?? '发起失败', error: true);
+      return false;
     }
     setState(() => _job = null);
     unawaited(_pollJob(requestId));
+    return true;
   }
 
   Future<void> _pollJob(String requestId) async {
-    final job = await widget.app.pluginJobStatus(requestId);
+    final center = widget.app.pluginCenter;
+    final job = await center.pluginJobStatus(requestId);
     if (!mounted) return;
     setState(() => _job = job);
     if (job == null || !job.running) {
       _poll?.cancel();
-      // 有结论就重读一次清单：安装/卸载之后"装了哪些、开着哪些"已经变了。
-      if (job != null && job.done) unawaited(widget.app.refreshPlugins());
+      if (job != null && job.done) _reload();
       return;
     }
     _poll?.cancel();
     _poll = Timer(kPluginJobPoll, () => unawaited(_pollJob(requestId)));
   }
 
-  /// 安装对话框：**一次明确确认**（会跑 pnpm、可能几十秒到几分钟）。
   Future<void> _askInstall() async {
-    // 输入框的 controller 归对话框自己所有（在它 `dispose` 里释放）——
-    // 在这里 dispose 会落在路由还在退场的那一拍上（Flutter 会报"用了已释放的对象"）。
     final spec = await showDialog<String>(
       context: context,
       builder: (_) => const _InstallDialog(),
     );
     final value = (spec ?? '').trim();
     if (value.isEmpty) return;
-    await _startJob(() => widget.app.installPlugin(value));
+    await _startJob(() => widget.app.pluginCenter.installPlugin(value));
   }
 
-  /// 卸载确认（不可逆；**需要 `installed`，不看 `removable`** —— 见文件头）。
-  Future<void> _askRemove(PluginBundle bundle) async {
+  Future<bool> _askRemove(PluginBundle bundle) async {
     final c = context.dshColors;
     final confirmed = await showDialog<bool>(
       context: context,
@@ -149,36 +124,85 @@ class _PluginsPageHostState extends State<PluginsPageHost> {
         ],
       ),
     );
-    if (confirmed != true) return;
-    await _startJob(() => widget.app.removePluginBundle(bundle.name));
+    if (confirmed != true) return false;
+    return _startJob(
+      () => widget.app.pluginCenter.removePluginBundle(bundle.name),
+    );
   }
 
-  /// 取消（宿主三档原样回：`cancelled` / `too-late` / `not-running`）。
   Future<void> _cancelJob(String requestId) async {
-    final status = await widget.app.cancelPluginInstall(requestId);
+    final center = widget.app.pluginCenter;
+    final status = await center.cancelPluginInstall(requestId);
     if (!mounted) return;
     _notify(switch (status) {
       'cancelled' => '已取消（文件已还原）',
       'too-late' => '太晚了：电脑侧已经进入应用阶段',
       'not-running' => '这次任务已经不在跑了',
-      null => widget.app.lastError?.message ?? '取消失败',
+      null => center.lastError ?? '取消失败',
       _ => '电脑侧回了未知状态：$status',
     }, error: status != 'cancelled');
   }
 
-  Future<void> _toggle(PluginRow row, bool enabled) async {
-    final outcome = await widget.app.setPluginEnabled(row.entryId, enabled);
+  Future<void> _toggleBundle(PluginBundle bundle, bool enabled) async {
+    if (_togglingBundles.contains(bundle.name)) return;
+    setState(() => _togglingBundles.add(bundle.name));
+    final center = widget.app.pluginCenter;
+    final outcome = await center.setBundleEnabled(bundle.name, enabled);
     if (!mounted) return;
+    setState(() => _togglingBundles.remove(bundle.name));
     if (outcome == null) {
-      _notify(widget.app.lastError?.message ?? '启停失败', error: true);
+      _notify(center.lastError ?? '启停失败', error: true);
       return;
     }
-    // `applied` 的结论 row.notice 是空串：开关本身就在用户手指下面，不用再弹。
-    if (outcome.notice.isEmpty) return;
-    _notify(outcome.notice, error: outcome.application == 'failed');
+    if (outcome.notice.isNotEmpty) {
+      _notify(outcome.notice, error: outcome.application == 'failed');
+    }
   }
 
-  /// 一句话结论 —— **屏幕中央**（列表可以滚，用户在看哪儿说不准）。
+  Future<void> _toggleRow(PluginRow row, bool enabled) async {
+    if (_togglingRows.contains(row.entryId)) return;
+    setState(() => _togglingRows.add(row.entryId));
+    final center = widget.app.pluginCenter;
+    final outcome = await center.setPluginEnabled(row.entryId, enabled);
+    if (!mounted) return;
+    setState(() => _togglingRows.remove(row.entryId));
+    if (outcome == null) {
+      _notify(center.lastError ?? '启停失败', error: true);
+      return;
+    }
+    if (outcome.notice.isNotEmpty) {
+      _notify(outcome.notice, error: outcome.application == 'failed');
+    }
+  }
+
+  Future<void> _openBuiltin(BuiltinConfigGroup group) async {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => PluginBuiltinDetailPage(
+          app: widget.app,
+          groupId: group.id,
+          title: group.title,
+        ),
+      ),
+    );
+    if (!mounted) return;
+    unawaited(widget.app.pluginCenter.refreshBuiltinConfigs());
+  }
+
+  Future<void> _openBundle(PluginBundle bundle) async {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => PluginBundleDetailPage(
+          app: widget.app,
+          bundleName: bundle.name,
+          onRemove: _askRemove,
+        ),
+      ),
+    );
+    if (!mounted) return;
+    unawaited(widget.app.pluginCenter.refresh());
+  }
+
   void _notify(String message, {bool error = false}) =>
       DshCenterNotice.show(context, message, error: error);
 
@@ -213,7 +237,7 @@ class _PluginsPageHostState extends State<PluginsPageHost> {
             DshAppBarButton(
               icon: 'refresh',
               tooltip: '重新读取',
-              onPressed: () => unawaited(widget.app.refreshPlugins()),
+              onPressed: _reload,
             ),
           ],
         ],
@@ -224,11 +248,10 @@ class _PluginsPageHostState extends State<PluginsPageHost> {
           final job = _job;
           return Column(
             children: [
-              // 进度卡**钉在顶部**：它会自己变（阶段 / 日志），不该被滚走。
               if (job != null)
                 Padding(
                   padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-                  child: _JobCard(
+                  child: PluginJobCard(
                     job: job,
                     onCancel: job.running
                         ? () => unawaited(_cancelJob(job.requestId))
@@ -238,7 +261,7 @@ class _PluginsPageHostState extends State<PluginsPageHost> {
                 ),
               Expanded(
                 child: ListView(
-                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
+                  padding: const EdgeInsets.fromLTRB(16, 10, 16, 32),
                   children: _body(context, widget.app),
                 ),
               ),
@@ -251,94 +274,243 @@ class _PluginsPageHostState extends State<PluginsPageHost> {
 
   List<Widget> _body(BuildContext context, AppModel app) {
     final c = context.dshColors;
+    final center = app.pluginCenter;
     if (!app.pluginsAvailable) {
       return const [
-        _Empty(
+        PluginNotice(
           icon: 'pluginPinwheel',
           title: '这台电脑没有插件服务',
           body: '连接器版本较旧，或者这台电脑没装 plugin-manager。',
         ),
       ];
     }
-    final failure = app.pluginsFailure;
-    if (failure != null) {
+    if (center.failure != null) {
       return [
-        _Empty(
+        PluginNotice(
           icon: 'warningTriangle',
           title: '读取失败',
-          body: failure,
+          body: center.failure,
           color: c.stateError,
-          action: TextButton(
-            onPressed: () => unawaited(app.refreshPlugins()),
-            child: const Text('重试'),
-          ),
+          action: TextButton(onPressed: _reload, child: const Text('重试')),
         ),
       ];
     }
-    if (!app.pluginsLoaded) {
+    if (!center.loaded) {
       return [
-        _Empty(
+        PluginNotice(
           icon: 'pluginPinwheel',
-          title: app.pluginsLoading ? '正在读取…' : '还没有读到插件清单',
+          title: center.loading ? '正在读取…' : '还没有读到插件清单',
           body: '点右上角刷新重试。',
-        ),
-      ];
-    }
-    final bundles = app.pluginBundles;
-    final plugins = app.plugins;
-    if (bundles.isEmpty && plugins.isEmpty) {
-      return const [
-        _Empty(
-          icon: 'pluginPinwheel',
-          title: '这台电脑没有可管理的插件。',
-          body: '装上插件后，这里按包列出它们的每一行。',
+          loading: center.loading,
         ),
       ];
     }
 
-    // **归属用宿主给的对应关系**：包声明的行 → 承载它的 entry。
-    final ownerOf = <String, String>{};
-    for (final bundle in bundles) {
-      for (final row in bundle.rows) {
-        if (row.entryId.isNotEmpty) ownerOf[row.entryId] = bundle.name;
-      }
-    }
-    final rowsOf = <String, List<PluginRow>>{};
-    final orphans = <PluginRow>[];
-    for (final row in plugins) {
-      final owner = ownerOf[row.entryId];
-      if (owner == null) {
-        orphans.add(row);
-      } else {
-        rowsOf.putIfAbsent(owner, () => <PluginRow>[]).add(row);
-      }
+    final builtin = center.builtinConfigs;
+    final official = center.bundles
+        .where((bundle) => bundle.official && bundle.optional)
+        .toList(growable: false);
+    final otherInstalled = center.bundles
+        .where((bundle) => bundle.installed && !bundle.official)
+        .toList(growable: false);
+    final ownedEntryIds = <String>{
+      for (final bundle in center.bundles)
+        for (final row in bundle.rows)
+          if (row.entryId.isNotEmpty) row.entryId,
+    };
+    final orphans = center.plugins
+        .where((row) => !ownedEntryIds.contains(row.entryId))
+        .toList(growable: false);
+    final enabledCount = official.where((bundle) => bundle.enabled).length;
+    final officialVisible = _officialExpanded
+        ? official
+        : official.where((bundle) => bundle.enabled).toList(growable: false);
+    final hasAnything =
+        builtin.isNotEmpty ||
+        center.builtinLoading ||
+        center.builtinFailure != null ||
+        official.isNotEmpty ||
+        otherInstalled.isNotEmpty ||
+        orphans.isNotEmpty;
+    if (!hasAnything) {
+      return const [
+        PluginNotice(
+          icon: 'pluginPinwheel',
+          title: '这台电脑没有可管理的插件。',
+          body: '装上插件后，这里按包列出它们；官方配置会单独成段。',
+        ),
+      ];
     }
 
     return [
-      if (bundles.isNotEmpty) ...[
-        _SectionLabel('${plugins.length} 个插件 · ${bundles.length} 个包'),
-        for (final bundle in bundles)
-          _BundleCard(
-            bundle: bundle,
-            rows: rowsOf[bundle.name] ?? const <PluginRow>[],
-            onToggle: (row, enabled) => unawaited(_toggle(row, enabled)),
-            // **装着的包都有卸载**（不看 `removable`）：没装的本来就没得卸。
-            onRemove: bundle.installed
-                ? () => unawaited(_askRemove(bundle))
-                : null,
+      if (app.pluginConfigsAvailable) ...[
+        const PluginSectionHeader(title: '内置插件配置'),
+        if (center.builtinFailure != null && builtin.isEmpty)
+          PluginNotice(
+            icon: 'warningTriangle',
+            title: '官方配置读取失败',
+            body: center.builtinFailure,
+            color: c.stateError,
+            action: TextButton(
+              onPressed: () => unawaited(center.refreshBuiltinConfigs()),
+              child: const Text('重试'),
+            ),
+          )
+        else if (!center.builtinLoaded && center.builtinLoading)
+          const PluginNotice(
+            icon: 'settings',
+            title: '正在读取官方配置…',
+            loading: true,
+          )
+        else if (builtin.isNotEmpty)
+          PluginCard(
+            child: Column(
+              children: [
+                for (var i = 0; i < builtin.length; i++) ...[
+                  if (i > 0)
+                    Divider(
+                      height: 1,
+                      thickness: 0.5,
+                      indent: 54,
+                      endIndent: 8,
+                      color: c.borderL1,
+                    ),
+                  PluginNavRow(
+                    key: ValueKey<String>(
+                      'plugin-config-open-${builtin[i].id}',
+                    ),
+                    icon: _groupIcon(builtin[i].id),
+                    title: builtin[i].title,
+                    subtitle: builtin[i].summary,
+                    trailing: '${builtin[i].fieldCount} 项',
+                    onTap: () => unawaited(_openBuiltin(builtin[i])),
+                  ),
+                ],
+              ],
+            ),
           ),
       ],
-      if (orphans.isNotEmpty) ...[
-        const _SectionLabel('其他插件'),
-        for (final row in orphans)
-          _PluginCard(
-            row: row,
-            onToggle: (enabled) => unawaited(_toggle(row, enabled)),
+      if (official.isNotEmpty) ...[
+        PluginSectionHeader(
+          title: '官方实验与可选',
+          trailing: '已启用 $enabledCount / ${official.length}',
+        ),
+        PluginCard(
+          child: Column(
+            children: [
+              for (var i = 0; i < officialVisible.length; i++) ...[
+                if (i > 0)
+                  Divider(
+                    height: 1,
+                    thickness: 0.5,
+                    indent: 54,
+                    endIndent: 8,
+                    color: c.borderL1,
+                  ),
+                _bundleRow(officialVisible[i], icon: 'sparkle'),
+              ],
+              if (!_officialExpanded && enabledCount == 0)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(14, 8, 14, 10),
+                  child: Text(
+                    '还没有启用官方实验或可选功能。',
+                    style: TextStyle(fontSize: 12, color: c.labelTertiary),
+                  ),
+                ),
+            ],
           ),
+        ),
+        if (official.length > enabledCount)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton(
+              key: const ValueKey<String>('plugin-official-toggle'),
+              onPressed: () =>
+                  setState(() => _officialExpanded = !_officialExpanded),
+              child: Text(
+                _officialExpanded
+                    ? '收起（保留已启用项可见）'
+                    : '展开全部 ${official.length} 个',
+              ),
+            ),
+          ),
+      ],
+      if (otherInstalled.isNotEmpty || orphans.isNotEmpty) ...[
+        PluginSectionHeader(
+          title: '其他已安装包',
+          trailing: otherInstalled.isEmpty
+              ? null
+              : '${otherInstalled.length} 个',
+        ),
+        if (otherInstalled.isNotEmpty)
+          PluginCard(
+            child: Column(
+              children: [
+                for (var i = 0; i < otherInstalled.length; i++) ...[
+                  if (i > 0)
+                    Divider(
+                      height: 1,
+                      thickness: 0.5,
+                      indent: 54,
+                      endIndent: 8,
+                      color: c.borderL1,
+                    ),
+                  _bundleRow(otherInstalled[i], icon: 'cordisPlugin'),
+                ],
+              ],
+            ),
+          ),
+        if (orphans.isNotEmpty) ...[
+          Padding(
+            padding: const EdgeInsets.fromLTRB(4, 2, 4, 6),
+            child: Text(
+              '未归属任何包的插件行（${orphans.length}）',
+              style: TextStyle(fontSize: 11.5, color: c.labelCaption),
+            ),
+          ),
+          PluginCard(
+            child: Column(
+              children: [
+                for (var i = 0; i < orphans.length; i++) ...[
+                  if (i > 0)
+                    Divider(
+                      height: 1,
+                      thickness: 0.5,
+                      indent: 18,
+                      endIndent: 8,
+                      color: c.borderL1,
+                    ),
+                  PluginRowToggle(
+                    row: orphans[i],
+                    toggling: _togglingRows.contains(orphans[i].entryId),
+                    onToggle: (next) => unawaited(_toggleRow(orphans[i], next)),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ],
       ],
     ];
   }
+
+  Widget _bundleRow(PluginBundle bundle, {required String icon}) {
+    return PluginBundleTile(
+      bundle: bundle,
+      icon: icon,
+      toggling: _togglingBundles.contains(bundle.name),
+      onOpen: () => unawaited(_openBundle(bundle)),
+      onToggle: (next) => unawaited(_toggleBundle(bundle, next)),
+    );
+  }
 }
+
+String _groupIcon(String id) => switch (id) {
+  'agent-loop' => 'slidersTwo',
+  'shell' => 'code',
+  'subagent' => 'users',
+  _ => 'settings',
+};
 
 /// 安装对话框（自己持有输入框 controller，自己释放）。
 class _InstallDialog extends StatefulWidget {
@@ -377,7 +549,7 @@ class _InstallDialogState extends State<_InstallDialog> {
           ),
           const SizedBox(height: 12),
           const Text(
-            '只收包名 / 版本 / git 地址；**不能是电脑上的本地路径**（那条只能在电脑上做）。\n'
+            '只收包名 / 版本 / git 地址；不能是电脑上的本地路径（那条只能在电脑上做）。\n'
             '电脑侧会跑 pnpm（可能要几分钟）。装不上时电脑侧的原话会显示出来。',
             style: TextStyle(fontSize: 12, height: 1.5),
           ),
@@ -394,475 +566,6 @@ class _InstallDialogState extends State<_InstallDialog> {
           child: const Text('安装'),
         ),
       ],
-    );
-  }
-}
-
-/// 一段的标题（数量 / "其他插件"）。
-class _SectionLabel extends StatelessWidget {
-  const _SectionLabel(this.text);
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = context.dshColors;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(2, 2, 2, 8),
-      child: Text(
-        text,
-        style: TextStyle(
-          fontSize: 12,
-          fontWeight: FontWeight.w600,
-          color: c.labelSecondary,
-        ),
-      ),
-    );
-  }
-}
-
-/// 一个包的一张卡：包名 / 版本 / 状态 → 它的插件行 → 卸载。
-class _BundleCard extends StatelessWidget {
-  const _BundleCard({
-    required this.bundle,
-    required this.rows,
-    required this.onToggle,
-    required this.onRemove,
-  });
-
-  final PluginBundle bundle;
-
-  /// 这个包此刻在跑的插件行（空 = 包没启用，或它的行都被禁用了）。
-  final List<PluginRow> rows;
-
-  final void Function(PluginRow row, bool enabled) onToggle;
-  final VoidCallback? onRemove;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = context.dshColors;
-    final (statusText, statusColor) = bundle.installed
-        ? bundle.enabled
-              ? ('已启用', c.stateSuccess)
-              : ('已停用', c.labelCaption)
-        : ('未安装', c.labelTertiary);
-    return Container(
-      margin: const EdgeInsets.only(bottom: 12),
-      decoration: BoxDecoration(
-        color: c.layer1,
-        borderRadius: BorderRadius.circular(DshRadius.lg),
-        border: Border.all(color: c.borderL2, width: 0.7),
-        boxShadow: c.cardShadows,
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(14, 12, 14, 10),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Flexible(
-                            child: Text(
-                              bundle.shortName,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontSize: 15,
-                                fontWeight: FontWeight.w600,
-                                color: c.labelPrimary,
-                              ),
-                            ),
-                          ),
-                          if (bundle.version.isNotEmpty) ...[
-                            const SizedBox(width: 6),
-                            _Chip(text: 'v${bundle.version}'),
-                          ],
-                        ],
-                      ),
-                      // 完整包名只在**与短名不同**时画第二行 —— 没有 scope 的包
-                      // 本来就是同一个词，再画一遍是同一件事两个位置。
-                      if (bundle.shortName != bundle.name)
-                        Padding(
-                          padding: const EdgeInsets.only(top: 2),
-                          child: Text(
-                            bundle.name,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 11,
-                              color: c.labelCaption,
-                            ),
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 8),
-                _StatusChip(text: statusText, color: statusColor),
-              ],
-            ),
-          ),
-          if (rows.isEmpty)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(14, 0, 14, 10),
-              child: Text(
-                bundle.enabled ? '这个包没有在跑的插件行。' : '启用这个包之后，它带来的插件行会出现在这里。',
-                style: TextStyle(fontSize: 12, color: c.labelTertiary),
-              ),
-            )
-          else
-            for (final row in rows) ...[
-              Divider(height: 1, indent: 14, endIndent: 14, color: c.border()),
-              _PluginLine(
-                row: row,
-                onToggle: (enabled) => onToggle(row, enabled),
-              ),
-            ],
-          if (onRemove != null)
-            Align(
-              alignment: Alignment.centerRight,
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(8, 2, 8, 4),
-                child: TextButton.icon(
-                  key: ValueKey<String>('plugin-remove-${bundle.name}'),
-                  onPressed: onRemove,
-                  icon: DshIcon('trash', size: 16, color: c.stateError),
-                  label: Text(
-                    '卸载',
-                    style: TextStyle(fontSize: 13, color: c.stateError),
-                  ),
-                ),
-              ),
-            ),
-        ],
-      ),
-    );
-  }
-}
-
-/// 不属于任何包的插件行（内建模板配的那些）单独一张卡。
-class _PluginCard extends StatelessWidget {
-  const _PluginCard({required this.row, required this.onToggle});
-
-  final PluginRow row;
-  final ValueChanged<bool> onToggle;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = context.dshColors;
-    return Container(
-      margin: const EdgeInsets.only(bottom: 12),
-      decoration: BoxDecoration(
-        color: c.layer1,
-        borderRadius: BorderRadius.circular(DshRadius.lg),
-        border: Border.all(color: c.borderL2, width: 0.7),
-        boxShadow: c.cardShadows,
-      ),
-      child: _PluginLine(row: row, onToggle: onToggle),
-    );
-  }
-}
-
-/// 一行插件：状态点 + 展示名（+ 模块名 / 只读原因）+ 开关。
-class _PluginLine extends StatelessWidget {
-  const _PluginLine({required this.row, required this.onToggle});
-
-  final PluginRow row;
-  final ValueChanged<bool> onToggle;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = context.dshColors;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(14, 10, 10, 10),
-      child: Row(
-        children: [
-          _PhaseDot(phase: row.fiberPhase, enabled: row.enabled),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  row.displayName,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: 13.5, color: c.labelPrimary),
-                ),
-                // 模块名只在**与展示名不同**时画第二行 —— 没有 `meta.title` 的行
-                // 本来就用模块名当标题，再画一遍是同一句话两个位置。
-                if (row.moduleName.isNotEmpty &&
-                    row.moduleName != row.displayName)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 2),
-                    child: Text(
-                      row.moduleName,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 11, color: c.labelCaption),
-                    ),
-                  ),
-                if (!row.canToggle && row.readOnlyHint.isNotEmpty)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 2),
-                    child: Text(
-                      row.readOnlyHint,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 11, color: c.labelTertiary),
-                    ),
-                  ),
-              ],
-            ),
-          ),
-          // 开关用项目基线那一枚（原型 `.settings-toggle`），与设置页同一枚 ——
-          // 原来这里是 Material 的 `Switch`，比行里的 13px 文案大一圈。
-          DshSwitch(
-            key: ValueKey<String>('plugin-switch-${row.entryId}'),
-            checked: row.enabled,
-            label: row.entryId,
-            // **不可改的行给 `enabled: false`**（禁用态）：点一个必然失败的开关比没有更糟。
-            enabled: row.canToggle,
-            onChanged: (next) => onToggle(next),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// 运行时状态点（宿主的 `fiberPhase`）：在跑 / 出错 / 过渡 / 已停。
-class _PhaseDot extends StatelessWidget {
-  const _PhaseDot({required this.phase, required this.enabled});
-
-  final String phase;
-  final bool enabled;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = context.dshColors;
-    final color = !enabled
-        ? c.stateIdle
-        : switch (phase) {
-            'active' => c.stateSuccess,
-            'failed' => c.stateError,
-            'pending' || 'loading' || 'unloading' => c.stateWarn,
-            _ => c.stateIdle,
-          };
-    return Container(
-      width: 7,
-      height: 7,
-      decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-    );
-  }
-}
-
-/// 小胶囊（版本 / 状态）。
-class _Chip extends StatelessWidget {
-  const _Chip({required this.text});
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = context.dshColors;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-      decoration: BoxDecoration(
-        color: c.layer2,
-        borderRadius: BorderRadius.circular(DshRadius.xs),
-      ),
-      child: Text(text, style: TextStyle(fontSize: 11, color: c.labelCaption)),
-    );
-  }
-}
-
-/// 带颜色的状态胶囊（已启用 / 已停用 / 未安装）。
-class _StatusChip extends StatelessWidget {
-  const _StatusChip({required this.text, required this.color});
-
-  final String text;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(DshRadius.xs),
-      ),
-      child: Text(
-        text,
-        style: TextStyle(
-          fontSize: 11,
-          color: color,
-          fontWeight: FontWeight.w500,
-        ),
-      ),
-    );
-  }
-}
-
-/// 一次安装/卸载的进度卡：一句话结论 + 阶段 + pnpm 输出尾部（可滚动）。
-class _JobCard extends StatelessWidget {
-  const _JobCard({
-    required this.job,
-    required this.onCancel,
-    required this.onDismiss,
-  });
-
-  final PluginJob job;
-  final VoidCallback? onCancel;
-  final VoidCallback onDismiss;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = context.dshColors;
-    final log = job.log.join('\n');
-    return Container(
-      key: const ValueKey<String>('plugin-job'),
-      padding: const EdgeInsets.fromLTRB(14, 10, 8, 10),
-      decoration: BoxDecoration(
-        color: c.layer2,
-        borderRadius: BorderRadius.circular(DshRadius.lg),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              if (job.running) ...[
-                const SizedBox(
-                  width: 12,
-                  height: 12,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                ),
-                const SizedBox(width: 8),
-              ],
-              Expanded(
-                child: Text(
-                  job.headline,
-                  style: TextStyle(fontSize: 12.5, color: c.labelPrimary),
-                ),
-              ),
-              if (job.running && onCancel != null)
-                TextButton(onPressed: onCancel, child: const Text('取消'))
-              else
-                TextButton(onPressed: onDismiss, child: const Text('关闭')),
-            ],
-          ),
-          if (job.bundle.isNotEmpty)
-            Text(
-              '${job.bundle}${job.version.isEmpty ? '' : ' v${job.version}'}',
-              style: TextStyle(fontSize: 11, color: c.labelCaption),
-            ),
-          if (log.isNotEmpty) ...[
-            const SizedBox(height: 8),
-            Container(
-              constraints: const BoxConstraints(maxHeight: 140),
-              padding: const EdgeInsets.all(8),
-              decoration: BoxDecoration(
-                color: c.bgBase,
-                borderRadius: BorderRadius.circular(DshRadius.sm),
-              ),
-              child: SingleChildScrollView(
-                child: Text(
-                  log,
-                  style: TextStyle(
-                    fontFamily: 'monospace',
-                    fontSize: 10.5,
-                    height: 15 / 10.5,
-                    color: c.labelSecondary,
-                  ),
-                ),
-              ),
-            ),
-            if (job.logTruncated)
-              Padding(
-                padding: const EdgeInsets.only(top: 4),
-                child: Text(
-                  '只显示输出的最后一段（完整日志在电脑上）。',
-                  style: TextStyle(fontSize: 10.5, color: c.labelCaption),
-                ),
-              ),
-          ],
-        ],
-      ),
-    );
-  }
-}
-
-/// 一句话 + 可选的出口（老连接器 / 读取中 / 读失败 / 空清单）。
-class _Empty extends StatelessWidget {
-  const _Empty({
-    required this.icon,
-    required this.title,
-    this.body,
-    this.color,
-    this.action,
-  });
-
-  final String icon;
-  final String title;
-  final String? body;
-  final Color? color;
-  final Widget? action;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = context.dshColors;
-    final body = this.body;
-    return Container(
-      padding: const EdgeInsets.fromLTRB(16, 18, 16, 18),
-      decoration: BoxDecoration(
-        color: c.layer1,
-        borderRadius: BorderRadius.circular(DshRadius.lg),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Padding(
-            padding: const EdgeInsets.only(top: 1),
-            child: DshIcon(icon, size: 18, color: color ?? c.labelSecondary),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  style: TextStyle(fontSize: 13.5, color: c.labelPrimary),
-                ),
-                if (body != null && body.isNotEmpty)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 4),
-                    child: Text(
-                      body,
-                      style: TextStyle(
-                        fontSize: 12,
-                        height: 1.45,
-                        color: c.labelSecondary,
-                      ),
-                    ),
-                  ),
-                if (action != null)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 6),
-                    child: action,
-                  ),
-              ],
-            ),
-          ),
-        ],
-      ),
     );
   }
 }

@@ -7,13 +7,12 @@
  * `PluginInventorySnapshot`）—— **它没有 `@Remote`**，不是方法面。
  * 真正的方法面在 `packages/boot/plugin-manager/src/index.ts`：`PluginManager`
  * （服务键 `pluginManager`，`super(ctx, 'pluginManager')` 在 `:333`）有 14 个 `@Remote`，
- * 这个文件透传其中三个：
+ * 这个文件透传四个（rc5 的 `:1025` 起有 `setBundleEnabled`，见 ADR-0415）：
  *
  * - `listPlugins(): Promise<PluginInfo[]>`（`:439`）
  * - `setPluginEnabled(id: PluginEntryId, enabled: boolean): Promise<ChangeResult>`（`:796`）
  * - `listBundles(): Promise<BundleInfo[]>`（`:463`）
- * - （bundle 级 `setBundleEnabled`（`:814`）**不做**：bundle 是"一层 patch"，
- *   手机上摆一道会连带改一堆行，风险面另议。）
+ * - `setBundleEnabled(name, enabled): Promise<ChangeResult>`（rc5 `:1025-1031`）
  *
  * 安装 / 卸载 / 取消 / 看进度在 `plugin-install.ts`（它们跑 pnpm，形状是发起即返回）。
  *
@@ -28,7 +27,7 @@
  * `string | {en, [locale]}`（`types.ts:44`），挑哪一档是**界面**的事（手机按自己的语言挑）。
  * 连接器翻译一遍就是第二份语言规则。
  *
- * **包的 `rows` 也过线**：`BundleInfo.rows` 里每行带 `entryId`（`types.ts:61-70`），
+ * **包的 `rows` 也过线**：`BundleInfo.rows` 里每行带 `entryId`（`types.ts:63-72`），
  * 手机据此把插件行挂到它所属的包下面 —— 少了它，手机只能按 `moduleName` 猜
  * "哪个插件属于哪个可卸载的包"，那就是第二份判据。
  *
@@ -49,6 +48,7 @@ interface PluginManagerService {
   listPlugins(): Promise<readonly unknown[]>
   listBundles(): Promise<readonly unknown[]>
   setPluginEnabled(id: string, enabled: boolean): Promise<unknown>
+  setBundleEnabled(name: string, enabled: boolean): Promise<unknown>
 }
 
 /** 给手机的一行插件。字段以 `PluginInfo` 为准（`plugin-manager/src/types.ts:55`）。 */
@@ -79,7 +79,7 @@ export interface PluginToggleResult {
 }
 
 /**
- * 手机眼里的一个**包**（宿主的 `BundleInfo`，`types.ts:84-138`）。
+ * 手机眼里的一个**包**（宿主的 `BundleInfo`，`types.ts:75-121`）。
  *
  * 与"插件行"是两个东西：一行是一个 Loader entry（可以单独启停），一个包可能带来多行。
  * **卸载只按包名**（宿主 `removeBundle(name)`），所以手机上要卸载就得有这份清单 ——
@@ -93,16 +93,24 @@ export interface BundleRow {
   installed: boolean
   /** 被 profile 选中（它的 patch 层生效）。 */
   enabled: boolean
+  /** 宿主说的「官方 bundle 目录成员」（rc5 的 `BundleInfo.official`，`types.ts:78`）。 */
+  official: boolean
+  /** 宿主说的「安装自带、可选开启」（rc5 的 `BundleInfo.optional`，`types.ts:106`）。 */
+  optional: boolean
+  /** 本地化展示信息（`meta.title` / `meta.description` 等，原样过线）。 */
+  meta?: unknown
+  /** 包 manifest 的原始 description（无翻译兜底）。 */
+  description?: string
   /** 宿主说能不能 `pnpm remove` 它。 */
   removable: boolean
   /** 这一层能不能在这里启停（宿主给了 `readOnlyReason` 就是不能）。 */
   readOnlyReason?: string
-  /** 这个包的 patch 声明了哪些行（宿主 `BundleInfo.rows`，`types.ts:61-70` 原样）。 */
+  /** 这个包的 patch 声明了哪些行（宿主 `BundleInfo.rows`，`types.ts:63-72` 原样）。 */
   rows: readonly BundleRowInfo[]
 }
 
 /**
- * 包声明的一行（宿主 `BundleRowInfo`，`types.ts:61-70`）。
+ * 包声明的一行（宿主 `BundleRowInfo`，`types.ts:63-72`）。
  *
  * `entryId` 是"这一行此刻由哪个 Loader entry 承载"（宿主只在**恰好一条活 entry**
  * 用这个 id 时给）—— 手机靠它把 `plugin.list` 的行挂到这个包下面，
@@ -121,6 +129,16 @@ export interface PluginsFace {
   list(): Promise<readonly PluginRow[]>
   listBundles(): Promise<readonly BundleRow[]>
   setEnabled(id: string, enabled: boolean): Promise<PluginToggleResult>
+  setBundleEnabled(name: string, enabled: boolean): Promise<BundleToggleResult>
+}
+
+/** 一次 bundle 级启停的回执（形状与 [PluginToggleResult] 同构，按包名而不是 entryId）。 */
+export interface BundleToggleResult {
+  name: string
+  /** **回读后的**真实状态（不是我们请求的值）。 */
+  enabled: boolean
+  application?: string
+  restartReason?: string
 }
 
 /**
@@ -204,6 +222,12 @@ export function createPluginsFace(ctx: Context): PluginsFace {  const managerOf 
             ...(typeof record['version'] === 'string' ? { version: record['version'] } : {}),
             installed: record['installed'] === true,
             enabled: record['enabled'] === true,
+            official: record['official'] === true,
+            optional: record['optional'] === true,
+            ...(record['meta'] === undefined ? {} : { meta: record['meta'] }),
+            ...(typeof record['description'] === 'string' && record['description'] !== ''
+              ? { description: record['description'] }
+              : {}),
             removable: record['removable'] === true,
             ...(typeof record['readOnlyReason'] === 'string'
               ? { readOnlyReason: record['readOnlyReason'] }
@@ -233,6 +257,30 @@ export function createPluginsFace(ctx: Context): PluginsFace {  const managerOf 
           : undefined
       return {
         name: typeof row?.['moduleName'] === 'string' ? (row['moduleName'] as string) : '',
+        enabled: row?.['enabled'] === true,
+        ...(typeof application === 'string' ? { application } : {}),
+        ...(typeof restartReason === 'string' ? { restartReason } : {}),
+      }
+    },
+
+    async setBundleEnabled(name, enabled) {
+      const change = await managerOf().setBundleEnabled(name, enabled)
+      const row = (await managerOf().listBundles()).find(
+        (item) =>
+          typeof item === 'object' &&
+          item !== null &&
+          (item as Record<string, unknown>)['name'] === name,
+      ) as Record<string, unknown> | undefined
+      const application =
+        typeof change === 'object' && change !== null
+          ? (change as Record<string, unknown>)['application']
+          : undefined
+      const restartReason =
+        typeof change === 'object' && change !== null
+          ? (change as Record<string, unknown>)['restartReason']
+          : undefined
+      return {
+        name,
         enabled: row?.['enabled'] === true,
         ...(typeof application === 'string' ? { application } : {}),
         ...(typeof restartReason === 'string' ? { restartReason } : {}),

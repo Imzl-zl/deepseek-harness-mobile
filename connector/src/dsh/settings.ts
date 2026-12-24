@@ -166,3 +166,54 @@ export function createSettingsPort(services: SettingsServices): SettingsPort {
     },
   }
 }
+
+/**
+ * 官方内置配置的专用设置口（`dsh/builtin-configs.ts` 用）。
+ *
+ * 与 [SettingsPort] 分开：那一个给「手机三行设置」，读面只有 `values`；
+ * 内置配置页要的是 describe 的 `value` / `base` / `user` 三档（覆盖标记与默认值），
+ * 并且要能用 `mutate` 的 `unset` 做「重置为默认」。两者都在
+ * `settings.describe({redactSecrets:true})` 这一条安全读路径上，不碰 credentials。
+ */
+export interface SettingsConfigView {
+  ns: string
+  revision: number
+  value: unknown
+  base: unknown
+  user: unknown
+}
+
+export interface SettingsConfigPathOp {
+  op: 'set' | 'unset'
+  path: readonly string[]
+  value?: unknown
+}
+
+export interface SettingsConfigPort {
+  describe(): readonly SettingsConfigView[]
+  mutate(
+    ns: string,
+    ops: readonly SettingsConfigPathOp[],
+    expectedRevision: number,
+  ): Promise<void>
+}
+
+export function createSettingsConfigPort(
+  settings: SettingsForms | undefined,
+): SettingsConfigPort {
+  if (settings === undefined) throw new ServiceUnavailableError('settings')
+  return {
+    describe() {
+      return settings.describe({ redactSecrets: true }).map((row) => ({
+        ns: String(row.ns),
+        revision: row.revision,
+        value: row.value,
+        base: row.base ?? {},
+        user: row.user ?? {},
+      }))
+    },
+    async mutate(ns, ops, expectedRevision) {
+      await settings.mutate(ns, ops as never, expectedRevision as never)
+    },
+  }
+}

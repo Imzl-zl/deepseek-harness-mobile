@@ -91,3 +91,6 @@ Date: 2026-10-24
   `app/lib/data/app_model.dart` 的 `installPlugin` / `removePluginBundle` /
   `pluginJobStatus` / `cancelPluginInstall`、`app/lib/ui/plugins_page.dart`（安装/卸载/任务卡）。
 - 契约：`docs/subsystems/remote-channel.md` §5.7 的五行；边界见 `docs/plugin-and-jobs-notes.md` §A.4。
+
+- 相关未做清单部分已被 [ADR-0415](0415-plugin-center-vertical-slice.md)
+  更新：bundle 级启停已接（官方可选与已安装包）；升级、approvedBuilds、安装源切换仍不做。

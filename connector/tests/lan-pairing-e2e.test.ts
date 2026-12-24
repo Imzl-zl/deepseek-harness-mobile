@@ -105,7 +105,7 @@ async function startLanChain(t: Cleanup): Promise<LanChain> {
     handlers: {
       caps: () => ({
         sessions: true, storage: true, approval: false, questions: false, jobs: false,
-        subagents: false, references: false, plugins: false, files: false, changes: false,
+        subagents: false, references: false, plugins: false, pluginConfigs: false, files: false, changes: false,
         settings: false, credentials: true, direct: true, team: false,
       }),
       aliasVersion: () => 1, sessions,

@@ -69,34 +69,56 @@ function hostCtx(
   overrides: { rows?: Record<string, unknown>[]; setThrows?: Error; application?: string } = {},
 ) {
   const rows = (overrides.rows ?? PLUGINS_FROM_HOST).map((row) => ({ ...row }))
+  const bundles = [
+    {
+      name: '@deepseek-ai/dsh-tool-bash',
+      version: '0.2.1',
+      installed: true,
+      enabled: true,
+      official: false,
+      optional: false,
+      meta: { title: { zh: 'Bash 工具' } },
+      description: 'Run shell commands',
+      removable: true,
+      rows: [
+        { rowId: 'bash', moduleName: '@deepseek-ai/dsh-tool-bash', entryId: 'entry-a' },
+        // 认不出（没有 `rowId`）的行丢掉：空串会让"它属于哪个包"变成猜谜。
+        { moduleName: '@deepseek-ai/dsh-broken' },
+      ],
+      overrides: [],
+    },
+    {
+      name: 'dsh-mobile-connector',
+      installed: true,
+      enabled: true,
+      official: false,
+      optional: false,
+      removable: false,
+      readOnlyReason: 'management-required',
+      rows: [],
+      overrides: [],
+    },
+    {
+      name: '@deepseek-ai/dsh-experimental-session-titles-bundle',
+      installed: false,
+      enabled: false,
+      official: true,
+      optional: true,
+      removable: false,
+      rows: [],
+      overrides: [],
+    },
+  ]
   return fakeCtx({
     pluginManager: {
       listPlugins: async () => rows,
       // 包清单（`listBundles:463`）：卸载按包名走，手机要先看见包。
-      listBundles: async () => [
-        {
-          name: '@deepseek-ai/dsh-tool-bash',
-          version: '0.2.1',
-          installed: true,
-          enabled: true,
-          removable: true,
-          rows: [
-            { rowId: 'bash', moduleName: '@deepseek-ai/dsh-tool-bash', entryId: 'entry-a' },
-            // 认不出（没有 `rowId`）的行丢掉：空串会让"它属于哪个包"变成猜谜。
-            { moduleName: '@deepseek-ai/dsh-broken' },
-          ],
-          overrides: [],
-        },
-        {
-          name: 'dsh-mobile-connector',
-          installed: true,
-          enabled: true,
-          removable: false,
-          readOnlyReason: 'management-required',
-          rows: [],
-          overrides: [],
-        },
-      ],
+      listBundles: async () => bundles,
+      setBundleEnabled: async (name: string, enabled: boolean) => {
+        const bundle = bundles.find((item) => item.name === name)
+        if (bundle !== undefined) bundle.enabled = enabled
+        return { changed: true, application: 'applied', stage: 'enable', target: name, enabled }
+      },
       setPluginEnabled: async (id: string, enabled: boolean) => {
         if (overrides.setThrows !== undefined) throw overrides.setThrows
         for (const row of rows) {
@@ -165,6 +187,10 @@ test('plugin.listBundles：只带手机用得上的字段（卸载按包名，re
         version: '0.2.1',
         installed: true,
         enabled: true,
+        official: false,
+        optional: false,
+        meta: { title: { zh: 'Bash 工具' } },
+        description: 'Run shell commands',
         removable: true,
         rows: [
           { rowId: 'bash', moduleName: '@deepseek-ai/dsh-tool-bash', entryId: 'entry-a' },
@@ -174,8 +200,19 @@ test('plugin.listBundles：只带手机用得上的字段（卸载按包名，re
         name: 'dsh-mobile-connector',
         installed: true,
         enabled: true,
+        official: false,
+        optional: false,
         removable: false,
         readOnlyReason: 'management-required',
+        rows: [],
+      },
+      {
+        name: '@deepseek-ai/dsh-experimental-session-titles-bundle',
+        installed: false,
+        enabled: false,
+        official: true,
+        optional: true,
+        removable: false,
         rows: [],
       },
     ],
@@ -263,4 +300,21 @@ test('caps.plugins 与两个方法同一个判据：服务在 ⇒ 都报；不�
   assert.equal(oldInfo.caps.plugins, false)
   assert.equal(oldInfo.methods.includes('plugin.list'), false)
   assert.equal(oldInfo.methods.includes('plugin.setEnabled'), false)
+})
+
+test('plugin.setBundleEnabled：回读后的 enabled 与宿主的 application；带幂等键', async () => {
+  const ctx = hostCtx()
+  const handlers = createHandlers({ ...depsWith(ctx), plugins: createPluginsFace(ctx) })
+  assert.equal(IDEMPOTENT_METHODS.has('plugin.setBundleEnabled'), true)
+  const reply = await createDispatcher(handlers).dispatch({
+    method: 'plugin.setBundleEnabled',
+    params: { name: '@deepseek-ai/dsh-experimental-session-titles-bundle', enabled: true },
+    requestId: 'plug-b1',
+  })
+  assert.equal(reply.ok, true)
+  assert.deepEqual(reply.ok === true ? reply.result : null, {
+    name: '@deepseek-ai/dsh-experimental-session-titles-bundle',
+    enabled: true,
+    application: 'applied',
+  })
 })

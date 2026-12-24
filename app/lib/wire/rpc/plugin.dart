@@ -27,6 +27,8 @@ library;
 
 import '../../core/plugin_inventory.dart';
 import '../../core/sync_client.dart';
+import '../../model/builtin_config.dart'
+    show BuiltinConfigGroup, BuiltinConfigOp;
 import '../../model/plugins.dart' show PluginBundle, PluginJob, PluginRow;
 import '../fields.dart';
 import '../reading.dart';
@@ -38,6 +40,9 @@ export '../reading.dart';
 const String _kList = 'plugin.list';
 const String _kBundles = 'plugin.listBundles';
 const String _kSetEnabled = 'plugin.setEnabled';
+const String _kSetBundleEnabled = 'plugin.setBundleEnabled';
+const String _kBuiltinConfigs = 'plugin.builtinConfigs';
+const String _kSaveBuiltinConfig = 'plugin.saveBuiltinConfig';
 const String _kInstall = 'plugin.install';
 const String _kRemove = 'plugin.remove';
 const String _kStatus = 'plugin.installStatus';
@@ -77,6 +82,45 @@ setPluginEnabled(
     'enabled': enabled,
   }, requestId: requestId);
   return valueOrReport(readPluginToggle(result), _kSetEnabled);
+}
+
+/// bundle 级启停：回**宿主重读后的真值**（`name` 是包名）。
+Future<({String name, bool enabled, String application, String restartReason})?>
+setPluginBundleEnabled(
+  SyncClient client, {
+  required String name,
+  required bool enabled,
+  required String requestId,
+}) async {
+  final result = await client.call<Object?>(_kSetBundleEnabled, {
+    'name': name,
+    'enabled': enabled,
+  }, requestId: requestId);
+  return valueOrReport(readPluginBundleToggle(result), _kSetBundleEnabled);
+}
+
+/// 读官方内置插件配置（显式 registry；`null` = 应答读不出）。
+Future<List<BuiltinConfigGroup>?> loadBuiltinConfigs(SyncClient client) async {
+  final result = await client.call<Object?>(_kBuiltinConfigs, const {});
+  return valueOrReport(readBuiltinConfigs(result), _kBuiltinConfigs);
+}
+
+/// 写一个官方内置配置段：ops 只含 registry 登记的字段路径。
+Future<BuiltinConfigGroup?> saveBuiltinConfig(
+  SyncClient client, {
+  required String groupId,
+  required String sectionId,
+  required List<BuiltinConfigOp> ops,
+  required int expectedRevision,
+  required String requestId,
+}) async {
+  final result = await client.call<Object?>(_kSaveBuiltinConfig, {
+    'groupId': groupId,
+    'sectionId': sectionId,
+    'ops': [for (final op in ops) op.toWire()],
+    'expectedRevision': expectedRevision,
+  }, requestId: requestId);
+  return valueOrReport(readBuiltinConfigSaved(result), _kSaveBuiltinConfig);
 }
 
 /// 发起一次安装（`{spec}`）。回任务 id（**同一个 id 就是幂等键**）。
@@ -157,6 +201,41 @@ readPluginToggle(Object? result) => readObject(_kSetEnabled, result, (fields) {
     restartReason: fields.optionalString('restartReason') ?? '',
   );
 });
+
+/// `plugin.setBundleEnabled` 的应答。`enabled` 是重读后的真值，缺了不能装成功。
+WireReading<
+  ({String name, bool enabled, String application, String restartReason})
+>
+readPluginBundleToggle(Object? result) =>
+    readObject(_kSetBundleEnabled, result, (fields) {
+      return (
+        name: fields.requireNonEmptyString('name'),
+        enabled: fields.requireBool('enabled'),
+        application: fields.optionalString('application') ?? '',
+        restartReason: fields.optionalString('restartReason') ?? '',
+      );
+    });
+
+/// `plugin.builtinConfigs` 的应答 `{groups: [...]}`。
+WireReading<List<BuiltinConfigGroup>> readBuiltinConfigs(Object? result) =>
+    readObjectList(
+      result,
+      method: _kBuiltinConfigs,
+      key: 'groups',
+      build: (fields) {
+        final group = BuiltinConfigGroup.fromWire(fields.map);
+        if (group == null) throw const WireFieldError('官方内置配置组认不出');
+        return group;
+      },
+    );
+
+/// `plugin.saveBuiltinConfig` 的应答 `{group}`。
+WireReading<BuiltinConfigGroup> readBuiltinConfigSaved(Object? result) =>
+    readObject(_kSaveBuiltinConfig, result, (fields) {
+      final group = BuiltinConfigGroup.fromWire(fields.requireMap('group'));
+      if (group == null) throw const WireFieldError('官方内置配置组认不出');
+      return group;
+    });
 
 /// `plugin.install` / `plugin.remove` 的应答 `{requestId}`（发起即返回）。
 WireReading<String> readPluginJobStart(

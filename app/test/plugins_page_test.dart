@@ -1,19 +1,12 @@
-/// 插件页：**清单 + 行级启停**（`plugin.list` / `plugin.setEnabled`）。
-///
-/// ## 这一组守什么
-///
-/// 1. 行字段来自宿主的 `PluginInfo`：展示名从 `meta.title` 的**语言表**里挑一档、
-///    没有就退回模块名；`patchId` 缺席的行**开关是禁用的**（点一个必然失败的开关
-///    比没有更糟），原因写在行下方。
-/// 2. 空清单与"没有插件服务"是两句不同的话：前者是电脑侧的答案，后者是老连接器。
-/// 3. 启停发的是 `{id, enabled}` + 幂等键；回执里的 `enabled` 是**宿主回读后的真值**，
-///    所以 `overridden` 时那一行不会被我们"改成功"。
+/// 插件中心：三段已安装 IA、列表 → 详情、真实内置配置写回、bundle 级启停。
 library;
 
 import 'package:dsh_mobile/core/connection.dart';
+import 'package:dsh_mobile/core/errors.dart';
 import 'package:dsh_mobile/core/job.dart';
 import 'package:dsh_mobile/core/sync_client.dart';
 import 'package:dsh_mobile/data/app_model.dart';
+import 'package:dsh_mobile/model/builtin_config.dart';
 import 'package:dsh_mobile/model/plugins.dart';
 import 'package:dsh_mobile/theme/dsh_theme.dart';
 import 'package:dsh_mobile/ui/dsh_switch.dart';
@@ -23,30 +16,214 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'fake_sync_client.dart';
 
-/// 一台假电脑：`repo.info`（能力位）+ `plugin.list` + `plugin.setEnabled`。
+Map<String, Object?> _agentLoopGroup() => <String, Object?>{
+  'id': 'agent-loop',
+  'title': 'Agent 循环',
+  'summary': '控制 Agent 派发工具调用的方式。',
+  'sections': <Object?>[
+    <String, Object?>{
+      'id': 'values',
+      'title': '并行工具调用',
+      'ns': 'agent-loop',
+      'revision': 0,
+      'fields': <Object?>[
+        <String, Object?>{
+          'key': 'maxParallelToolCalls',
+          'path': <String>['maxParallelToolCalls'],
+          'kind': 'number',
+          'label': '并行工具调用数',
+          'help': '同一步内最多同时运行多少个可并行的调用。',
+          'min': 1,
+          'step': 1,
+          'value': 10,
+          'defaultValue': 10,
+          'overridden': false,
+        },
+      ],
+    },
+  ],
+};
+
+Map<String, Object?> _shellGroup() => <String, Object?>{
+  'id': 'shell',
+  'title': '终端',
+  'summary': '限制每条命令最多能跑多久、最多输出多少内容。',
+  'sections': <Object?>[
+    <String, Object?>{
+      'id': 'values',
+      'title': '命令执行',
+      'ns': 'pwsh-sandbox',
+      'revision': 0,
+      'fields': <Object?>[
+        <String, Object?>{
+          'key': 'timeoutMs',
+          'path': <String>['timeoutMs'],
+          'kind': 'number',
+          'label': '命令超时（毫秒）',
+          'help': '单条命令允许运行多久，超时即终止。',
+          'unit': '毫秒',
+          'min': 1,
+          'step': 1,
+          'value': 120000,
+          'defaultValue': 120000,
+          'overridden': false,
+        },
+        <String, Object?>{
+          'key': 'maxOutputBytes',
+          'path': <String>['maxOutputBytes'],
+          'kind': 'number',
+          'label': '单流输出上限（字节）',
+          'help': '超出部分会转存到临时文件，而不是被丢弃。',
+          'unit': '字节',
+          'min': 1,
+          'step': 1,
+          'value': 64000,
+          'defaultValue': 64000,
+          'overridden': false,
+        },
+      ],
+    },
+  ],
+};
+
+Map<String, Object?> _subagentGroup() => <String, Object?>{
+  'id': 'subagent',
+  'title': '子智能体',
+  'summary': '设置子智能体的递归层级、数量和模型。',
+  'sections': <Object?>[
+    <String, Object?>{
+      'id': 'limits',
+      'title': '运行限制',
+      'ns': 'subagent',
+      'revision': 0,
+      'fields': <Object?>[
+        <String, Object?>{
+          'key': 'maxDepth',
+          'path': <String>['maxDepth'],
+          'kind': 'number',
+          'label': '最大递归深度',
+          'help': '限制 Agent 创建子智能体的递归层级。0 = 禁用子智能体。',
+          'min': 0,
+          'step': 1,
+          'value': 1,
+          'defaultValue': 1,
+          'overridden': false,
+        },
+        <String, Object?>{
+          'key': 'maxActiveSubagents',
+          'path': <String>['maxActiveSubagents'],
+          'kind': 'number',
+          'label': '子智能体并行数量上限',
+          'help': '同一主 Agent 下，所有递归层级同时存活的子智能体总数。',
+          'min': 1,
+          'step': 1,
+          'value': 8,
+          'defaultValue': 8,
+          'overridden': false,
+        },
+      ],
+    },
+    <String, Object?>{
+      'id': 'models',
+      'title': '模型选择',
+      'description': '开启后，Agent 可以从下方授权模型中为每个子智能体选择模型。',
+      'ns': 'subagent-model-selection-settings',
+      'revision': 0,
+      'fields': <Object?>[
+        <String, Object?>{
+          'key': 'enabled',
+          'path': <String>['enabled'],
+          'kind': 'boolean',
+          'label': '允许 Agent 为子智能体选择模型',
+          'help': '关闭后，子智能体使用配置的默认模型或继承父 Agent 的模型。',
+          'value': false,
+          'defaultValue': false,
+          'overridden': false,
+        },
+        <String, Object?>{
+          'key': 'defaultModel',
+          'path': <String>['defaultModel'],
+          'kind': 'modelRoute',
+          'label': '子智能体默认模型',
+          'help': '父智能体未指定模型时使用此项。',
+          'value': null,
+          'defaultValue': null,
+          'overridden': false,
+        },
+        <String, Object?>{
+          'key': 'allowedModels',
+          'path': <String>['allowedModels'],
+          'kind': 'modelRouteList',
+          'label': 'Agent 可选择的模型',
+          'help': '开启后，Agent 可以从这些授权模型中为每个子智能体选择提供方与模型。',
+          'value': <Object?>[],
+          'defaultValue': <Object?>[],
+          'overridden': false,
+        },
+      ],
+    },
+  ],
+};
+
+Map<String, Object?> _modelCatalogReply() => <String, Object?>{
+  'available': true,
+  'catalog': <String, Object?>{
+    'default': <String, Object?>{
+      'provider': 'deepseek',
+      'model': 'deepseek-chat',
+    },
+    'routableProviders': <Object?>['deepseek'],
+    'groups': <Object?>[
+      <String, Object?>{
+        'id': 'deepseek',
+        'name': 'DeepSeek',
+        'models': <Object?>[
+          <String, Object?>{'id': 'deepseek-chat', 'name': 'DeepSeek Chat'},
+          <String, Object?>{
+            'id': 'deepseek-reasoner',
+            'name': 'DeepSeek Reasoner',
+          },
+        ],
+      },
+    ],
+    'failures': <Object?>[],
+  },
+};
+
 class _PluginClient extends FakeSyncClient {
   _PluginClient({
     this.pluginsAvailable = true,
-    this.rows = const [],
-    this.bundles = const [],
-    this.toggleResult,
+    this.pluginConfigsAvailable = true,
+    this.rows = const <Map<String, Object?>>[],
+    List<Map<String, Object?>> bundles = const [],
+    List<Map<String, Object?>> builtinGroups = const [],
+    this.modelCatalogReplies = const [],
     this.jobStatuses = const [],
-  });
+    this.conflictMessage,
+    this.toggleResult,
+  }) : bundles = [
+         for (final bundle in bundles) Map<String, Object?>.from(bundle),
+       ],
+       builtinGroups = [
+         for (final group in builtinGroups) Map<String, Object?>.from(group),
+       ];
 
   final bool pluginsAvailable;
+  final bool pluginConfigsAvailable;
   final List<Map<String, Object?>> rows;
   final List<Map<String, Object?>> bundles;
-
-  /// `plugin.setEnabled` 的回执；`null` 时回 `{enabled: 请求值, application:'applied'}`。
-  final Map<String, Object?>? toggleResult;
-
-  /// 依次返回的 `plugin.installStatus` 应答（用完最后一个就一直用它）。
+  final List<Map<String, Object?>> builtinGroups;
+  final List<Map<String, Object?>> modelCatalogReplies;
   final List<Map<String, Object?>> jobStatuses;
 
-  /// 已经问过几次状态（决定上面那个列表用到第几个）。
-  int statusPolls = 0;
+  /// 非 null 时 `plugin.saveBuiltinConfig` 抛 `settings/conflict`。
+  final String? conflictMessage;
 
-  /// 发出去的调用：方法名 + 参数 + 幂等键。
+  /// `plugin.setEnabled` 的指定回执；null 时回请求值 + applied。
+  final Map<String, Object?>? toggleResult;
+
+  int statusPolls = 0;
+  int modelCatalogCalls = 0;
   final sent = <(String, Map<String, Object?>, String?)>[];
 
   @override
@@ -78,7 +255,10 @@ class _PluginClient extends FakeSyncClient {
       case 'repo.info':
         return <String, Object?>{
               'protocol': 1,
-              'caps': <String, Object?>{if (pluginsAvailable) 'plugins': true},
+              'caps': <String, Object?>{
+                'plugins': pluginsAvailable,
+                'pluginConfigs': pluginConfigsAvailable,
+              },
             }
             as T;
       case 'plugin.list':
@@ -89,12 +269,50 @@ class _PluginClient extends FakeSyncClient {
         return <String, Object?>{'bundles': bundles} as T;
       case 'plugin.setEnabled':
         sent.add((method, params, requestId));
-        return (toggleResult ??
-                <String, Object?>{
-                  'name': 'x',
-                  'enabled': params['enabled'],
-                  'application': 'applied',
-                })
+        final override = toggleResult;
+        if (override != null) return override as T;
+        final id = params['id'];
+        final enabled = params['enabled'] == true;
+        for (final row in rows) {
+          if (row['entryId'] == id) row['enabled'] = enabled;
+        }
+        return <String, Object?>{
+              'name': id,
+              'enabled': enabled,
+              'application': 'applied',
+            }
+            as T;
+      case 'plugin.setBundleEnabled':
+        sent.add((method, params, requestId));
+        final name = params['name'];
+        final enabled = params['enabled'] == true;
+        for (final bundle in bundles) {
+          if (bundle['name'] == name) bundle['enabled'] = enabled;
+        }
+        return <String, Object?>{
+              'name': name,
+              'enabled': enabled,
+              'application': 'applied',
+            }
+            as T;
+      case 'plugin.builtinConfigs':
+        sent.add((method, params, requestId));
+        return <String, Object?>{'groups': builtinGroups} as T;
+      case 'plugin.saveBuiltinConfig':
+        sent.add((method, params, requestId));
+        final conflict = conflictMessage;
+        if (conflict != null) {
+          throw ProtocolException(ErrorCode.settingsConflict, conflict);
+        }
+        return <String, Object?>{'group': _applySave(params)} as T;
+      case 'session.modelCatalog':
+        final index = modelCatalogCalls < modelCatalogReplies.length
+            ? modelCatalogCalls
+            : modelCatalogReplies.length - 1;
+        modelCatalogCalls += 1;
+        return (modelCatalogReplies.isEmpty
+                ? <String, Object?>{'available': false}
+                : modelCatalogReplies[index])
             as T;
       case 'plugin.install':
       case 'plugin.remove':
@@ -103,7 +321,6 @@ class _PluginClient extends FakeSyncClient {
       case 'plugin.installStatus':
         sent.add((method, params, requestId));
         final id = params['requestId'] as String? ?? '';
-        // 依次吐配置好的应答；用完最后一个就重复它（"done" 之后页面不再轮询）。
         final index = statusPolls < jobStatuses.length
             ? statusPolls
             : jobStatuses.length - 1;
@@ -118,29 +335,55 @@ class _PluginClient extends FakeSyncClient {
     }
     return <String, Object?>{} as T;
   }
+
+  Map<String, Object?> _applySave(Map<String, Object?> params) {
+    final groupIndex = builtinGroups.indexWhere(
+      (group) => group['id'] == params['groupId'],
+    );
+    if (groupIndex < 0) throw StateError('unknown group');
+    final group = builtinGroups[groupIndex];
+    final sections = [
+      for (final item in (group['sections']! as List))
+        Map<String, Object?>.from(item! as Map),
+    ];
+    final sectionIndex = sections.indexWhere(
+      (section) => section['id'] == params['sectionId'],
+    );
+    final section = sections[sectionIndex];
+    final fields = [
+      for (final item in (section['fields']! as List))
+        Map<String, Object?>.from(item! as Map),
+    ];
+    final ops = (params['ops']! as List).cast<Map>();
+    for (final op in ops) {
+      final path = (op['path']! as List).cast<String>();
+      final field = fields.firstWhere(
+        (item) => _samePath((item['path']! as List).cast<String>(), path),
+      );
+      if (op['reset'] == true) {
+        field['value'] = field['defaultValue'];
+        field['overridden'] = false;
+      } else {
+        field['value'] = op['value'];
+        field['overridden'] = true;
+      }
+    }
+    section['fields'] = fields;
+    section['revision'] = (section['revision']! as num).toInt() + 1;
+    sections[sectionIndex] = section;
+    final next = <String, Object?>{...group, 'sections': sections};
+    builtinGroups[groupIndex] = next;
+    return next;
+  }
 }
 
-/// 两行真形状的 `PluginInfo`：第一行可改，第二行只能从电脑的管理面改。
-const _rows = <Map<String, Object?>>[
-  {
-    'entryId': 'entry-a',
-    'moduleName': '@deepseek-ai/dsh-tool-bash',
-    'meta': {
-      'title': {'en': 'Bash tool', 'zh': 'Bash 工具'},
-      'description': 'Run shell commands',
-    },
-    'enabled': true,
-    'fiberPhase': 'active',
-    'patchId': 'patch-a',
-  },
-  {
-    'entryId': 'entry-b',
-    'moduleName': '@deepseek-ai/dsh-base',
-    'enabled': false,
-    'fiberPhase': 'pending',
-    'readOnlyReason': 'management-required',
-  },
-];
+bool _samePath(List<String> left, List<String> right) {
+  if (left.length != right.length) return false;
+  for (var i = 0; i < left.length; i++) {
+    if (left[i] != right[i]) return false;
+  }
+  return true;
+}
 
 Future<AppModel> _app(_PluginClient client) async {
   final app = AppModel(client: client);
@@ -148,163 +391,536 @@ Future<AppModel> _app(_PluginClient client) async {
   return app;
 }
 
-void main() {
-  group('模型（行与本地化文本）', () {
-    test('展示名从语言表里挑一档；没有 title 就退回模块名', () {
-      final first = PluginRow.fromWire(_rows[0])!;
-      expect(first.displayName, 'Bash 工具');
-      expect(first.moduleName, '@deepseek-ai/dsh-tool-bash');
-      expect(first.canToggle, isTrue);
+Widget _host(AppModel app) => MaterialApp(
+  theme: DshTheme.dark(),
+  home: PluginsPageHost(app: app),
+);
 
-      final second = PluginRow.fromWire(_rows[1])!;
-      expect(
-        second.displayName,
-        '@deepseek-ai/dsh-base',
-        reason: '没有 meta 就退回模块名，不编一个',
-      );
-      expect(second.canToggle, isFalse);
-      expect(second.readOnlyHint, '只能在电脑上改');
+void _useTallView(WidgetTester tester) {
+  tester.view.physicalSize = const Size(1000, 2400);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.resetPhysicalSize);
+  addTearDown(tester.view.resetDevicePixelRatio);
+}
+
+void main() {
+  group('模型', () {
+    test('bundle 的官方/可选/meta 字段都从宿主行解出', () {
+      final bundle = PluginBundle.fromWire(<String, Object?>{
+        'name': '@deepseek-ai/dsh-experimental-session-titles-bundle',
+        'version': '0.3.0-rc.5',
+        'installed': false,
+        'enabled': true,
+        'official': true,
+        'optional': true,
+        'removable': false,
+        'meta': <String, Object?>{
+          'title': <String, Object?>{'zh': '会话标题', 'en': 'Session titles'},
+          'description': '自动为会话起标题',
+        },
+        'description': 'raw description',
+      })!;
+      expect(bundle.official, isTrue);
+      expect(bundle.optional, isTrue);
+      expect(bundle.displayName, '会话标题');
+      expect(bundle.summary, '自动为会话起标题');
+      expect(bundle.canToggle, isTrue);
     });
 
-    test('认不出的行整行不要（没有 entryId 就点不动）', () {
-      expect(PluginRow.fromWire(null), isNull);
-      expect(PluginRow.fromWire({'moduleName': 'x'}), isNull);
-      expect(PluginRow.fromWire({'entryId': ''}), isNull);
+    test('内置配置默认值/覆盖标记/模型路由都解得出', () {
+      final group = BuiltinConfigGroup.fromWire(_subagentGroup())!;
+      expect(group.fieldCount, 5);
+      final enabled = group.sections[1].fields[0];
+      expect(enabled.kind, BuiltinFieldKind.boolean);
+      expect(enabled.booleanValue, isFalse);
+      final route = group.sections[1].fields[1];
+      expect(route.kind, BuiltinFieldKind.modelRoute);
+      expect(route.modelRoute, isNull);
+      expect(group.sections[0].fields[0].numericValue, 1);
     });
   });
 
-  group('页面', () {
-    testWidgets('两行都画出来；只读那行的开关是禁用的', (tester) async {
-      final app = await _app(_PluginClient(rows: _rows));
-      addTearDown(app.dispose);
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: DshTheme.dark(),
-          home: PluginsPageHost(app: app),
-        ),
+  group('已安装页：三段 IA', () {
+    testWidgets('三段呈现；折叠不藏已启用项，展开显示全部', (tester) async {
+      final client = _PluginClient(
+        builtinGroups: [_agentLoopGroup()],
+        bundles: <Map<String, Object?>>[
+          <String, Object?>{
+            'name': 'dsh-official-on',
+            'enabled': true,
+            'official': true,
+            'optional': true,
+            'installed': false,
+            'meta': <String, Object?>{'title': '开发者工具'},
+          },
+          <String, Object?>{
+            'name': 'dsh-official-off',
+            'enabled': false,
+            'official': true,
+            'optional': true,
+            'installed': false,
+            'meta': <String, Object?>{'title': '另一个实验'},
+          },
+          <String, Object?>{
+            'name': '@acme/tool',
+            'version': '1.2.3',
+            'enabled': true,
+            'installed': true,
+            'official': false,
+          },
+        ],
       );
+      final app = await _app(client);
+      addTearDown(app.dispose);
+      await tester.pumpWidget(_host(app));
       await tester.pumpAndSettle();
 
-      expect(find.text('Bash 工具'), findsOneWidget);
-      expect(find.text('@deepseek-ai/dsh-base'), findsOneWidget);
-      expect(find.text('只能在电脑上改'), findsOneWidget);
+      expect(find.text('内置插件配置'), findsOneWidget);
+      expect(find.text('官方实验与可选'), findsOneWidget);
+      expect(find.text('其他已安装包'), findsOneWidget);
+      expect(find.text('Agent 循环'), findsOneWidget);
+      expect(find.text('开发者工具'), findsOneWidget);
+      expect(find.text('另一个实验'), findsNothing);
+      expect(find.text('已启用 1 / 2'), findsOneWidget);
 
-      // 开关是项目基线那一枚（`ui/dsh_switch.dart`，原型 `.settings-toggle`），
-      // 不是 Material 的 `Switch` —— 门禁认的是"可点 / 不可点"，不是哪个类。
-      final toggleable = tester.widget<DshSwitch>(
-        find.byKey(const ValueKey<String>('plugin-switch-entry-a')),
+      await tester.tap(
+        find.byKey(const ValueKey<String>('plugin-official-toggle')),
       );
-      expect(toggleable.checked, isTrue);
-      expect(toggleable.enabled, isTrue);
-
-      final readOnly = tester.widget<DshSwitch>(
-        find.byKey(const ValueKey<String>('plugin-switch-entry-b')),
-      );
-      expect(readOnly.enabled, isFalse, reason: '没有 patchId 的行不该可点');
+      await tester.pumpAndSettle();
+      expect(find.text('另一个实验'), findsOneWidget);
+      expect(find.text('开发者工具'), findsOneWidget);
     });
 
-    testWidgets('空清单 ⇒ "没有可管理的插件"（与"没有插件服务"是两句话）', (tester) async {
-      final app = await _app(_PluginClient(rows: const []));
-      addTearDown(app.dispose);
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: DshTheme.dark(),
-          home: PluginsPageHost(app: app),
-        ),
+    testWidgets('孤儿插件行并入「其他已安装包」，不另开第四段', (tester) async {
+      final client = _PluginClient(
+        rows: <Map<String, Object?>>[
+          <String, Object?>{
+            'entryId': 'include',
+            'moduleName': 'cordis:include',
+            'enabled': true,
+          },
+        ],
       );
+      final app = await _app(client);
+      addTearDown(app.dispose);
+      await tester.pumpWidget(_host(app));
+      await tester.pumpAndSettle();
+
+      expect(find.text('其他已安装包'), findsOneWidget);
+      expect(find.text('未归属任何包的插件行（1）'), findsOneWidget);
+      expect(find.text('cordis:include'), findsOneWidget);
+      expect(find.text('不属于任何包的插件行'), findsNothing);
+    });
+
+    testWidgets('行主体进详情，开关是另一个命中区', (tester) async {
+      final client = _PluginClient(
+        bundles: <Map<String, Object?>>[
+          <String, Object?>{
+            'name': 'dsh-official-off',
+            'enabled': false,
+            'official': false,
+            'optional': false,
+            'installed': true,
+            'meta': <String, Object?>{'title': '另一个实验'},
+          },
+        ],
+      );
+      final app = await _app(client);
+      addTearDown(app.dispose);
+      await tester.pumpWidget(_host(app));
+      await tester.pumpAndSettle();
+
+      final toggle = find.byKey(
+        const ValueKey<String>('plugin-bundle-switch-dsh-official-off'),
+      );
+      final row = find.byKey(
+        const ValueKey<String>('plugin-bundle-open-dsh-official-off'),
+      );
+      expect(tester.getSize(toggle).height, greaterThanOrEqualTo(44));
+      expect(tester.getSize(row).height, greaterThanOrEqualTo(60));
+
+      await tester.tap(toggle);
+      await tester.pumpAndSettle();
+      final calls = client.sent.where(
+        (call) => call.$1 == 'plugin.setBundleEnabled',
+      );
+      expect(calls.length, 1);
+      expect(calls.single.$2, {'name': 'dsh-official-off', 'enabled': true});
+      expect(calls.single.$3, isNotNull);
+      expect(find.text('包级开关'), findsNothing, reason: '点开关不推详情');
+
+      await tester.tap(row);
+      await tester.pumpAndSettle();
+      expect(find.text('包级开关'), findsOneWidget);
+    });
+
+    testWidgets('没有 pluginConfigs 能力位就不发内置配置请求', (tester) async {
+      final client = _PluginClient(
+        pluginConfigsAvailable: false,
+        builtinGroups: [_agentLoopGroup()],
+      );
+      final app = await _app(client);
+      addTearDown(app.dispose);
+      await tester.pumpWidget(_host(app));
+      await tester.pumpAndSettle();
+      expect(find.text('内置插件配置'), findsNothing);
+      expect(
+        client.sent.where((call) => call.$1 == 'plugin.builtinConfigs'),
+        isEmpty,
+      );
+    });
+
+    testWidgets('空清单与老连接器是两句不同的话', (tester) async {
+      final empty = await _app(_PluginClient());
+      addTearDown(empty.dispose);
+      await tester.pumpWidget(_host(empty));
       await tester.pumpAndSettle();
       expect(find.text('这台电脑没有可管理的插件。'), findsOneWidget);
-    });
 
-    testWidgets('老连接器（没有 caps.plugins）⇒ 说清原因，且一次请求都不发', (tester) async {
-      final client = _PluginClient(pluginsAvailable: false, rows: _rows);
-      final app = await _app(client);
-      addTearDown(app.dispose);
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: DshTheme.dark(),
-          home: PluginsPageHost(app: app),
-        ),
+      final legacyClient = _PluginClient(
+        pluginsAvailable: false,
+        pluginConfigsAvailable: false,
       );
+      final legacy = await _app(legacyClient);
+      addTearDown(legacy.dispose);
+      await tester.pumpWidget(_host(legacy));
       await tester.pumpAndSettle();
-
       expect(find.textContaining('没有插件服务'), findsOneWidget);
       expect(
-        client.sent.where((call) => call.$1 == 'plugin.list'),
+        legacyClient.sent.where((call) => call.$1 == 'plugin.list'),
         isEmpty,
-        reason: '没有能力位就不发请求 —— 否则会把 unsupported 画成"读取失败"',
       );
-    });
-
-    testWidgets('点开关 ⇒ 发 {id, enabled} + 幂等键，并按回执更新那一行', (tester) async {
-      final client = _PluginClient(rows: _rows);
-      final app = await _app(client);
-      addTearDown(app.dispose);
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: DshTheme.dark(),
-          home: PluginsPageHost(app: app),
-        ),
+      expect(
+        legacyClient.sent.where((call) => call.$1 == 'plugin.builtinConfigs'),
+        isEmpty,
       );
-      await tester.pumpAndSettle();
-
-      await tester.tap(
-        find.byKey(const ValueKey<String>('plugin-switch-entry-a')),
-      );
-      await tester.pumpAndSettle();
-
-      final toggle = client.sent.where(
-        (call) => call.$1 == 'plugin.setEnabled',
-      );
-      expect(toggle.length, 1);
-      expect(toggle.single.$2, {'id': 'entry-a', 'enabled': false});
-      expect(toggle.single.$3, isNotNull, reason: '写操作必须带幂等键');
-
-      final row = app.plugins.firstWhere((item) => item.entryId == 'entry-a');
-      expect(row.enabled, isFalse);
-    });
-
-    testWidgets('宿主回 overridden ⇒ 那一行按宿主说的保持原状，并说清原因', (tester) async {
-      final client = _PluginClient(
-        rows: _rows,
-        toggleResult: const {
-          'name': '@deepseek-ai/dsh-tool-bash',
-          'enabled': true,
-          'application': 'overridden',
-        },
-      );
-      final app = await _app(client);
-      addTearDown(app.dispose);
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: DshTheme.dark(),
-          home: PluginsPageHost(app: app),
-        ),
-      );
-      await tester.pumpAndSettle();
-
-      await tester.tap(
-        find.byKey(const ValueKey<String>('plugin-switch-entry-a')),
-      );
-      await tester.pumpAndSettle();
-
-      final row = app.plugins.firstWhere((item) => item.entryId == 'entry-a');
-      expect(row.enabled, isTrue, reason: '回执里的 enabled 是宿主回读后的真值');
-      final notice = find.textContaining('被更高优先级的配置盖住了');
-      expect(notice, findsOneWidget);
-      // **结论在屏幕中央**（用户原话："不是屏幕居中？？"）：列表可以滚，
-      // 贴在列表顶部的那张卡在他点的那一行看来就是"什么都没发生"。
-      final center = tester.getCenter(notice);
-      final size = tester.view.physicalSize / tester.view.devicePixelRatio;
-      expect((center.dx - size.width / 2).abs(), lessThan(24), reason: '水平居中');
-      expect((center.dy - size.height / 2).abs(), lessThan(40), reason: '垂直居中');
     });
   });
 
-  group('安装 / 卸载（发起即返回 + 轮询）', () {
-    testWidgets('安装：确认后发 {spec} + 幂等键；轮询到 done 显示结论并重读清单', (tester) async {
+  group('内置配置详情', () {
+    testWidgets('Agent 循环：数值 + 默认值 → 保存 → 恢复默认', (tester) async {
+      final client = _PluginClient(builtinGroups: [_agentLoopGroup()]);
+      final app = await _app(client);
+      addTearDown(app.dispose);
+      await tester.pumpWidget(_host(app));
+      await tester.pumpAndSettle();
+
+      await tester.tap(
+        find.byKey(const ValueKey<String>('plugin-config-open-agent-loop')),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('并行工具调用数'), findsWidgets);
+      expect(find.textContaining('默认 10'), findsOneWidget);
+
+      await tester.enterText(find.byType(TextFormField).first, '3');
+      await tester.tap(find.byKey(const ValueKey<String>('builtin-save')));
+      await tester.pumpAndSettle();
+
+      final saves = client.sent
+          .where((call) => call.$1 == 'plugin.saveBuiltinConfig')
+          .toList();
+      expect(saves.length, 1);
+      expect(saves.single.$2['groupId'], 'agent-loop');
+      expect(saves.single.$2['sectionId'], 'values');
+      expect(saves.single.$2['expectedRevision'], 0);
+      expect(saves.single.$2['ops'], [
+        {
+          'path': ['maxParallelToolCalls'],
+          'value': 3,
+        },
+      ]);
+      expect(saves.single.$3, isNotNull);
+      expect(find.text('已覆盖'), findsOneWidget);
+      expect(
+        tester
+            .widget<EditableText>(find.byType(EditableText).last)
+            .controller
+            .text,
+        '3',
+      );
+
+      await tester.tap(
+        find.byKey(
+          const ValueKey<String>('builtin-reset-maxParallelToolCalls'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final reset = client.sent
+          .where((call) => call.$1 == 'plugin.saveBuiltinConfig')
+          .last;
+      expect(reset.$2['expectedRevision'], 1);
+      expect(reset.$2['ops'], [
+        {
+          'path': ['maxParallelToolCalls'],
+          'reset': true,
+        },
+      ]);
+      expect(
+        tester
+            .widget<EditableText>(find.byType(EditableText).last)
+            .controller
+            .text,
+        '10',
+      );
+    });
+
+    testWidgets('Shell：两个数值字段与各自默认值', (tester) async {
+      final client = _PluginClient(builtinGroups: [_shellGroup()]);
+      final app = await _app(client);
+      addTearDown(app.dispose);
+      await tester.pumpWidget(_host(app));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(const ValueKey<String>('plugin-config-open-shell')),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('命令超时（毫秒）'), findsWidgets);
+      expect(find.text('单流输出上限（字节）'), findsWidgets);
+      expect(find.textContaining('默认 120000'), findsOneWidget);
+      expect(find.textContaining('默认 64000'), findsOneWidget);
+      expect(find.byType(TextFormField), findsNWidgets(2));
+    });
+
+    testWidgets('Subagent：层级与容量一起保存到同一个 expectedRevision', (tester) async {
+      final client = _PluginClient(builtinGroups: [_subagentGroup()]);
+      final app = await _app(client);
+      _useTallView(tester);
+      addTearDown(app.dispose);
+      await tester.pumpWidget(_host(app));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(const ValueKey<String>('plugin-config-open-subagent')),
+      );
+      await tester.pumpAndSettle();
+
+      final fields = find.byType(TextFormField);
+      expect(fields, findsNWidgets(2));
+      await tester.enterText(fields.at(0), '2');
+      await tester.pump();
+      await tester.enterText(fields.at(1), '4');
+      await tester.pump();
+      await tester.tap(find.byKey(const ValueKey<String>('builtin-save')));
+      await tester.pumpAndSettle();
+
+      final save = client.sent
+          .where((call) => call.$1 == 'plugin.saveBuiltinConfig')
+          .single;
+      expect(save.$2['sectionId'], 'limits');
+      expect(save.$2['expectedRevision'], 0);
+      expect(save.$2['ops'], [
+        {
+          'path': ['maxDepth'],
+          'value': 2,
+        },
+        {
+          'path': ['maxActiveSubagents'],
+          'value': 4,
+        },
+      ]);
+    });
+
+    testWidgets('Subagent：开启模型选择必须先授权模型，再保存三字段', (tester) async {
       final client = _PluginClient(
-        rows: _rows,
+        builtinGroups: [_subagentGroup()],
+        modelCatalogReplies: [_modelCatalogReply()],
+      );
+      final app = await _app(client);
+      await app.refreshModelCatalog();
+      _useTallView(tester);
+      addTearDown(app.dispose);
+      await tester.pumpWidget(_host(app));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(const ValueKey<String>('plugin-config-open-subagent')),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(
+        find.byKey(const ValueKey<String>('builtin-toggle-models-enabled')),
+      );
+      await tester.pump();
+      await tester.tap(find.byKey(const ValueKey<String>('builtin-save')));
+      await tester.pumpAndSettle();
+      expect(find.text('开启前请至少选择一个模型'), findsOneWidget);
+      expect(
+        client.sent.where((call) => call.$1 == 'plugin.saveBuiltinConfig'),
+        isEmpty,
+      );
+
+      await tester.tap(
+        find.byKey(const ValueKey<String>('builtin-models-allowedModels')),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('DeepSeek Chat'), findsOneWidget);
+      await tester.tap(find.text('DeepSeek Chat'));
+      await tester.tap(find.text('DeepSeek Reasoner'));
+      await tester.tap(
+        find.byKey(const ValueKey<String>('allowed-models-done')),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(
+        find.byKey(const ValueKey<String>('builtin-model-defaultModel')),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('与父 Agent 相同'), findsOneWidget);
+      await tester.tap(find.text('DeepSeek Chat'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const ValueKey<String>('builtin-save')));
+      await tester.pumpAndSettle();
+      final save = client.sent
+          .where((call) => call.$1 == 'plugin.saveBuiltinConfig')
+          .single;
+      expect(save.$2['sectionId'], 'models');
+      expect(save.$2['expectedRevision'], 0);
+      final ops = (save.$2['ops']! as List).cast<Map>();
+      expect(ops.length, 3);
+      expect(ops[0], {
+        'path': ['enabled'],
+        'value': true,
+      });
+      expect(ops[1], {
+        'path': ['defaultModel'],
+        'value': {'provider': 'deepseek', 'model': 'deepseek-chat'},
+      });
+      expect(ops[2], {
+        'path': ['allowedModels'],
+        'value': [
+          {'provider': 'deepseek', 'model': 'deepseek-chat'},
+          {'provider': 'deepseek', 'model': 'deepseek-reasoner'},
+        ],
+      });
+    });
+
+    testWidgets('模型目录读不到 → 重试后才出现候选', (tester) async {
+      final client = _PluginClient(
+        builtinGroups: [_subagentGroup()],
+        modelCatalogReplies: [
+          <String, Object?>{'available': false},
+          _modelCatalogReply(),
+        ],
+      );
+      final app = await _app(client);
+      _useTallView(tester);
+      addTearDown(app.dispose);
+      await tester.pumpWidget(_host(app));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(const ValueKey<String>('plugin-config-open-subagent')),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(const ValueKey<String>('builtin-model-defaultModel')),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('模型目录还没读到'), findsOneWidget);
+      await tester.tap(
+        find.byKey(const ValueKey<String>('model-catalog-retry')),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('DeepSeek Chat'), findsOneWidget);
+    });
+
+    testWidgets('settings/conflict：宿主原话原样显示并重读', (tester) async {
+      const message = '设置已在其他位置更新。请放弃修改后重试。';
+      final client = _PluginClient(
+        builtinGroups: [_agentLoopGroup()],
+        conflictMessage: message,
+      );
+      final app = await _app(client);
+      addTearDown(app.dispose);
+      await tester.pumpWidget(_host(app));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(const ValueKey<String>('plugin-config-open-agent-loop')),
+      );
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextFormField).first, '4');
+      await tester.tap(find.byKey(const ValueKey<String>('builtin-save')));
+      await tester.pumpAndSettle();
+      expect(find.text(message), findsOneWidget);
+      expect(
+        client.sent.where((call) => call.$1 == 'plugin.builtinConfigs').length,
+        greaterThanOrEqualTo(2),
+        reason: '冲突后会重读一次拿新 revision',
+      );
+    });
+  });
+
+  group('bundle 详情与安装', () {
+    testWidgets('包里的行级开关仍走 plugin.setEnabled；卸载在详情里', (tester) async {
+      final client = _PluginClient(
+        rows: <Map<String, Object?>>[
+          <String, Object?>{
+            'entryId': 'entry-a',
+            'moduleName': '@acme/demo-mod',
+            'enabled': true,
+            'fiberPhase': 'active',
+            'patchId': 'patch-a',
+          },
+        ],
+        bundles: <Map<String, Object?>>[
+          <String, Object?>{
+            'name': '@acme/demo',
+            'version': '1.0.0',
+            'installed': true,
+            'enabled': true,
+            'official': false,
+            'optional': false,
+            'rows': <Object?>[
+              <String, Object?>{
+                'rowId': 'demo',
+                'moduleName': '@acme/demo-mod',
+                'entryId': 'entry-a',
+              },
+            ],
+          },
+        ],
+        jobStatuses: const [
+          {
+            'requestId': 'job',
+            'status': 'done',
+            'kind': 'remove',
+            'result': {'application': 'applied'},
+          },
+        ],
+      );
+      final app = await _app(client);
+      addTearDown(app.dispose);
+      await tester.pumpWidget(_host(app));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(const ValueKey<String>('plugin-bundle-open-@acme/demo')),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('包级开关'), findsOneWidget);
+      expect(find.text('@acme/demo-mod'), findsOneWidget);
+
+      await tester.tap(
+        find.byKey(const ValueKey<String>('plugin-switch-entry-a')),
+      );
+      await tester.pumpAndSettle();
+      final toggles = client.sent.where(
+        (call) => call.$1 == 'plugin.setEnabled',
+      );
+      expect(toggles.single.$2, {'id': 'entry-a', 'enabled': false});
+
+      await tester.tap(
+        find.byKey(const ValueKey<String>('plugin-remove-@acme/demo')),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(const ValueKey<String>('plugin-remove-confirm')),
+      );
+      await tester.pump();
+      await tester.pump();
+      final removed = client.sent.where((call) => call.$1 == 'plugin.remove');
+      expect(removed.single.$2, {'name': '@acme/demo'});
+    });
+
+    testWidgets('安装：确认后发 {spec}，轮询到 done 显示结论并重读', (tester) async {
+      final client = _PluginClient(
         jobStatuses: const [
           {
             'requestId': 'job',
@@ -326,55 +942,85 @@ void main() {
       );
       final app = await _app(client);
       addTearDown(app.dispose);
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: DshTheme.dark(),
-          home: PluginsPageHost(app: app),
-        ),
-      );
+      await tester.pumpWidget(_host(app));
       await tester.pumpAndSettle();
-
       await tester.tap(find.byTooltip('安装插件'));
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextField).last, '@acme/demo');
       await tester.tap(
         find.byKey(const ValueKey<String>('plugin-install-confirm')),
       );
-      await tester.pump(); // 发出去
-      await tester.pump(); // 状态第一轮
-
-      final started = client.sent.where((call) => call.$1 == 'plugin.install');
-      expect(started.length, 1);
-      expect(started.single.$2, {'spec': '@acme/demo'});
-      expect(started.single.$3, isNotNull, reason: '幂等键就是任务句柄');
-
+      await tester.pump();
+      await tester.pump();
       expect(find.textContaining('正在跑 pnpm'), findsOneWidget);
-
-      // 第二轮轮询（页面按 1 s 一次）拿到结论。
       await tester.pump(const Duration(seconds: 1));
       await tester.pumpAndSettle();
       expect(find.textContaining('完成（已生效）'), findsOneWidget);
-      expect(find.textContaining('@acme/demo'), findsWidgets);
-      expect(find.text('取消'), findsNothing);
-      expect(find.text('关闭'), findsOneWidget);
+      expect(
+        client.sent.where((call) => call.$1 == 'plugin.install').single.$2,
+        {'spec': '@acme/demo'},
+      );
     });
 
-    testWidgets('卸载：**每个装着的包**都有按钮；确认后按包名发请求', (tester) async {
+    testWidgets('官方 bundle 开关按包名发请求并回读真值', (tester) async {
       final client = _PluginClient(
-        rows: _rows,
-        bundles: const [
-          {
+        bundles: <Map<String, Object?>>[
+          <String, Object?>{
+            'name': 'dsh-official',
+            'enabled': true,
+            'official': true,
+            'optional': true,
+            'installed': false,
+          },
+        ],
+      );
+      final app = await _app(client);
+      addTearDown(app.dispose);
+      await tester.pumpWidget(_host(app));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(const ValueKey<String>('plugin-bundle-switch-dsh-official')),
+      );
+      await tester.pumpAndSettle();
+      final toggle = client.sent
+          .where((call) => call.$1 == 'plugin.setBundleEnabled')
+          .single;
+      expect(toggle.$2, {'name': 'dsh-official', 'enabled': false});
+      expect(client.bundles.single['enabled'], isFalse);
+      expect(
+        find.byKey(const ValueKey<String>('plugin-bundle-switch-dsh-official')),
+        findsNothing,
+        reason: '停用后已不在折叠组里露出的已启用项中',
+      );
+    });
+
+    testWidgets('只读行开关禁点；removable=false 的包仍能发起卸载', (tester) async {
+      final client = _PluginClient(
+        rows: <Map<String, Object?>>[
+          <String, Object?>{
+            'entryId': 'entry-b',
+            'moduleName': '@acme/ro',
+            'enabled': true,
+            'fiberPhase': 'active',
+            'readOnlyReason': 'management-required',
+          },
+        ],
+        bundles: <Map<String, Object?>>[
+          <String, Object?>{
             'name': '@acme/demo',
             'version': '1.0.0',
             'installed': true,
             'enabled': true,
-            'removable': true,
-          },
-          {
-            'name': 'dsh-mobile-connector',
-            'installed': true,
-            'enabled': true,
+            'official': false,
+            'optional': false,
             'removable': false,
+            'rows': <Object?>[
+              <String, Object?>{
+                'rowId': 'ro',
+                'moduleName': '@acme/ro',
+                'entryId': 'entry-b',
+              },
+            ],
           },
         ],
         jobStatuses: const [
@@ -388,82 +1034,23 @@ void main() {
       );
       final app = await _app(client);
       addTearDown(app.dispose);
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: DshTheme.dark(),
-          home: PluginsPageHost(app: app),
-        ),
-      );
-      await tester.pumpAndSettle();
-
-      expect(
-        find.byKey(const ValueKey<String>('plugin-remove-@acme/demo')),
-        findsOneWidget,
-      );
-      expect(
-        find.byKey(
-          const ValueKey<String>('plugin-remove-dsh-mobile-connector'),
-        ),
-        findsOneWidget,
-        reason:
-            '宿主说 removable=false 也不隐藏按钮 —— 卸不卸是用户的事，'
-            '被拒时显示电脑侧原话',
-      );
-
-      await tester.ensureVisible(
-        find.byKey(const ValueKey<String>('plugin-remove-@acme/demo')),
-      );
+      await tester.pumpWidget(_host(app));
       await tester.pumpAndSettle();
       await tester.tap(
-        find.byKey(const ValueKey<String>('plugin-remove-@acme/demo')),
+        find.byKey(const ValueKey<String>('plugin-bundle-open-@acme/demo')),
       );
       await tester.pumpAndSettle();
-      await tester.tap(
-        find.byKey(const ValueKey<String>('plugin-remove-confirm')),
-      );
-      await tester.pump();
-      await tester.pump();
 
-      final removed = client.sent.where((call) => call.$1 == 'plugin.remove');
-      expect(removed.length, 1);
-      expect(removed.single.$2, {'name': '@acme/demo'});
-      expect(removed.single.$3, isNotNull);
-    });
-
-    testWidgets('宿主标成不可卸载的包，点了**照样发请求**（宿主是权威，手机不替它拦）', (tester) async {
-      final client = _PluginClient(
-        rows: _rows,
-        bundles: const [
-          {
-            'name': 'dsh-mobile-connector',
-            'installed': true,
-            'enabled': true,
-            'removable': false,
-          },
-        ],
-        jobStatuses: const [
-          {
-            'requestId': 'job',
-            'status': 'done',
-            'kind': 'remove',
-            'error': 'not-removable',
-            'result': {'application': 'failed', 'errorCode': 'not-removable'},
-          },
-        ],
+      expect(find.text('只能在电脑上改'), findsOneWidget);
+      final roSwitch = tester.widget<DshSwitch>(
+        find.byKey(const ValueKey<String>('plugin-switch-entry-b')),
       );
-      final app = await _app(client);
-      addTearDown(app.dispose);
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: DshTheme.dark(),
-          home: PluginsPageHost(app: app),
-        ),
-      );
-      await tester.pumpAndSettle();
+      expect(roSwitch.enabled, isFalse, reason: '没有 patchId 的行不该可点');
 
       final remove = find.byKey(
-        const ValueKey<String>('plugin-remove-dsh-mobile-connector'),
+        const ValueKey<String>('plugin-remove-@acme/demo'),
       );
+      expect(remove, findsOneWidget, reason: 'removable=false 不预筛卸载按钮');
       await tester.ensureVisible(remove);
       await tester.pumpAndSettle();
       await tester.tap(remove);
@@ -473,91 +1060,58 @@ void main() {
       );
       await tester.pump();
       await tester.pump();
-
       final removed = client.sent.where((call) => call.$1 == 'plugin.remove');
-      expect(removed.length, 1, reason: '**不预筛**：这一下是用户的决定');
-      expect(removed.single.$2, {'name': 'dsh-mobile-connector'});
+      expect(removed.single.$2, {'name': '@acme/demo'});
     });
-  });
 
-  group('按包分组（归属用宿主给的 rows[].entryId）', () {
-    testWidgets('包声明的行挂在那张卡下面；没有归属的行进「其他插件」', (tester) async {
+    testWidgets('宿主回 overridden ⇒ 那一行按宿主说的保持原状，并说清原因', (tester) async {
       final client = _PluginClient(
-        rows: _rows,
-        bundles: const [
-          {
-            'name': '@deepseek-ai/dsh-tool-bash',
-            'version': '0.2.1',
+        rows: <Map<String, Object?>>[
+          <String, Object?>{
+            'entryId': 'entry-a',
+            'moduleName': '@acme/demo-mod',
+            'enabled': true,
+            'fiberPhase': 'active',
+            'patchId': 'patch-a',
+          },
+        ],
+        bundles: <Map<String, Object?>>[
+          <String, Object?>{
+            'name': '@acme/demo',
             'installed': true,
             'enabled': true,
-            'removable': true,
-            'rows': [
-              {
-                'rowId': 'bash',
-                'moduleName': '@deepseek-ai/dsh-tool-bash',
+            'official': false,
+            'optional': false,
+            'rows': <Object?>[
+              <String, Object?>{
+                'rowId': 'demo',
+                'moduleName': '@acme/demo-mod',
                 'entryId': 'entry-a',
               },
             ],
           },
         ],
+        toggleResult: const {
+          'name': '@acme/demo-mod',
+          'enabled': true,
+          'application': 'overridden',
+        },
       );
       final app = await _app(client);
       addTearDown(app.dispose);
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: DshTheme.dark(),
-          home: PluginsPageHost(app: app),
-        ),
+      await tester.pumpWidget(_host(app));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(const ValueKey<String>('plugin-bundle-open-@acme/demo')),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(const ValueKey<String>('plugin-switch-entry-a')),
       );
       await tester.pumpAndSettle();
 
-      // 行 a 属于那个包 ⇒ 在包卡片里（包名在上面）；行 b 没有归属 ⇒ 单独一段。
-      expect(find.text('其他插件'), findsOneWidget);
-      expect(
-        tester.getTopLeft(find.text('Bash 工具')).dy,
-        greaterThan(tester.getTopLeft(find.text('dsh-tool-bash')).dy),
-        reason: '插件行在它所属的包下面',
-      );
-      expect(find.text('只能在电脑上改'), findsOneWidget);
-    });
-
-    testWidgets('归属用的是 entryId，不是 moduleName（两者同名也不许猜）', (tester) async {
-      final client = _PluginClient(
-        rows: _rows,
-        bundles: const [
-          {
-            'name': '@deepseek-ai/dsh-tool-bash',
-            'installed': true,
-            'enabled': true,
-            'removable': true,
-            // 名字对得上，但宿主说这一行属于**另一个** entry。
-            'rows': [
-              {
-                'rowId': 'bash',
-                'moduleName': '@deepseek-ai/dsh-tool-bash',
-                'entryId': 'entry-b',
-              },
-            ],
-          },
-        ],
-      );
-      final app = await _app(client);
-      addTearDown(app.dispose);
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: DshTheme.dark(),
-          home: PluginsPageHost(app: app),
-        ),
-      );
-      await tester.pumpAndSettle();
-
-      // entry-b 被挂进包里，entry-a（moduleName 相同）留在「其他插件」。
-      expect(find.text('其他插件'), findsOneWidget);
-      expect(
-        tester.getTopLeft(find.text('Bash 工具')).dy,
-        greaterThan(tester.getTopLeft(find.text('只能在电脑上改')).dy),
-        reason: '按 moduleName 猜就会把 a 也塞进包里',
-      );
+      expect(app.pluginCenter.plugins.single.enabled, isTrue);
+      expect(find.textContaining('被更高优先级的配置盖住了'), findsOneWidget);
     });
   });
 }

@@ -44,6 +44,7 @@ export const CAPS = {
   subagents: false,
   references: false,
   plugins: false,
+  pluginConfigs: false,
   attachments: true,
   files: false,
   changes: false,
@@ -572,6 +573,8 @@ export function fixtureHandlers(
           version: '0.1.0',
           installed: true,
           enabled: true,
+          official: false,
+          optional: false,
           removable: true,
           rows: [{ rowId: 'plugin-1', moduleName: 'dsh-mobile', entryId: 'plugin-1' }],
         },
@@ -580,6 +583,70 @@ export function fixtureHandlers(
         name: 'dsh-mobile',
         enabled,
         application: 'applied',
+      }),
+      setBundleEnabled: async (name: string, enabled: boolean) => ({
+        name,
+        enabled,
+        application: 'applied',
+      }),
+    },
+    // 官方内置配置面：一条确定性 registry 视图 + 一次 save 应答（写后重读的形状）。
+    builtinConfigs: {
+      list: () => [
+        {
+          id: 'agent-loop',
+          title: 'Agent 循环',
+          summary: '控制 Agent 派发工具调用的方式。',
+          sections: [
+            {
+              id: 'values',
+              title: '并行工具调用',
+              ns: 'agent-loop',
+              revision: 0,
+              fields: [
+                {
+                  key: 'maxParallelToolCalls',
+                  path: ['maxParallelToolCalls'],
+                  kind: 'number',
+                  label: '并行工具调用数',
+                  help: '同一步内最多同时运行多少个可并行的调用。',
+                  min: 1,
+                  step: 1,
+                  value: 10,
+                  defaultValue: 10,
+                  overridden: false,
+                },
+              ],
+            },
+          ],
+        },
+      ],
+      save: async (input: { groupId: string }) => ({
+        id: input.groupId,
+        title: 'Agent 循环',
+        summary: '控制 Agent 派发工具调用的方式。',
+        sections: [
+          {
+            id: 'values',
+            title: '并行工具调用',
+            ns: 'agent-loop',
+            revision: 1,
+            fields: [
+              {
+                key: 'maxParallelToolCalls',
+                path: ['maxParallelToolCalls'],
+                kind: 'number',
+                label: '并行工具调用数',
+                help: '同一步内最多同时运行多少个可并行的调用。',
+                min: 1,
+                step: 1,
+                value: 3,
+                defaultValue: 10,
+                overridden: true,
+              },
+            ],
+          },
+        ],
       }),
     },
     // 插件安装面：**发起即返回**（只有 requestId）+ 一份确定的结论。

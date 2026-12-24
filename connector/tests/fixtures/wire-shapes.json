@@ -1095,6 +1095,7 @@
         "subagents": false,
         "references": false,
         "plugins": false,
+        "pluginConfigs": false,
         "attachments": true,
         "files": false,
         "changes": false,
@@ -1308,6 +1309,8 @@
           "version": "0.1.0",
           "installed": true,
           "enabled": true,
+          "official": false,
+          "optional": false,
           "removable": true,
           "rows": [
             {
@@ -1325,6 +1328,81 @@
       "name": "dsh-mobile",
       "enabled": false,
       "application": "applied"
+    }
+  ],
+  "plugin.setBundleEnabled": [
+    {
+      "name": "dsh-mobile",
+      "enabled": false,
+      "application": "applied"
+    }
+  ],
+  "plugin.builtinConfigs": [
+    {
+      "groups": [
+        {
+          "id": "agent-loop",
+          "title": "Agent 循环",
+          "summary": "控制 Agent 派发工具调用的方式。",
+          "sections": [
+            {
+              "id": "values",
+              "title": "并行工具调用",
+              "ns": "agent-loop",
+              "revision": 0,
+              "fields": [
+                {
+                  "key": "maxParallelToolCalls",
+                  "path": [
+                    "maxParallelToolCalls"
+                  ],
+                  "kind": "number",
+                  "label": "并行工具调用数",
+                  "help": "同一步内最多同时运行多少个可并行的调用。",
+                  "min": 1,
+                  "step": 1,
+                  "value": 10,
+                  "defaultValue": 10,
+                  "overridden": false
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "plugin.saveBuiltinConfig": [
+    {
+      "group": {
+        "id": "agent-loop",
+        "title": "Agent 循环",
+        "summary": "控制 Agent 派发工具调用的方式。",
+        "sections": [
+          {
+            "id": "values",
+            "title": "并行工具调用",
+            "ns": "agent-loop",
+            "revision": 1,
+            "fields": [
+              {
+                "key": "maxParallelToolCalls",
+                "path": [
+                  "maxParallelToolCalls"
+                ],
+                "kind": "number",
+                "label": "并行工具调用数",
+                "help": "同一步内最多同时运行多少个可并行的调用。",
+                "min": 1,
+                "step": 1,
+                "value": 3,
+                "defaultValue": 10,
+                "overridden": true
+              }
+            ]
+          }
+        ]
+      }
     }
   ],
   "team.setEnabled": [

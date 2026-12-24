@@ -14,6 +14,7 @@ library;
 import '../core/host_rpc.dart';
 import '../core/setting_section.dart';
 import '../core/sync_client.dart';
+import '../model/builtin_config.dart' show BuiltinConfigGroup, BuiltinConfigOp;
 import '../model/chat_item.dart' show ModelRef;
 import '../model/command.dart' show CommandOutcome;
 import '../model/workspace.dart' show WorkspaceGroup;
@@ -182,6 +183,37 @@ final class WireHostWrites implements HostWrites {
     client,
     id: id,
     enabled: enabled,
+    requestId: requestId,
+  );
+
+  @override
+  Future<
+    ({String name, bool enabled, String application, String restartReason})?
+  >
+  setBundleEnabled({
+    required String name,
+    required bool enabled,
+    required String requestId,
+  }) => wire.setPluginBundleEnabled(
+    client,
+    name: name,
+    enabled: enabled,
+    requestId: requestId,
+  );
+
+  @override
+  Future<BuiltinConfigGroup?> saveBuiltinConfig({
+    required String groupId,
+    required String sectionId,
+    required List<BuiltinConfigOp> ops,
+    required int expectedRevision,
+    required String requestId,
+  }) => wire.saveBuiltinConfig(
+    client,
+    groupId: groupId,
+    sectionId: sectionId,
+    ops: ops,
+    expectedRevision: expectedRevision,
     requestId: requestId,
   );
 
