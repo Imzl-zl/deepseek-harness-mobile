@@ -195,6 +195,25 @@ export const FULL_PROJECTION_VALUES = {
     createdAt: 1700000000000,
     updatedAt: 1700000005000,
   },
+  forgeWorktree: {
+    path: '/repo/b/.worktrees/feat-alpha',
+    branch: 'feat-alpha',
+    from: 'origin/main',
+    baseCommit: '1122334455667788',
+    repositoryRoot: '/repo/b',
+  },
+  forgeChangeRequests: [
+    {
+      url: 'https://github.com/example/repo/pull/41',
+      origin: 'created',
+      dismissed: false,
+    },
+    {
+      url: 'https://github.com/example/repo/pull/99',
+      origin: 'referenced',
+      dismissed: true,
+    },
+  ],
 } as const
 
 /** 普通行的投影提示：**没有标题**（会话开过、但还没生成标题 —— 未命名是正常态，
@@ -358,6 +377,25 @@ export function fixtureHandlers(
         sid === SID_OF['dsh-1']
           ? { provider: 'deepseek', model: 'deepseek-chat', reasoningEffort: 'high' }
           : undefined,
+    },
+    forge: {
+      statesFor: async (urls): Promise<Readonly<Record<string, import('../../src/dsh/forge.js').ForgeChangeRequestListState>>> => {
+        const url = 'https://github.com/example/repo/pull/41'
+        if (!urls.includes(url)) return {}
+        return {
+          [url]: {
+            url,
+            number: 41,
+            title: 'chore(release): 2.1.0',
+            state: 'merged' as const,
+            draft: false,
+            checksRollup: 'success' as const,
+            reviewDecision: 'none' as const,
+            mergeability: 'unknown' as const,
+          },
+        }
+      },
+      dispose: async () => {},
     },
     // **投影面**：`dsh-4` 有一包完整投影，`dsh-1` 只有标题，其余冷行读不到。
     // 注意这里是**扁平 `values`**（`dsh/projections.ts:68-72` 拆掉了信封），

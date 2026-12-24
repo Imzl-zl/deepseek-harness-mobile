@@ -54,6 +54,11 @@ import type { AgentPresetsFace } from './dsh/agent-presets.js'
 import type { P2pNegotiatorPort } from './transport/p2p/negotiator.js'
 import type { P2pCandidate } from './transport/p2p/puncher.js'
 import {
+  collectForgeChangeRequestUrls,
+  type ForgeChangeRequestListState,
+  type ForgeStatesPort,
+} from './dsh/forge.js'
+import {
   SettingsConflictError,
   SettingsScopeError,
   type SettingsFace,
@@ -193,6 +198,13 @@ export interface HandlerDeps {
    * 手机 `/` 菜单里就没有"技能"一段，而不是一个会回错的候选。
    */
   skills?: SkillCatalogPort
+  /**
+   * 会话行 forge 变更请求状态（可选，见 `docs/adr/0416-session-row-forge-badges.md`）。
+   *
+   * 只在 `session.list` 当前页存在未 `dismissed` 的 `forgeChangeRequests` 绑定时查询；
+   * 缺席或查不到状态时省略 `forgeChangeRequestStates` 键，不猜状态。
+   */
+  forge?: ForgeStatesPort
   /**
    * P2P 打洞协商（`p2p.negotiate`，规范 `docs/subsystems/p2p-direct.md`）。
    *
@@ -871,6 +883,16 @@ export function createHandlers(deps: HandlerDeps): Partial<Record<MethodName, Me
               : await deps.aliases.ensure(row.parentSessionId),
         })),
       )
+      // 只为当前页未 dismissed 的变更请求绑定 URL 附带已知状态，避免泄露分页外会话数据
+      // 并在非 forge 场景保持零字节增量（见 `docs/adr/0416-session-row-forge-badges.md`）。
+      const forgeUrls =
+        deps.forge === undefined ? [] : collectForgeChangeRequestUrls(page)
+      const forgeChangeRequestStates:
+        | Readonly<Record<string, ForgeChangeRequestListState>>
+        | undefined =
+        deps.forge === undefined || forgeUrls.length === 0
+          ? undefined
+          : await deps.forge.statesFor(forgeUrls)
       return {
         sessions: await Promise.all(
           assigned.map(async ({ row, sid, parentSid }) => ({
@@ -921,6 +943,10 @@ export function createHandlers(deps: HandlerDeps): Partial<Record<MethodName, Me
                 }),
           })),
         ),
+        ...(forgeChangeRequestStates === undefined ||
+        Object.keys(forgeChangeRequestStates).length === 0
+          ? {}
+          : { forgeChangeRequestStates }),
         hasMore,
       }
     },

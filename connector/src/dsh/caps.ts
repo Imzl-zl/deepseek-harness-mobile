@@ -123,6 +123,10 @@ export const OPTIONAL_SERVICES = [
   // 只决定 `caps.team` —— 老宿主 / 没带 tool bundle 的部署 ⇒ false ⇒
   // 手机上那枚任务板 tab 整枚不出现（不是显示一块永远空着的板）。
   'agentTeams',
+  // 会话行 forge 徽标（`dsh/forge.ts`，见 `docs/adr/0416-session-row-forge-badges.md`）：
+  // `packages/experimental/client-ui-forge/src/index.ts:176` 的 `super(ctx, 'forgePanel')`，
+  // 由可选包 `@deepseek-ai/dsh-experimental-forge-bundle` 提供。缺席时不画徽标，不设独立能力位。
+  'forgePanel',
 ] as const
 
 /** 通道对外公布的能力位。 */

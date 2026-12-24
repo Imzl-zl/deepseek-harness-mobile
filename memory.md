@@ -17,8 +17,10 @@
 ## 当前未合入工作（2026-12-24）
 
 - `feat/dsh-plugin-center` 插件中心第一竖切：官方内置配置显式 registry（Agent Loop / Shell / Subagent）、官方可选 bundle 启停、三段「已安装」IA + 统一详情页；见 [ADR-0415](<docs/adr/0415-plugin-center-vertical-slice.md>) 与 [capability matrix](<docs/plugin-center-capability-matrix.md>)。
+- `feat/dsh-plugin-center` 第二竖切（会话行 forge 徽标）：白名单扩至 7 键（增 `forgeWorktree` / `forgeChangeRequests`）、`connector/src/dsh/forge.ts` 懒订阅 rc5 `forgePanel.changeRequestStates` 并在 `session.list` 按当页未 `dismissed` URL 附带 `forgeChangeRequestStates`、App 首页与抽屉行尾渲染 `DshIcon('branch')` 与 6 态 `ChangeRequestGlyph`（带中文无障碍名）；适配器 `dispose()` 由 `start-transport` 的 abort / `undo()` 收口（不用 `ctx.effect`），流异常退出清空并通知刷新；见 [ADR-0416](<docs/adr/0416-session-row-forge-badges.md>)。真实 rc5 证据 `node connector/tools/verify-forge-host.mjs`：探针拿到 `forgePanel` baseline，并直接加载 `connector/src/dsh/forge.ts` 走通 `statesFor → baseline → dispose`。
+- 键盘遮挡修复：Android 15/16 上引擎不报 `MediaQuery.viewInsets`（真机点输入框 0px 位移）；原生 `dsh/ime` 通道量 `WindowInsetsCompat.Type.ime()`，根部 `ImeInsetMediaQuery`（`nativeBottom` 由 `main.dart` 注入）取 `max(引擎, 原生)` 并重算 `padding.bottom`；同批修底部 sheet（`isScrollControlled` + 键盘让位）、消息/首页/抽屉列表 `onDrag` 收键盘、抽屉列表底部让位、安装插件与编辑排队消息对话框 `scrollable`；见 [ADR-0417](<docs/adr/0417-android-ime-inset-and-keyboard-layout.md>)。真机 v0.2.28-v7（2039）验证：键盘 921px 时输入框 `EditText` 抬到 y=1125–1233（键盘上沿 1479）、输入 `ime-v7-check` 可见、返回收键盘回 y=2004；v6 已验证底部 sheet 末行可滚到 1437。
 - 契约方法面 60（`METHODS` 61）、线上金样 52；`caps.pluginConfigs` 为独立能力位。真实 rc5 证据：`node connector/tools/verify-plugin-center-host.mjs`。
-- 未做：插件市场 / 发现、升级、on-demand 安装、Web Search/Fetch 与 CUA 页面、第三方 volatile 通用表单（仓库尚无实现）。
+- 未做：插件市场 / 发现、升级、on-demand 安装、Web Search/Fetch 与 CUA 页面、第三方 volatile 通用表单（仓库尚无实现）、PR/worktree 悬停卡与详情 sheet、浏览器面板；输入法逐帧跟手动画（原生只在起止帧上报）。
 
 ## 下一步
 

@@ -50,6 +50,8 @@ import 'package:dsh_mobile/model/model_catalog.dart';
 import 'package:dsh_mobile/model/permission.dart';
 import 'package:dsh_mobile/model/plugins.dart'
     show PluginBundle, PluginJob, PluginRow;
+import 'package:dsh_mobile/model/session_forge.dart'
+    show ForgeChangeRequestTone;
 import 'package:dsh_mobile/model/usage_summary.dart' show UsageSummary;
 import 'package:dsh_mobile/model/workspace_files.dart'
     show FileListing, FilePage;
@@ -319,6 +321,24 @@ void main() {
       realRows.any((row) => row['projections'] != null),
       isTrue,
       reason: '真实清单里没有投影信封 —— 样本退化了',
+    );
+
+    // 第一条样本的 dsh-4 同时带 forgeWorktree、forgeChangeRequests 与顶层状态表。
+    final firstSample = samples.first! as Map;
+    final firstList =
+        (readSessionList(firstSample) as WireOk<List<SessionSummary>>).value;
+    final statesMap = firstSample['forgeChangeRequestStates'] as Map?;
+    expect(statesMap, isNotNull, reason: '手写金样应覆盖顶层 forgeChangeRequestStates');
+    final forgeRow = firstList.firstWhere((row) => row.forge != null);
+    expect(forgeRow.forge?.worktree?.branch, isNotEmpty);
+    expect(
+      forgeRow.forge?.topChangeRequest?.tone,
+      ForgeChangeRequestTone.merged,
+    );
+    expect(
+      forgeRow.forge?.changeRequests.length,
+      1,
+      reason: 'dismissed 绑定应被过滤',
     );
   });
 
@@ -1407,5 +1427,13 @@ void _expectRowMatchesGolden(Map<String, Object?> row, SessionSummary summary) {
     expect(summary.tokenUsage?.cacheWriteTokens, usage['cacheWriteTokens']);
   } else {
     expect(summary.tokenUsage, isNull);
+  }
+
+  final worktree = values?['forgeWorktree'];
+  if (worktree is Map) {
+    expect(summary.forge?.worktree?.branch, worktree['branch']);
+    expect(summary.forge?.worktree?.path, worktree['path']);
+  } else {
+    expect(summary.forge?.worktree, isNull);
   }
 }

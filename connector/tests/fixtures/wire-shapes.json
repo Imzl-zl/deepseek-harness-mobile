@@ -78,11 +78,42 @@
                   "mode": "continuable",
                   "label": "调研实现"
                 }
+              ],
+              "forgeWorktree": {
+                "path": "/repo/b/.worktrees/feat-alpha",
+                "branch": "feat-alpha",
+                "from": "origin/main",
+                "baseCommit": "1122334455667788",
+                "repositoryRoot": "/repo/b"
+              },
+              "forgeChangeRequests": [
+                {
+                  "url": "https://github.com/example/repo/pull/41",
+                  "origin": "created",
+                  "dismissed": false
+                },
+                {
+                  "url": "https://github.com/example/repo/pull/99",
+                  "origin": "referenced",
+                  "dismissed": true
+                }
               ]
             }
           }
         }
       ],
+      "forgeChangeRequestStates": {
+        "https://github.com/example/repo/pull/41": {
+          "url": "https://github.com/example/repo/pull/41",
+          "number": 41,
+          "title": "chore(release): 2.1.0",
+          "state": "merged",
+          "draft": false,
+          "checksRollup": "success",
+          "reviewDecision": "none",
+          "mergeability": "unknown"
+        }
+      },
       "hasMore": false
     },
     {
@@ -853,7 +884,26 @@
         "roundsStarted": 3,
         "createdAt": 1700000000000,
         "updatedAt": 1700000005000
-      }
+      },
+      "forgeWorktree": {
+        "path": "/repo/b/.worktrees/feat-alpha",
+        "branch": "feat-alpha",
+        "from": "origin/main",
+        "baseCommit": "1122334455667788",
+        "repositoryRoot": "/repo/b"
+      },
+      "forgeChangeRequests": [
+        {
+          "url": "https://github.com/example/repo/pull/41",
+          "origin": "created",
+          "dismissed": false
+        },
+        {
+          "url": "https://github.com/example/repo/pull/99",
+          "origin": "referenced",
+          "dismissed": true
+        }
+      ]
     }
   ],
   "session.create": [

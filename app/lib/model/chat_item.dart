@@ -19,6 +19,7 @@ library;
 import '../core/endpoint.dart';
 import '../core/job.dart' show SubagentRow;
 import 'image_attachment.dart';
+import 'session_forge.dart';
 import 'session_stats.dart' show TokenUsage, formatTokenCount;
 import 'subagent.dart' show SubagentTiming;
 import 'tool_view.dart';
@@ -815,6 +816,7 @@ class SessionSummary {
     this.subagentTiming,
     this.tokenUsage,
     this.subagents = const [],
+    this.forge,
   });
 
   /// 这一行是**父会话**时，它的直接子智能体目录（行投影 `values.subagentCatalog`）。
@@ -922,6 +924,7 @@ class SessionSummary {
   /// 那次读的是当前会话，这里是列表行给每个会话的提示）——
   /// 解析器也是同一个（`parseTokenUsage`）。`null` = 没给 / 形状不认识。
   final TokenUsage? tokenUsage;
+  final SessionForgeFacts? forge;
 
   /// 展示用标题。链与 DSH 的**侧栏规则**一致：
   /// 投影提示里的标题 → 「未命名」；**blank 会话显示「新建会话」**
@@ -970,6 +973,7 @@ class SessionSummary {
     String? cwd,
     SubagentTiming? subagentTiming,
     TokenUsage? tokenUsage,
+    SessionForgeFacts? forge,
   }) => SessionSummary(
     sid: sid,
     title: title ?? this.title,
@@ -985,6 +989,7 @@ class SessionSummary {
     subagentTiming: subagentTiming ?? this.subagentTiming,
     tokenUsage: tokenUsage ?? this.tokenUsage,
     subagents: subagents,
+    forge: forge ?? this.forge,
   );
 
   /// 只换**易变计数**（更新时间 / 条目数 / 待处理数）。
@@ -1016,6 +1021,7 @@ class SessionSummary {
     subagentTiming: subagentTiming,
     tokenUsage: tokenUsage,
     subagents: subagents,
+    forge: forge,
   );
 
   /// 只换标题（电脑侧的 `title` 投影 / `session/title` 事件落地时用）。
@@ -1034,6 +1040,7 @@ class SessionSummary {
     subagentTiming: subagentTiming,
     tokenUsage: tokenUsage,
     subagents: subagents,
+    forge: forge,
   );
 }
 

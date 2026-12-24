@@ -44,6 +44,10 @@ export const SESSION_ROW_PROJECTION_KEYS = [
   'tokenUsage',
   /** 父行的直接子目录（`parseSubagentCatalogValue`）。 */
   'subagentCatalog',
+  /** 会话在自有工作树中时的 worktree 元数据（`parseForgeWorktreeValue`，见 `docs/adr/0416-session-row-forge-badges.md`）。 */
+  'forgeWorktree',
+  /** 会话绑定的变更请求清单（`parseForgeChangeRequestsValue`，见 `docs/adr/0416-session-row-forge-badges.md`）。 */
+  'forgeChangeRequests',
 ] as const
 
 export type SessionRowProjectionKey = (typeof SESSION_ROW_PROJECTION_KEYS)[number]

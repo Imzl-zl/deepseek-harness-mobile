@@ -347,5 +347,58 @@ void main() {
       expect(tester.widget<InkWell>(inkWell).onTap, isNotNull);
       app.dispose();
     });
+
+    testWidgets('编辑排队消息对话框：大字号 + 键盘弹起时输入框与保存键仍在屏内（可滚）', (tester) async {
+      tester.view.physicalSize = const Size(1080, 1200);
+      tester.view.devicePixelRatio = 2.625;
+      addTearDown(tester.view.reset);
+      final app = AppModel(
+        client: _QueueClient(
+          onCall: (m, p) =>
+              m == 'session.projections' ? _projectionsWithInbox() : null,
+        ),
+      );
+      await app.start();
+      await app.openSession('sid_A');
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: DshTheme.dark(),
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(
+              context,
+            ).copyWith(textScaler: const TextScaler.linear(2.0)),
+            child: child!,
+          ),
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: QueueDock(app: app, sid: 'sid_A', running: false),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('2 条排队消息'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('编辑排队消息').first);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull, reason: '打开对话框时不应溢出');
+
+      // 键盘弹起（真机同量级：700px / 2.625 = 266.7dp，屏高只剩 ~190dp）。
+      tester.view.viewInsets = const FakeViewPadding(bottom: 700);
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull, reason: '键盘弹起时对话框不得溢出');
+      final dialogScroll = find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.byType(SingleChildScrollView),
+      );
+      expect(dialogScroll, findsOneWidget);
+      await tester.drag(dialogScroll, const Offset(0, -120));
+      await tester.pumpAndSettle();
+      expect(find.byType(TextField).hitTestable(), findsOneWidget);
+      final save = find.widgetWithText(TextButton, '保存');
+      expect(save.hitTestable(), findsOneWidget, reason: '保存键必须在键盘上方可点');
+      app.dispose();
+    });
   });
 }

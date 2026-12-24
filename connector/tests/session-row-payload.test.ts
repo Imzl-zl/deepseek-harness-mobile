@@ -46,6 +46,8 @@ test('名单外的键一律不放行：宿主新加的投影、本仓自带的�
     subagentTiming: {},
     tokenUsage: {},
     subagentCatalog: [],
+    forgeWorktree: null,
+    forgeChangeRequests: [],
     // 下面这些手机读一行时一眼都不看，其中前两项是单包的最大两份
     turnOutline: [{ turn: 1 }],
     trajectory: { turns: [] },

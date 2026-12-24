@@ -56,6 +56,7 @@ import 'platform/app_state_reporter.dart';
 import 'platform/app_update_downloader.dart' show deviceAbiName;
 import 'platform/app_update_factory.dart' show createAppUpdateDownloader;
 import 'platform/http_sender.dart';
+import 'platform/ime_inset.dart';
 import 'platform/lan_address.dart';
 import 'platform/notify_factory.dart';
 import 'platform/pairing_store.dart';
@@ -81,6 +82,7 @@ import 'ui/dsh_wallpaper.dart';
 import 'ui/files_page.dart';
 import 'ui/frame_coalesced.dart';
 import 'ui/host_picker_sheet.dart';
+import 'ui/ime_inset_media_query.dart';
 import 'ui/pairing_page.dart';
 import 'ui/plugins_page.dart';
 import 'ui/session_drawer.dart';
@@ -109,6 +111,7 @@ void main() {
   // 断言"绑定已初始化"（`packages/flutter/lib/src/services/platform_channel.dart:587-593`）。
   // `runApp` 内部也会 ensure 一次，但它的**实参先求值** —— 那时还没有绑定。
   WidgetsFlutterBinding.ensureInitialized();
+  ImeInset.attach(); // 原生 IME 高度（Android 15+ 引擎不报 viewInsets，ADR-0417）。
   runApp(
     DshMobileApp(
       // **app 级单例，全进程一份**：通知与前台服务只有一个端口（理由见
@@ -852,11 +855,14 @@ class _DshMobileAppState extends State<DshMobileApp>
             ),
             // **壁纸垫在最底下**（壁纸 → 全部界面；图上不叠任何遮罩）。
             // 放在 `builder` 里而不是每个页面里：所有路由与 sheet 都在它上面，
-            // 换壁纸只需要这一处。
+            // 换壁纸只需要这一处。根部 IME 合并见 ADR-0417。
             child: DshWallpaperLayer(
               wallpaper: _wallpaper,
-              child: _uiScaled(
-                DshShimmerHost(child: child ?? const SizedBox.shrink()),
+              child: ImeInsetMediaQuery(
+                nativeBottom: ImeInset.bottom,
+                child: _uiScaled(
+                  DshShimmerHost(child: child ?? const SizedBox.shrink()),
+                ),
               ),
             ),
           );
@@ -1524,6 +1530,7 @@ class _DshMobileAppState extends State<DshMobileApp>
         running: app.runningOf(s.sid),
         completionUnread: app.completionUnreadOf(s.sid),
       ),
+      forge: s.forge,
     );
 
     final bySid = {for (final s in app.sessions) s.sid: s};

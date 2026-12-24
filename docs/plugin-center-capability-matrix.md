@@ -50,6 +50,7 @@
 | 页面 | 单一「按包分组的卡片 + 行级开关」 | 「已安装」信息架构：内置插件配置 / 官方实验与可选 / 其他已安装包；统一详情页 |
 | 插件市场 / 发现 | 无 | **仍无**（见 §4） |
 | 第三方任意插件页 | 不做（ADR-0009） | **仍不做**；只保留清单/状态/启停/安装日志。声明式 `volatile` 通用表单至今只有设计结论、仓库尚无实现，本片不新增（也不拿它冒充已完成能力） |
+| 会话列表 forge 徽标 | 无 | `SESSION_ROW_PROJECTION_KEYS`（7 键）透传 `forgeWorktree` / `forgeChangeRequests`，`dsh/forge.ts` 懒订阅 `forgePanel.changeRequestStates` 并在 `session.list` 按当页未 `dismissed` URL 附带 `forgeChangeRequestStates`；首页与抽屉行尾展示 `DshIcon('branch')` + 6 态 `ChangeRequestGlyph`（带中文无障碍名，见 `docs/adr/0416-session-row-forge-badges.md`） |
 
 新增能力位 `caps.pluginConfigs` 的判据是 **`pluginManager` 与 `settings` 两个服务都在**
 （`connector/src/dsh/caps.ts` 的 `pluginConfigsAvailable`），一处定义、装配与 `repo.info` 同读。
@@ -68,18 +69,11 @@
 5. **升级、`approvedBuilds` 交互、安装源切换、版本豁免**：不在本片。
 6. **0.4.0-alpha.1 的任何 API**：不是当前可用前提；`connector/package.json` 的 peer 范围保持
    `>=0.3.0-rc.1 <0.4.0-0`，不改。
-7. **会话列表的 worktree / 变更请求状态徽标**：rc5 的 forge bundle 在会话行尾有两类图标 ——
-   `packages/experimental/client-ui-forge/src/client/SessionRowForge.tsx:68-72` 的 worktree
-   分支图形（条件 `values.forgeWorktree !== null`，
-   `packages/experimental/client-ui-forge/src/client/session-list.ts:53`），以及
-   `packages/experimental/client-ui-forge/src/client/SessionRowForge.tsx:73-83` 的最紧急变更请求状态图形（排序见
-   `packages/experimental/client-ui-forge/src/client/session-list.ts:39,54-61`）。截图里的紫色三节点
-   图形是 `merged` 的变更请求形状（`packages/experimental/client-ui-forge/src/client/glyphs.tsx:55-61`）。dsh-mobile 的列表投影
-   白名单只有 5 个键（`connector/src/protocol/session-row.ts:36-47`），不含 `forgeWorktree` /
-   `forgeChangeRequests`，App 也没有渲染位 → **本片只把 forge bundle 放进「官方实验与可选」
-   组可启停，未接会话列表状态**。生命周期 state 不在 summary 里，来自
-   `forgePanel.changeRequestStates(signal)` 流（`packages/experimental/client-ui-forge/src/index.ts:309-313`）——
-   下一片若接，除了白名单与 Dart 解析，还得接这条服务流，不能从 URL 猜 merged。
+7. **forge 交互面板与 PR 详情（行尾徽标已在 §3 覆盖）**：worktree / PR 悬停卡
+   （`packages/experimental/client-ui-forge/src/client/SessionHoverForge.tsx`）与详情 sheet、PR diff、
+   审阅线程、worktree 创建/恢复与独立审查页均未接入。行尾只呈现存在感与最紧急状态
+   （`packages/experimental/client-ui-forge/src/client/SessionRowForge.tsx:68-83`、`glyphs.tsx:55-61`、
+   `status.ts:61-69`、`session-list.ts:39,53-61`、`index.ts:309-313`）。
 8. **浏览器（Orca Mobile 的 `MobileBrowserPane`）**：那是 Orca 自己 host browser RPC 的远程
    截屏面板（`D:\sudy\github\orca\mobile\src\browser\MobileBrowserPane.tsx:185-224`），
    dsh-mobile 没有对应的浏览器 RPC。rc5 的 DSH 自带 `packages/client/ui-sidebar-browser`

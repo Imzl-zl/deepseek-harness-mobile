@@ -3358,12 +3358,13 @@ class _ConversationFlowState extends State<_ConversationFlow> {
             return false;
           },
           // 展开中的思考行把标题钉在列表顶部（DSH 的 `position: sticky`；
-          // Flutter 那边的等价实现见 `ui/sticky_note.dart` 的文件头）。
+          // Flutter 那边的等价实现见 `ui/sticky_note.dart` 的文件头）。拖动收键盘见 ADR-0417。
           child: StickyNoteHost(
             child: ListView.builder(
               key: _listKey,
               controller: _scroll,
               reverse: true,
+              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
               padding: const EdgeInsets.symmetric(horizontal: 16),
               // **+1 是流式尾条目，再 +1 是运行条**（两条都是虚拟的，没有 itemId）。
               //

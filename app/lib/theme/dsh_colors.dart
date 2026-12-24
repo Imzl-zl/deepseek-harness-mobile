@@ -76,6 +76,9 @@ abstract final class DshColors {
   static const stateIdle = Color(0xFF4B5563);
   static const stateWarn = Color(0xFFF59E0B);
 
+  /// 已完成 / 已合并态（对应 DSH `--dsw-alias-state-done-primary`，见 `docs/adr/0416-session-row-forge-badges.md`）。
+  static const stateDone = Color(0xFF9B7BFF);
+
   // ---- 柔色状态底 ----
   static const stateSuccessSoft = Color(0x2622C55E); // 15%
   static const stateWarnSoft = Color(0x26F59E0B); // 15%
@@ -188,6 +191,9 @@ abstract final class DshLightColors {
   static const stateIdle = Color(0xFFCBD5E1);
   static const stateWarn = Color(0xFFD97706);
 
+  /// 已完成 / 已合并态（对应 DSH `--dsw-alias-state-done-primary`，见 `docs/adr/0416-session-row-forge-badges.md`）。
+  static const stateDone = Color(0xFF6D5BD0);
+
   // ---- 柔色状态底 ----
   static const stateSuccessSoft = Color(0x1C16A34A); // 11%
   static const stateWarnSoft = Color(0x1CD97706); // 11%
@@ -274,6 +280,7 @@ class DshColorTokens extends ThemeExtension<DshColorTokens> {
     required this.stateError,
     required this.stateIdle,
     required this.stateWarn,
+    required this.stateDone,
     required this.stateSuccessSoft,
     required this.stateWarnSoft,
     required this.stateErrorSoft,
@@ -335,6 +342,7 @@ class DshColorTokens extends ThemeExtension<DshColorTokens> {
         stateError: DshColors.stateError,
         stateIdle: DshColors.stateIdle,
         stateWarn: DshColors.stateWarn,
+        stateDone: DshColors.stateDone,
         stateSuccessSoft: DshColors.stateSuccessSoft,
         stateWarnSoft: DshColors.stateWarnSoft,
         stateErrorSoft: DshColors.stateErrorSoft,
@@ -396,6 +404,7 @@ class DshColorTokens extends ThemeExtension<DshColorTokens> {
         stateError: DshLightColors.stateError,
         stateIdle: DshLightColors.stateIdle,
         stateWarn: DshLightColors.stateWarn,
+        stateDone: DshLightColors.stateDone,
         stateSuccessSoft: DshLightColors.stateSuccessSoft,
         stateWarnSoft: DshLightColors.stateWarnSoft,
         stateErrorSoft: DshLightColors.stateErrorSoft,
@@ -456,6 +465,7 @@ class DshColorTokens extends ThemeExtension<DshColorTokens> {
   final Color stateError;
   final Color stateIdle;
   final Color stateWarn;
+  final Color stateDone;
   final Color stateSuccessSoft;
   final Color stateWarnSoft;
   final Color stateErrorSoft;
@@ -581,6 +591,7 @@ class DshColorTokens extends ThemeExtension<DshColorTokens> {
       stateError: stateError,
       stateIdle: stateIdle,
       stateWarn: stateWarn,
+      stateDone: stateDone,
       stateSuccessSoft: stateSuccessSoft,
       stateWarnSoft: stateWarnSoft,
       stateErrorSoft: stateErrorSoft,
@@ -650,6 +661,7 @@ class DshColorTokens extends ThemeExtension<DshColorTokens> {
     Color? stateError,
     Color? stateIdle,
     Color? stateWarn,
+    Color? stateDone,
     Color? stateSuccessSoft,
     Color? stateWarnSoft,
     Color? stateErrorSoft,
@@ -707,6 +719,7 @@ class DshColorTokens extends ThemeExtension<DshColorTokens> {
     stateError: stateError ?? this.stateError,
     stateIdle: stateIdle ?? this.stateIdle,
     stateWarn: stateWarn ?? this.stateWarn,
+    stateDone: stateDone ?? this.stateDone,
     stateSuccessSoft: stateSuccessSoft ?? this.stateSuccessSoft,
     stateWarnSoft: stateWarnSoft ?? this.stateWarnSoft,
     stateErrorSoft: stateErrorSoft ?? this.stateErrorSoft,

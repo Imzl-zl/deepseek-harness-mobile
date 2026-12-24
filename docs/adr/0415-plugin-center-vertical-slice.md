@@ -90,6 +90,8 @@ registry 做原生页面，而不是从 Schemastery schema 猜表单。同时 rc
 - 会话列表的 forge / worktree 状态徽标：forge bundle 可在本片里启停，但
   `connector/src/protocol/session-row.ts:36-47` 的投影白名单不含 `forgeWorktree` /
   `forgeChangeRequests`，App 没有渲染位；明细见 `docs/plugin-center-capability-matrix.md` §4.7。
+  **此条已被 [ADR-0416](0416-session-row-forge-badges.md) 部分取代**（2026-12-24：白名单扩到 7 键、
+  接入 `forgePanel` 懒订阅并在首页与抽屉行尾渲染徽标）；本片其余边界不变。
 - Orca Mobile 的浏览器面板（远程截屏 browser pane）：不随本片移植；DSH rc5 的
   `packages/client/ui-sidebar-browser` 是纯客户端 UI 插件，connector 没有可用 RPC；明细见
   `docs/plugin-center-capability-matrix.md` §4.8。

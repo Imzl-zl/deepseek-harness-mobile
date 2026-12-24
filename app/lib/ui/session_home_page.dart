@@ -278,9 +278,11 @@ class _SessionHomePageState extends State<SessionHomePage> {
     final pad = widget.compactSidebar
         ? const EdgeInsets.fromLTRB(10, 4, 10, 16)
         : const EdgeInsets.fromLTRB(14, 4, 14, 108);
+    // 三个列表都拖动收键盘（ADR-0417）。
     if (!widget.paired) {
       return ListView(
         padding: pad,
+        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
         children: [SessionUnpairedPromptCard(onPair: widget.onPair)],
       );
     }
@@ -289,6 +291,7 @@ class _SessionHomePageState extends State<SessionHomePage> {
     if (!hasVisibleActive && archivedRows.isEmpty) {
       return ListView(
         padding: pad,
+        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
         children: [
           SessionEmptyStateCard(
             filtered:
@@ -311,6 +314,7 @@ class _SessionHomePageState extends State<SessionHomePage> {
 
     return ListView(
       padding: pad,
+      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
       children: [
         if (_viewMode == SessionHomeViewMode.grouped) ...[
           for (final sec in sections)

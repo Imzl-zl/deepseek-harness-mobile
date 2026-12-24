@@ -29,6 +29,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../model/session_dot.dart';
+import '../model/session_forge.dart' show SessionForgeFacts;
 import '../model/workspace.dart';
 import '../theme/dsh_colors.dart';
 import '../theme/dsh_icons.dart';
@@ -40,6 +41,7 @@ import 'dsh_popover.dart';
 import 'dsh_sheet.dart';
 import 'load_more_on_scroll.dart';
 import 'session_dot_view.dart';
+import 'session_forge_badges.dart';
 
 /// 抽屉里的一行会话。
 class DrawerSession {
@@ -52,6 +54,7 @@ class DrawerSession {
     this.isPinned = false,
     this.isBlank = false,
     this.dot = SessionDot.idle,
+    this.forge,
   });
 
   final String sid;
@@ -80,6 +83,9 @@ class DrawerSession {
 
   /// 刚建出来、还没跑过的会话（`AppModel.sessionBlankOf`）：钉在组首，不参与上移/下移。
   final bool isBlank;
+
+  /// 会话行尾 forge 状态（worktree 分支 + 最紧急变更请求，见 `docs/adr/0416-session-row-forge-badges.md`）。
+  final SessionForgeFacts? forge;
 }
 
 /// 一个分组（`.dsec` + 若干 `.drow`）。`label` 由调用方给：
@@ -450,7 +456,16 @@ class _SessionDrawerState extends State<SessionDrawer> {
                         ),
                       )
                     : ListView(
-                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                        // 键盘弹起时最后一行要能滚到键盘上方（ADR-0417）；抽屉槽位保留
+                        // 根部合并后的 `viewInsets`（`scaffold.dart:2985-2990`）。
+                        padding: EdgeInsets.fromLTRB(
+                          8,
+                          0,
+                          8,
+                          MediaQuery.viewInsetsOf(context).bottom,
+                        ),
+                        keyboardDismissBehavior:
+                            ScrollViewKeyboardDismissBehavior.onDrag,
                         children: [
                           for (
                             var i = 0;
@@ -1151,6 +1166,8 @@ class _SessionRow extends StatelessWidget {
                     session.timeLabel,
                     style: TextStyle(fontSize: 11, color: c.labelTertiary),
                   ),
+                  if (session.forge != null)
+                    SessionForgeBadges(facts: session.forge!), // ADR-0416
                   // **行尾「…」**：菜单的唯一入口（长按已经给拖动了）。
                   // 36×36 是触摸目标；`key` 让用例能按 sid 定位到具体那一行。
                   SizedBox(

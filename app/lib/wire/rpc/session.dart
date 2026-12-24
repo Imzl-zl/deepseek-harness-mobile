@@ -48,6 +48,13 @@ import '../../core/sync_client.dart';
 import '../../model/chat_item.dart';
 import '../../model/model_catalog.dart'
     show ModelCatalog, parseModelCatalogValue;
+import '../../model/session_forge.dart'
+    show
+        ForgeChangeRequestState,
+        parseForgeChangeRequestStatesMap,
+        parseForgeChangeRequestsValue,
+        parseForgeWorktreeValue,
+        sessionForgeFacts;
 import '../../model/session_stats.dart' show parseTokenUsage;
 import '../../model/subagent.dart' show parseSubagentTiming;
 import '../fields.dart';
@@ -234,20 +241,22 @@ Future<SnapshotReply<ModelCatalog?>> loadModelCatalog(SyncClient client) =>
 /// `session.list` 的应答。**裸数组不算**：连接器从来只回 `{sessions: [...]}`
 /// （`connector/src/handlers.ts:738`）；早先那份"两种都认"的写法让"认不出就必须留声"
 /// 永远不成立 —— 现在裸数组 ⇒ [WireBad]（空列表 + 计数 1）。
-WireReading<List<SessionSummary>> readSessionList(Object? result) =>
-    readObjectList(
-      result,
-      method: _kList,
-      key: 'sessions',
-      build: _buildSessionRow,
-    );
+WireReading<List<SessionSummary>> readSessionList(Object? result) {
+  final forgeStates = _forgeStatesOf(result);
+  return readObjectList(
+    result,
+    method: _kList,
+    key: 'sessions',
+    build: (fields) => _buildSessionRow(fields, forgeStates),
+  );
+}
 
 /// 一行。缺 `sid` / 恒发键 ⇒ [WireBad]（整行丢 + 计数）；
 /// 四个可选键读不出 ⇒ 该字段降级为 `null` + 计数（**不丢整行**）。
 ///
 /// 行级 decoder **不产 [WireSkip]**：每一行都该是一条会话，没有"不是我要的行"这种情形。
 WireReading<SessionSummary> readSessionRow(Object? row) =>
-    readObject(_kList, row, _buildSessionRow);
+    readObject(_kList, row, (fields) => _buildSessionRow(fields, const {}));
 
 /// `session.create` 的应答：`{sid}`（`connector/src/handlers.ts:702-714`）。
 ///
@@ -293,7 +302,25 @@ WireReading<ModelCatalog?> readModelCatalog(Object? result) =>
 // 行的构造（一个方法一个 builder，字段级语义全在 wire/fields.dart）
 // ---------------------------------------------------------------------------
 
-SessionSummary _buildSessionRow(WireFields fields) {
+// 会话行 forge 变更请求状态表（顶层可选，见 `docs/adr/0416-session-row-forge-badges.md`）。
+Map<String, ForgeChangeRequestState> _forgeStatesOf(Object? result) {
+  if (result is! Map) return const {};
+  final raw = result['forgeChangeRequestStates'];
+  if (raw == null) return const {};
+  if (raw is! Map) {
+    WireDiagnostics.report(
+      _kList,
+      'forgeChangeRequestStates 不是映射：${raw.runtimeType}',
+    );
+    return const {};
+  }
+  return parseForgeChangeRequestStatesMap(raw);
+}
+
+SessionSummary _buildSessionRow(
+  WireFields fields,
+  Map<String, ForgeChangeRequestState> forgeStates,
+) {
   // ---- 恒发键：`handlers.ts:740-744` 无条件写出，缺了就是漂了 ----
   final sid = fields.requireNonEmptyString('sid');
   final updatedAt = fields.requireInt('updatedAt');
@@ -314,6 +341,12 @@ SessionSummary _buildSessionRow(WireFields fields) {
 
   final values = fields.envelopeValues('projections');
   final modelSelection = modelSelectionOf(values?['modelSelection'], fields);
+  // 会话行 forge 投影与当页已知状态关联（见 `docs/adr/0416-session-row-forge-badges.md`）。
+  final forge = sessionForgeFacts(
+    worktree: parseForgeWorktreeValue(values?['forgeWorktree']),
+    bindings: parseForgeChangeRequestsValue(values?['forgeChangeRequests']),
+    states: forgeStates,
+  );
 
   return SessionSummary(
     sid: sid,
@@ -334,6 +367,7 @@ SessionSummary _buildSessionRow(WireFields fields) {
     // 桌面据此在客户端算"几个子智能体在跑"（`tree.ts:381-386`），手机同一条；
     // 少了这一步，连接瞬间只能进子智能体页才看得见后台任务。
     subagents: parseSubagentCatalogValue(values?['subagentCatalog']),
+    forge: forge,
   );
 }
 

@@ -535,6 +535,8 @@ class _InstallDialogState extends State<_InstallDialog> {
     return AlertDialog(
       backgroundColor: c.layer1,
       title: const Text('安装插件'),
+      // 键盘 + 大字号时标题与说明可滚，不溢出（ADR-0417）。
+      scrollable: true,
       content: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,

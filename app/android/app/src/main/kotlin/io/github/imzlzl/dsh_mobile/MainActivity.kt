@@ -12,12 +12,15 @@ import android.graphics.BitmapFactory
 import android.graphics.Rect
 import android.net.Uri
 import android.os.Build
+import android.os.Bundle
 import android.provider.MediaStore
 import android.provider.OpenableColumns
 import android.provider.Settings
 import android.util.Base64
 import androidx.core.app.NotificationCompat
 import androidx.core.content.FileProvider
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodCall
@@ -41,6 +44,10 @@ class MainActivity : FlutterActivity() {
     private val photoChannelName = "dsh/photo-picker"
     private val notifyChannelName = "dsh/notifications"
     private val appUpdateChannelName = "dsh/app-update"
+    private val imeChannelName = "dsh/ime"
+
+    /** `dsh/ime` 的通道句柄（引擎换掉时旧的会失效，见 `cleanUpFlutterEngine`）。 */
+    private var imeChannel: MethodChannel? = null
 
     /**
      * 选图后**原样通过**的字节阈值（≤ 300 KiB 的小图保留原始格式与动图/透明）。
@@ -98,6 +105,36 @@ class MainActivity : FlutterActivity() {
         )
         registerNotifications(flutterEngine)
         registerAppUpdate(flutterEngine)
+        registerImeInsets(flutterEngine)
+    }
+
+    /**
+     * 输入法高度（`dsh/ime` 通道）。
+     *
+     * **为什么不能只靠 `MediaQuery.viewInsets`**：2026-12-24 真机（Android 16 / targetSdk 36，
+     * `d61cf622`）上点聊天输入框，窗口的 `InsetsSource type=ime` 已是 921px，但引擎没把
+     * IME inset 报进 Dart（输入栏 0px 位移）。高度只能在这里从 `WindowInsetsCompat.Type.ime()`
+     * 直接量，除以 density 后报给 Dart（`platform/ime_inset.dart`）。
+     *
+     * 监听挂在 `window.decorView` 上，**原样返回 insets**（不消费、不改 padding）：
+     * 位移由 Dart 侧在根部与引擎值取 max 后统一做一次（`ui/ime_inset_media_query.dart`），
+     * 两边都改就是双倍位移。
+     *
+     * 判据与取舍见 `docs/adr/0417-android-ime-inset-and-keyboard-layout.md`。
+     */
+    private fun registerImeInsets(flutterEngine: FlutterEngine) {
+        imeChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, imeChannelName)
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val decor = window.decorView
+        ViewCompat.setOnApplyWindowInsetsListener(decor) { _, insets ->
+            val bottom = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom
+            imeChannel?.invokeMethod("inset", bottom / resources.displayMetrics.density)
+            insets
+        }
+        ViewCompat.requestApplyInsets(decor)
     }
 
     /**
@@ -116,6 +153,9 @@ class MainActivity : FlutterActivity() {
         // 引擎要走的时候把通道摘掉：此后通知上的按钮一律"没人听"（见
         // `DshNotificationBridge` 的文件头），而不是往一个死通道里发。
         DshNotificationBridge.detach()
+        // 监听挂在 Activity 的 decorView 上，引擎换掉时一并摘掉（ADR-0417）。
+        ViewCompat.setOnApplyWindowInsetsListener(window.decorView, null)
+        imeChannel = null
         super.cleanUpFlutterEngine(flutterEngine)
     }
 

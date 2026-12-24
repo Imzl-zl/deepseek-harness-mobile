@@ -87,6 +87,7 @@ import { createSkillCatalogPort } from './dsh/skills.js'
 import { createSettingsConfigPort, createSettingsPort } from './dsh/settings.js'
 import { createSettingsFace } from './dsh/settings-face.js'
 import { createBuiltinConfigsFace } from './dsh/builtin-configs.js'
+import { createForgeStatesPort } from './dsh/forge.js'
 import { hostDshVersion } from './dsh/host-version.js'
 import type { SettingsForms } from '@deepseek-ai/dsh-settings'
 import { registerTrajectoryProjection } from './dsh/trajectory.js'
@@ -341,6 +342,14 @@ function buildSteps(assembly: Assembly): LifecycleStep[] {
    * （fiber 已走过那个阶段，见 `admin/mount.ts` 的说明）。
    */
   let offVolatileUpdate: (() => void) | null = null
+
+  /**
+   * 会话行 forge 状态适配器的收口（`createForgeStatesPort`）。
+   *
+   * 与 `unregisterAdminFace` 同一个口径：它在 `start-transport` 的异步 `run()` 里创建，
+   * 清理由 abort 监听与 `undo()` 调 —— 用 `ctx.effect` 会静默失效（见 `admin/mount.ts`）。
+   */
+  let disposeForgeStates: (() => Promise<void>) | null = null
 
   /** 设备状态。真值在 store 里，这里给出 transport 需要的读取面。 */
   /**
@@ -1344,6 +1353,14 @@ function buildSteps(assembly: Assembly): LifecycleStep[] {
           for (const scope of liveScopes) scope.sendHostStateChanged(notice.keys, notice.sid)
         }
 
+        // 会话行 forge 变更请求状态懒订阅（见 `docs/adr/0416-session-row-forge-badges.md`）：
+        // 收到后续 `changed` 帧时广播 `session.list` 提示在服务手机刷新列表。
+        const forgeStates = createForgeStatesPort(ctx, {
+          onChanged: () => notifyHostState({ keys: ['session.list'] }),
+        })
+        handlerDeps.forge = forgeStates
+        disposeForgeStates = () => forgeStates.dispose()
+
         const scopeDeps: ConnectionScopeDeps = {
           logger,
           metrics,
@@ -1925,6 +1942,8 @@ function buildSteps(assembly: Assembly): LifecycleStep[] {
           unregisterAdminFace = null
           offVolatileUpdate?.()
           offVolatileUpdate = null
+          void disposeForgeStates?.()
+          disposeForgeStates = null
           pairingEndpoint?.dispose()
           pairingEndpoint = null
         })
@@ -1937,6 +1956,8 @@ function buildSteps(assembly: Assembly): LifecycleStep[] {
         unregisterAdminFace = null
         offVolatileUpdate?.()
         offVolatileUpdate = null
+        void disposeForgeStates?.()
+        disposeForgeStates = null
         pairingEndpoint?.dispose()
         pairingEndpoint = null
       },

@@ -12,6 +12,7 @@ import '../theme/dsh_theme.dart';
 import '../theme/dsh_type.dart';
 import 'session_dot_view.dart';
 import 'session_drawer.dart';
+import 'session_forge_badges.dart';
 
 /// 项目视图：按工作区分组的可折叠白卡，组头自带 `···` 与 `+` 组内直建。
 class SessionProjectGroupCard extends StatelessWidget {
@@ -333,6 +334,8 @@ class SessionHomeRowTile extends StatelessWidget {
                           fontFeatures: DshType.tabularFigures,
                         ),
                       ),
+                      if (session.forge != null)
+                        SessionForgeBadges(facts: session.forge!), // ADR-0416
                     ],
                   ),
                   const SizedBox(height: 4),

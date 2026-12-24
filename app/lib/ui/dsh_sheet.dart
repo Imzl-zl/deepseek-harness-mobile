@@ -55,6 +55,10 @@ Future<T?> showDshSheet<T>({
     () => showModalBottomSheet<T>(
       context: context,
       backgroundColor: Colors.transparent,
+      // **键盘让位与 80% 高度上限**（ADR-0417）：默认 `isScrollControlled: false` 会把
+      // sheet 高度钉死在屏高的 9/16（`material/bottom_sheet.dart:618-624`），
+      // 且 `ModalBottomSheetRoute` 不读 `viewInsets` —— 带输入框的 sheet 会被键盘盖住。
+      isScrollControlled: true,
       // 顶部圆角 `--r-panel` = 28（原型 sheet 用面板圆角）。
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(
@@ -97,57 +101,64 @@ class _SheetFrame extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.dshColors;
+    // 键盘弹起时整张 sheet 停在键盘上沿（ADR-0417）；根部合并层已把键盘态的
+    // `padding.bottom` 归零，所以下面 `SafeArea` 不会在键盘上方再叠一条手势条。
     return SafeArea(
       top: false,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          // 拖拽把手（`sheet` 的视觉惯例 —— 它告诉用户"这层能往下拖关"）。
-          Center(
-            child: Container(
-              width: 36,
-              height: 4,
-              margin: const EdgeInsets.only(top: 8, bottom: 4),
-              decoration: BoxDecoration(
-                color: c.layer3,
-                borderRadius: BorderRadius.circular(2),
+      child: Padding(
+        padding: EdgeInsets.only(
+          bottom: MediaQuery.viewInsetsOf(context).bottom,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            // 拖拽把手（`sheet` 的视觉惯例 —— 它告诉用户"这层能往下拖关"）。
+            Center(
+              child: Container(
+                width: 36,
+                height: 4,
+                margin: const EdgeInsets.only(top: 8, bottom: 4),
+                decoration: BoxDecoration(
+                  color: c.layer3,
+                  borderRadius: BorderRadius.circular(2),
+                ),
               ),
             ),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
-            child: Text(
-              title,
-              style: TextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.w600,
-                color: c.labelPrimary,
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
+              child: Text(
+                title,
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w600,
+                  color: c.labelPrimary,
+                ),
               ),
             ),
-          ),
-          Flexible(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
-              child: child,
-            ),
-          ),
-          if (actions.isNotEmpty)
-            Container(
-              decoration: BoxDecoration(
-                border: Border(top: BorderSide(color: c.layer2)),
+            Flexible(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+                child: child,
               ),
-              padding: const EdgeInsets.fromLTRB(20, 12, 20, 12),
-              child: Row(
-                children: [
-                  for (var i = 0; i < actions.length; i += 1) ...[
-                    if (i > 0) const SizedBox(width: 10),
-                    Expanded(child: actions[i]),
+            ),
+            if (actions.isNotEmpty)
+              Container(
+                decoration: BoxDecoration(
+                  border: Border(top: BorderSide(color: c.layer2)),
+                ),
+                padding: const EdgeInsets.fromLTRB(20, 12, 20, 12),
+                child: Row(
+                  children: [
+                    for (var i = 0; i < actions.length; i += 1) ...[
+                      if (i > 0) const SizedBox(width: 10),
+                      Expanded(child: actions[i]),
+                    ],
                   ],
-                ],
+                ),
               ),
-            ),
-        ],
+          ],
+        ),
       ),
     );
   }

@@ -345,6 +345,8 @@ class _EditQueueDialogState extends State<_EditQueueDialog> {
     final c = context.dshColors;
     return AlertDialog(
       backgroundColor: c.layer1,
+      // 键盘 + 大字号时标题与多行输入框可滚，不溢出（ADR-0417）。
+      scrollable: true,
       title: Text(
         '编辑排队消息',
         style: TextStyle(fontSize: 16, color: c.labelPrimary),
