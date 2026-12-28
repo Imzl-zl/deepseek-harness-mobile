@@ -1401,9 +1401,10 @@ export function createHandlers(deps: HandlerDeps): Partial<Record<MethodName, Me
     // 改名：`{workspaceId, title}` → 改后的**那一行**。
     //
     // 三条纪律：
-    // 1. **不在这里 trim / 判空** —— 宿主先 `trim()` 再判（`commands.ts:74-77`），
-    //    重名报 `workspace/name-conflict`（`:80-87`）。这两条都在 `ERROR_TABLE` 里，
-    //    原样到手机，手机照文案提示即可。这一层再判一次就是两份规则。
+    // 1. **不在这里 trim / 判空** —— 宿主先 `trim()` 再判（`commands.ts:84-87`），
+    //    空标题报 `gateway/bad-request`（在 `ERROR_TABLE` 里）。这一层再判一次就是
+    //    两份规则。DSH 0.4 起 rename 允许重名（`commands.ts:78-93`），
+    //    `workspace/name-conflict` 只为旧连接器保留，这里不预判。
     // 2. 工作区 id **不过 `aliased`**：它不是别名，`workspace.list` 也原样给
     //    （与 `workspace.insertBefore` 同一条）。
     // 3. `sessionIds` **要过 `aliased`** —— 这一行里有 id 列表，同一份载荷里
@@ -1425,9 +1426,9 @@ export function createHandlers(deps: HandlerDeps): Partial<Record<MethodName, Me
     }
 
     // 删除工作区注册。**只删注册**：目录与会话都留着（宿主
-    // `commands.ts:94` 的原注释）。手机上因此不能写成"删除项目"。
+    // `commands.ts:141` 的原注释）。手机上因此不能写成"删除项目"。
     //
-    // 应答 `{deleted: true}` 照宿主（`types.ts:93-95`）；这个 `true` 是
+    // 应答 `{deleted: true}` 照宿主（`types.ts:149-151`）；这个 `true` 是
     // 形状的一部分，不是我们判出来的 —— 失败会抛 `workspace/not-found`。
     handlers['workspace.delete'] = async (params) => {
       await deps.workspaces!.delete(requireString(params, 'workspaceId'))
@@ -1805,10 +1806,12 @@ export function createHandlers(deps: HandlerDeps): Partial<Record<MethodName, Me
     /**
      * `path` 参数：必须是字符串；**空串或 `.` = 工作区根**。
      *
-     * 宿主的 `inspect` 对空串回 `gateway/bad-request`（`api/workspace-files/src/index.ts:391`），
-     * 而"列根目录"是文件页的第一屏 —— 所以这里把空串归一成 `.`（相对工作区根的当前目录），
-     * 不让手机去记这个约定。其余路径**原样过线**：绝对路径与 `..` 的判定是宿主的事
-     * （`locateFile` / `inspect` 已经做了 workspace 围栏）。
+     * DSH 0.4 的 `workspaceFiles` 要求绝对 `location.path`（`types.ts:14-19`），而手机协议
+     * 仍是相对工作区的路径（根是空串）。所以这里把空串归一成 `.` 交给适配层按会话根拼成
+     * 绝对路径 / 带 `hostId`（见 `dsh/files.ts` 的 `locationOf`）。其余路径**原样**下传：
+     * 绝对路径由宿主认；`list` 的 `..` / 越界由宿主按 `scope.roots` 围栏
+     * （`packages/api/workspace-files/src/index.ts:384`），`read` 不设工作区围栏 —— 那是
+     * DSH 0.4 的既定语义（`packages/api/workspace-files/README.md` 的 Addressing and paths）。
      */
     const pathOf = (params: unknown): string => {
       const value = paramOf(params, 'path')
@@ -1830,8 +1833,8 @@ export function createHandlers(deps: HandlerDeps): Partial<Record<MethodName, Me
 
     handlers['file.list'] = async (params) => {
       const sid = requireSid(params)
-      // `path` 允许空串：空 = 工作区根（宿主 `inspect` 对空串回 `gateway/bad-request`，
-      // 所以这里把"根"显式给成 `.` —— 见 `dsh/files.ts` 的 `list` 注释）。
+      // `path` 允许空串：空 = 工作区根（这里给成 `.`，适配层按会话根拼绝对路径 ——
+      // 见 `dsh/files.ts` 的 `locationOf`）。
       const path = pathOf(params)
       return { listing: await files.list(sid, path) }
     }

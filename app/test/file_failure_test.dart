@@ -1,6 +1,6 @@
 /// 文件打不开时**该说什么**（按码换文案，不打印宿主英文原文）。
 ///
-/// 判据出处：DSH `ui-sidebar-documentpreview/src/client/failure-line.ts:24-35`
+/// 判据出处：DSH `ui-sidebar-documentpreview/src/client/failure-line.ts:24-34`
 /// 与 `locales.ts:27-31`（码 → 文案 → 动作）。
 ///
 /// 连接器原先没有这四个码（`connector/src/protocol/errors.ts` 的 `ERROR_TABLE`），

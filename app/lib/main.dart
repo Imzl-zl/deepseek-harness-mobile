@@ -1464,7 +1464,7 @@ class _DshMobileAppState extends State<DshMobileApp>
   /// 而 Web 的结构是"先选项目再看它的会话"。
   List<DrawerSection> _drawerSections(AppModel app) {
     final now = DateTime.now();
-    // 搜索：**只筛标题**（与桌面 `session.search` 命中会话名的口径一致），
+    // 搜索：在手机已加载的会话行里**只筛标题**，
     // 大小写不敏感；空串不过滤。筛的是"可见集"，所以归档/blank 那几条规则
     // 仍然先算，不会因为搜索把不该露的会话翻出来。
     final query = _drawerQuery.trim().toLowerCase();

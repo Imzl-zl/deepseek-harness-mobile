@@ -142,8 +142,8 @@ enum ErrorCode {
   workspaceNotFound('workspace/not-found', ClientAction.disableAndAnnotate),
 
   /// 工作区改名时新标题已被另一个工作区占用
-  /// （`workspace-controller/src/commands.ts:80-87`）。**不是故障**：
-  /// 提示用户改一个名字即可，重试同一个名字永远失败。
+  /// （DSH 0.4 起 rename 允许重名，`workspace-controller/src/commands.ts:83-92`；
+  /// 该码只为仍可能发出它的旧连接器保留）。**不是故障**：提示用户改一个名字即可。
   workspaceNameConflict(
     'workspace/name-conflict',
     ClientAction.disableAndAnnotate,
@@ -162,9 +162,9 @@ enum ErrorCode {
 
   // ---- 文件预览：读得懂但打不开（**不是连接问题**）----
   //
-  // 桌面按这四个码换文案与动作（`ui-sidebar-documentpreview/src/client/failure-line.ts:24-56`、
-  // `locales.ts:28-31`），手机照同一套：都是"这一份文件不能这样看"，
-  // 所以是置灰并说明，不是重试。
+  // 桌面按前四个码换文案与动作（`ui-sidebar-documentpreview/src/client/failure-line.ts:24-34`、
+  // `locales.ts:27-31`）；DSH 0.4 的 list/read 还会回下面四个（`workspace-files/src/types.ts:206-233`）。
+  // 手机照同一套：都是"这一份文件不能这样看"，所以置灰并说明；host-unavailable 稍后重试。
 
   /// 不是文本（二进制 / 编码不认识）：`该格式文件暂时无法预览`。
   workspaceFileNotText(
@@ -188,6 +188,30 @@ enum ErrorCode {
   workspaceFileNotRegularFile(
     'workspace-file/not-regular-file',
     ClientAction.disableAndAnnotate,
+  ),
+
+  /// 目录操作越出 authorized roots（DSH 0.4 的 `workspace-file/outside-workspace`）。
+  workspaceFileOutsideWorkspace(
+    'workspace-file/outside-workspace',
+    ClientAction.disableAndAnnotate,
+  ),
+
+  /// 目标不是目录（`list` 打到了文件）。
+  workspaceFileNotDirectory(
+    'workspace-file/not-directory',
+    ClientAction.disableAndAnnotate,
+  ),
+
+  /// 请求的执行主机未获会话授权（DSH 0.4 的 `workspace-file/host-not-authorized`）。
+  workspaceFileHostNotAuthorized(
+    'workspace-file/host-not-authorized',
+    ClientAction.disableAndAnnotate,
+  ),
+
+  /// 执行主机不可用 / 冷会话无法确认主机；稍后重试。
+  workspaceFileHostUnavailable(
+    'workspace-file/host-unavailable',
+    ClientAction.backoffRetry,
   ),
 
   /// 我们发的参数宿主不认（`commands.ts:107` 等）= **我们的缺陷**，

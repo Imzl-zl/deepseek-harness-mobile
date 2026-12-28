@@ -55,10 +55,9 @@ export const ERROR_TABLE = {
   // 新建会话(commands.ts:107,114)
   'workspace/not-found': 'disable-and-annotate',
   'agent-preset/conflict': 'disable-and-annotate',
-  // 工作区改名(workspace-controller/src/commands.ts:80-87)：新标题撞上另一个
-  // 已注册工作区。**不是故障** —— 手机上要提示"这个名字已被占用"，让用户改一个；
-  // 不收进这张表就会被归一成 `internal` → `log-and-retry`，
-  // 用户对着一个永远重试也不好的对话框反复点（`:19-22` 记的正是这条）。
+  // 工作区改名撞上另一个已注册工作区。DSH 0.4 起 rename 不再因重名拒绝（允许重名，
+  // `workspace-controller/src/commands.ts:83-92`）；该码保留给仍可能发出它的旧连接器
+  // （0.1.38 / DSH 0.3），手机照旧提示"这个名称已被占用"并置灰。
   'workspace/name-conflict': 'disable-and-annotate',
   // 网关面(gateway/src/index.ts、settings-controller/src/index.ts)
   'gateway/bad-request': 'report-defect', // 我们发的参数宿主不认 = 我们的缺陷
@@ -67,14 +66,20 @@ export const ERROR_TABLE = {
   'workspace/session-active': 'disable-and-annotate',
   'gateway/cancelled': 'reconnect-once', // 调用被中止，等价于连接层的事
   'gateway/internal': 'backoff-retry', // 宿主内部错，稍后
-  // 文件预览(ui-sidebar-documentpreview/src/client/failure-line.ts:24-33)：
-  // 四个码都是"这一份文件不能这样看"，不是网络问题 —— 置灰并让界面说格式/大小，
-  // 绝不重试。不放进这张表的话，宿主码会被 ProtocolError 归成 `internal`，
-  // 手机只能显示宿主的英文原文（`「读取失败：<english>」`）。
+  // 文件面(`workspace-files/src/types.ts:206-233` 的封闭码里，list/read 可达的那些)：
+  // 前四个是 ui-sidebar-documentpreview/src/client/failure-line.ts:24-33 换文案的"这份
+  // 文件不能这样看"；outside-workspace / not-directory 是 0.4 目录面的拒绝
+  // (ui-sidebar-files/src/client/workspace-tree.ts:22-23)；host-* 是执行主机授权/不可用。
+  // 不放进这张表的话，宿主码会被 ProtocolError 归成 `internal`，手机只能显示宿主的
+  // 英文原文（`「读取失败：<english>」`）。
   'workspace-file/not-text': 'disable-and-annotate',
   'workspace-file/too-large': 'disable-and-annotate',
   'workspace-file/not-found': 'disable-and-annotate',
   'workspace-file/not-regular-file': 'disable-and-annotate',
+  'workspace-file/outside-workspace': 'disable-and-annotate',
+  'workspace-file/not-directory': 'disable-and-annotate',
+  'workspace-file/host-not-authorized': 'disable-and-annotate',
+  'workspace-file/host-unavailable': 'backoff-retry',
   // 设置与凭据(settings-controller/src/index.ts:267、credentials.ts)
   'settings/rejected': 'disable-and-annotate',
   'settings/conflict': 'refresh-settings', // expectedRevision 过期，重新 describe 再改
@@ -132,7 +137,7 @@ export function errorCodeOf(error: unknown): string | undefined {
  * ## 为什么必须有这一层
  *
  * `protocol/methods.ts` 的分发器只保留 `ProtocolError` 自己的码，其余一律归
- * `internal`（`:361-370`）。而 DSH 抛的是**宿主自己的**错误对象：归档一个还在跑的
+ * `internal`（`:426-429`）。而 DSH 抛的是**宿主自己的**错误对象：归档一个还在跑的
  * 会话是 `workspace/session-active`，读二进制文件是 `workspace-file/not-text`。
  * 不抬一遍，`ERROR_TABLE` 里那些行就是死代码，手机只会看到 `internal` +
  * 宿主的英文原文（§3.1 给 `internal` 的动作是 `log-and-retry`，而"文件不是文本"

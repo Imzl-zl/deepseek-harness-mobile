@@ -55,6 +55,8 @@ export interface JobRowView {
   id: string
   kind: string
   label: string
+  /** DSH's optional user-facing job heading. */
+  description?: string
   status: 'running' | 'stopping' | 'completed' | 'killed' | 'failed'
   progress?: string
   detail?: string

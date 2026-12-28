@@ -2,9 +2,10 @@
 ///
 /// ## 它接的是哪两个方法
 ///
-/// 宿主的 `workspaceFiles.list` / `read`（`packages/api/workspace-files/src/index.ts:233-247`、
-/// `:303-329`），scope 由连接的 `workspaceFileScope` lookup 按会话解析 —— 手机只给 `sid`
-/// 与一条相对工作区的路径。
+/// 宿主的 `workspaceFiles.list` / `read`（`packages/api/workspace-files/src/index.ts:384,253`），
+/// DSH 0.4 起第二个参数是绝对路径的 `WorkspaceLocation`（`types.ts:14-19`），scope 由连接的
+/// `workspaceFileScope` lookup 按会话解析（`:223-230`）—— 手机只给 `sid` 与一条相对工作区的
+/// 路径，相对 → 绝对的换算在连接器适配层（`connector/src/dsh/files.ts` 的 `locationOf`）。
 ///
 /// **只做"看"**：目录清单 + UTF-8 文本按行分页。`readBytes`（原样字节撞单帧预算）与
 /// `changes`（另一条订阅面）不接；二进制文件由宿主拒（`workspace-file/not-text`），
@@ -428,10 +429,10 @@ class _FilePreviewPageState extends State<FilePreviewPage> {
             children: [
               if (failure != null) ...[
                 // **不再加「读取失败：」前缀**：`app.fileFailure` 已经是
-                // `model/file_failure.dart` 给出的**整句**（四类码各有自己的中文，
+                // `model/file_failure.dart` 给出的**整句**（那四类码各有自己的中文，
                 // 表外码才带「读取失败：{宿主原话}」）。加前缀会把四类文案改成
                 // 「读取失败：找不到这个文件」、把表外码变成双前缀 ——
-                // 桌面 `failureLine()` 只画那一句（`failure-line.ts:24-35`）。
+                // 桌面 `failureLine()` 只画那一句（`failure-line.ts:24-34`）。
                 _FileHint(text: failure, color: c.stateError),
                 const SizedBox(height: 8),
                 TextButton(

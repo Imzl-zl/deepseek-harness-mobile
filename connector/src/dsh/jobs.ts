@@ -2,24 +2,24 @@
  * 后台任务适配（契约 §7）。
  *
  * 服务：`ctx.jobs` = `JobRegistry`，服务键 `jobs`
- * （`packages/jobs/jobs/src/index.ts:41-45` 声明、`:93` 注册）。
- * 它是**抽象 seam**：直接加载 `@deepseek-ai/dsh-jobs` 会在构造时抛错（`:90-92`），
+ * （`packages/jobs/jobs/src/index.ts:45-49` 声明、`:97` 注册）。
+ * 它是**抽象 seam**：直接加载 `@deepseek-ai/dsh-jobs` 会在构造时抛错（`:94-96`），
  * 必须由实现包 `dsh-jobs-local` 注册 —— 所以能力位要真的探，不能假设它在。
  *
  * 本文件把三个反直觉点固化成端口契约，让调用方无从写错：
  *
- * 1. **`list(caller)` 会把无主任务并进每个会话**：过滤式是
+ * 1. **`list(caller)` 会把无主任务并进每个会话，且 DSH 0.4 会把 attached 前台任务也列出**：过滤式是
  *    `job.owner === undefined || job.owner.id === caller`
- *    （`packages/jobs/jobs-local/src/index.ts:308`）。所以要「严格属于本会话」的行必须自己再排掉无主。
- *    而**不传 caller 只返回无主任务**（`packages/jobs/jobs/src/index.ts:113-114`），不是全集。
+ *    （`packages/jobs/jobs-local/src/index.ts:324-326`）。所以要「严格属于本会话」的行必须自己再排掉无主。
+ *    而**不传 caller 只返回无主任务**（`packages/jobs/jobs/src/index.ts:116-121`），不是全集。
  *    → 端口只提供 `listOwnedBy()`，不暴露原始的 `list`。
  * 2. **`read` 会吃掉模型的游标**：它把 `modelCursor` 推到 `total`
- *    （`packages/jobs/jobs-local/src/index.ts:444-456`），等于把模型本该看到的输出吞掉；
- *    终态首读还会把环形缓冲裁到 settled cap（`:449`）。→ 端口只提供 `readOutput`（走 `readAt`）。
+ *    （`packages/jobs/jobs-local/src/index.ts:494-506`），等于把模型本该看到的输出吞掉；
+ *    终态首读还会把环形缓冲裁到 settled cap（`:499`）。→ 端口只提供 `readOutput`（走 `readAt`）。
  * 3. **`ctx.jobs.events` 没有任何合并窗口**：append 一次发一次
- *    （`jobs-local/src/index.ts:523-524`）。`flushMs`（100 ms）与「输出追加不刷新列表」
+ *    （`jobs-local/src/index.ts:600-602`）。`flushMs`（100 ms）与「输出追加不刷新列表」
  *    都是 `dsh-api-job-controller` 的行为（`packages/api/job-controller/src/index.ts:29`、
- *    `src/rows.ts:36-40`），不在这一层。→ 调用方必须自己节流。
+ *    `src/rows.ts:39-50`），不在这一层。→ 调用方必须自己节流。
  */
 import type { JobChunk, JobEvent, JobRegistry, JobView } from '@deepseek-ai/dsh-jobs'
 
@@ -27,7 +27,7 @@ import { ProtocolError } from '../protocol/errors.js'
 import type { JobChunkOut, JobOutputFrame, JobRowView } from '../protocol/job-output.js'
 
 /**
- * 任务行。字段取自 `JobView`（`packages/jobs/jobs/src/view.ts:65-100`）。
+ * 任务行。字段取自 `JobView`（`packages/jobs/jobs/src/view.ts:63-107`）。
  *
  * 形状定义在协议层（`protocol/job-output.ts` 的 `JobRowView`）而不是这里：
  * 它与 `job.list` 的响应、以及 `job` 帧里 `opened` / `status` 两帧带的任务投影**是同一个形状**，
@@ -49,6 +49,7 @@ function toRow(view: JobView): JobRowView {
     id: view.id,
     kind: view.kind,
     label: view.label,
+    ...(view.description === undefined ? {} : { description: view.description }),
     status: view.status,
     startedAt: view.startedAt,
     outputTotal: view.output.total,
@@ -60,7 +61,7 @@ function toRow(view: JobView): JobRowView {
 
 export interface JobOutput {
   chunks: readonly JobChunk[]
-  /** 续读偏移，**恒为 chunk 边界**（`packages/jobs/jobs/src/types.ts:176-181`）。 */
+  /** 续读偏移，**恒为 chunk 边界**（`packages/jobs/jobs/src/types.ts:243-256`）。 */
   next: number
   /** `from` 掉到最早保留字节之前，前面有缺口 —— 必须显式上报，不许静默拼接。 */
   lossy: boolean
@@ -91,23 +92,26 @@ export function createJobsPort(jobs: JobRegistry): JobsPort {
       // 传 caller 拿到「本会话 + 无主」，再排掉无主才是「严格属于本会话」。
       return jobs
         .list(dshSessionId as never)
-        .filter((view) => view.owner !== undefined)
+        // DSH 0.4 keeps foreground-attached jobs out of the visible roster until detached
+        // (`packages/jobs/jobs/src/types.ts:200-208`; `api/job-controller/src/rows.ts:40-44`).
+        .filter((view) => view.owner !== undefined && view.attached !== true)
         .map(toRow)
     },
 
     readOutput(id, from, dshSessionId) {
-      // `readAt(id, from, caller)` —— caller 是**第三个**参数（`jobs/src/index.ts:148`）。
+      // `readAt(id, from, caller)` —— caller 是**第三个**参数（`jobs/src/index.ts:152`）。
       const read = jobs.readAt(id as never, from, dshSessionId as never)
       return { chunks: read.chunks, next: read.next, lossy: read.lossy }
     },
 
     subscribe(dshSessionId, listener) {
-      // `subscribe(filter, listener): () => void`（`jobs/src/types.ts:243-253`）。
+      // `subscribe(filter, listener): () => void`（`jobs/src/types.ts:314-324`）。
       return jobs.events.subscribe({ owner: dshSessionId as never }, (event) => {
+        if (event.type !== 'output' && event.job.attached === true) return
         // **无主要有两种形状**：`registered` / `progress` / `stopping` / `removed` / `settled`
         // 把任务放在 `event.job` 里，而 `output` 把 `owner` 放在**事件自己**身上
-        // （`jobs/src/types.ts:200-226`）。`owner` 无主时是**键整个缺失**，不是 undefined 值
-        // （`jobs-local/src/index.ts:420`），所以两条路都按"缺键即无主"判。
+        // （`jobs/src/types.ts:270-311`）。`owner` 无主时是**键整个缺失**，不是 undefined 值
+        // （`jobs-local/src/index.ts:446`），所以两条路都按"缺键即无主"判。
         //
         // 漏掉 `output` 那一路的后果：无主任务的输出会插进**每一个**会话的订阅流，
         // 而手机侧在清单里看不到那个任务（`listOwnedBy` 已经把它排掉了）——
@@ -134,6 +138,7 @@ export function createJobsPort(jobs: JobRegistry): JobsPort {
  */
 export const JOB_LIST_CHANGING_EVENTS: readonly JobEvent['type'][] = [
   'registered',
+  'detached',
   'settled',
   'removed',
 ]
@@ -143,7 +148,7 @@ export const JOB_LIST_CHANGING_EVENTS: readonly JobEvent['type'][] = [
  *
  * 为什么是 `{ owners: 'all' }` 而不是按会话订：连接器是**挂载级**的，而它要通知的是
  * "清单里某个会话的任务表变了" —— 事先不知道会变的是哪个会话。`{ owners: 'scope' }`
- * 只有"这个上下文集成的 owner"才收得到，跨 preset 会漏（`jobs/src/types.ts:284-292`）。
+ * 只有"这个上下文集成的 owner"才收得到，跨 preset 会漏（`jobs/src/types.ts:299-308`）。
  *
  * 返回注销函数（挂到 `ctx.effect` 上，随 fiber 回收）。
  */
@@ -154,6 +159,7 @@ export function onJobsLifecycle(
   return jobs.events.subscribe({ owners: 'all' }, (event) => {
     // `output` 是**输出帧**，它没有 `job`（只有 id 与 total），也改不了一份任务清单。
     if (event.type === 'output') return
+    if (event.job.attached === true) return
     if (!JOB_LIST_CHANGING_EVENTS.includes(event.type)) return
     // 无主任务（没有 `owner`）不属于任何会话的清单（`listOwnedBy` 已经排掉它），
     // 通知出去只会让手机白拉一次。
@@ -169,20 +175,20 @@ export function onJobsLifecycle(
 
 /**
  * `jobController` 是宿主已经做好的"人发起"任务门面：
- * `packages/api/job-controller/src/index.ts:43`（`super(ctx, 'jobController', …)`）、
- * `:109-124` 的 `kill`。
+ * `packages/api/job-controller/src/index.ts:43`（`class JobController`）、
+ * `:59`（`super(ctx, 'jobController', …)`）、`:112-130` 的 `kill`。
  *
- * **为什么不让 `JobsPort` 自己调 `jobs.kill`**（它也有围栏：`jobs-local/src/index.ts:328-330`
+ * **为什么不让 `JobsPort` 自己调 `jobs.kill`**（它也有围栏：`jobs-local/src/index.ts:419-424`
  * 的 `expect(id, caller)`）——差别在另外两件事，而两件都不是我们能自己复述的：
  *
- * 1. **取消原因**：门面写的是 `'cancelled by the user'`（`:123`），这个字符串会进模型看到的
+ * 1. **取消原因**：门面写的是 `'cancelled by the user'`（`:128`），这个字符串会进模型看到的
  *    工具结果。我们若在自己代码里抄一遍，DSH 改词时两边会**静默分叉**：桌面点停止与手机点停止
  *    在模型眼里变成两件事。
  * 2. **错误码映射**：门面把「未知任务」与「不属于这个会话的任务」**都**归成 `job/not-found`
- *    （`:114-119` 的注释原文 "the client renders one story"）——这正是 §3.1 那个码的语义。
+ *    （`:115-124` 的注释原文 "the client renders one story"，`:120-123` 抛出）——这正是 §3.1 那个码的语义。
  *    自己做就得再判一次，而多判一次就多一处会漂移的判据。
  *
- * 它由 `@deepseek-ai/dsh-web-app` 提供（`packages/bundle/web-app/cordis.patch.yml:126-127`），
+ * 它由 `@deepseek-ai/dsh-web-app` 提供（`packages/bundle/web-app/cordis.patch.yml:143-144`），
  * **base 里没有** —— 所以它是可选能力：缺了就不挂 `job.kill`（见 `handlers.ts` 的按需挂表）。
  */
 export interface JobControlPort {
@@ -193,7 +199,7 @@ export interface JobControlPort {
    *   不做乐观更新。
    * @throws {ProtocolError} `job/not-found`：未知任务，或该任务不属于这个会话。
    *   其余错误（例如 producer 的取消抛错）照原样上抛 —— 门面的注释明说它**不得**
-   *   伪装成 job-not-found（`:120-122`）。
+   *   伪装成 job-not-found（`:125-128`）。
    */
   kill(dshSessionId: string, jobId: string): 'requested' | 'already-finished'
 
@@ -219,7 +225,7 @@ export interface JobControlService {
   follow(request: { sessionId?: unknown; jobId: unknown; from?: number }, signal: AbortSignal): AsyncIterable<JobFollowFrameLike>
 }
 
-/** 宿主 follow 流的三帧（`packages/api/job-controller/src/types.ts:62-92`）。 */
+/** 宿主 follow 流的三帧（`packages/api/job-controller/src/types.ts:72-90`）。 */
 export type JobFollowFrameLike =
   | { type: 'opened'; job: JobView; from: number }
   | { type: 'output'; chunks: readonly JobChunk[]; next: number; lossy?: true }
@@ -231,7 +237,7 @@ function errorCodeOf(error: unknown): string | undefined {
   return typeof code === 'string' ? code : undefined
 }
 
-/** 宿主把「未知任务」与「不属于这个会话」都归成这一个码（`:114-119`）。 */
+/** 宿主把「未知任务」与「不属于这个会话」都归成这一个码（`:115-124`）。 */
 function asNotFound<T>(work: () => T): T {
   try {
     return work()

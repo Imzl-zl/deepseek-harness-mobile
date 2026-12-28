@@ -4,9 +4,9 @@
  * ## 方法面在哪
  *
  * `packages/api/workspace-files/src/index.ts` 的 `WorkspaceFiles`（服务键 `workspaceFiles`）
- * 有四个 `@Remote` + 一个流：`read`（`:233-247`，按**行**分页读 UTF-8 文本）、
- * `readBytes`（`:257-281`，按字节窗）、`stat`（`:290-294`）、`list`（`:303-329`，
- * 直接子级）与 `changes`（`:340-342`，`mode:'stream'`）。
+ * 有六个 `@Remote` + 一个流：`read`（`:253`，按**行**分页读 UTF-8 文本）、
+ * `readBytes`（`:279`，按字节窗）、`stat`（`:335`）、`list`（`:384`，直接子级）、
+ * `search`（`:433`）与 `changes`（`:357`，`mode:'stream'`）。
  *
  * 本仓只接两个：**`list` 与 `read`**。理由：
  *
@@ -15,17 +15,24 @@
  *   不是"看文件"的主路径 —— 接它要另说（先量）；
  * - `changes` 是流，接它等于给手机加一条订阅面，与"只读预览"不是同一个需求。
  *
- * ## scope 从哪来：**宿主的 lookup，不自己拼**
+ * ## 0.4 的位置坐标（`WorkspaceLocation`）
  *
- * 四个方法的第一参数都是 `WorkspaceFileScope`（`:55-60` 的
- * `{sessionId, workspaceRoot}`），而它由 `workspaceFiles` 自己注册的 typert lookup
- * `workspaceFileScope` 按 **sessionId** 解析（`:203-221`：活会话取 header 的 `cwd`，
- * 不然退到 `sessionPersistence.stat` 的 header，再退 `sandboxPolicy.workspaceRoot`）。
+ * 0.4 起所有 `workspaceFiles` RPC 都收 `(workspaceFileScope, location: { path, hostId? }, ...)`，
+ * 且 `path` 必须是绝对路径（`types.ts:14-19`、`scope-auth.ts:47-51`）。scope 也从
+ * `{sessionId, workspaceRoot}` 变成 `{sessionId, roots: [{ host, rootDir }]}`，由
+ * `workspaceFileScope` lookup 按 sessionId 解析（`scope-auth.ts:36-41,270-277`；
+ * 注册在 `index.ts:223-230`）。手机协议仍是"相对工作区，根是空串"（也允许宿主认得的绝对
+ * 路径），所以这一层只做坐标换算：
  *
- * 所以这里**调同一个 lookup**（`ctx.typert.lookups.get('workspaceFileScope').resolve(id)`，
- * registry 形状 `packages/typert/protocol/src/types.ts:782-825`、provider 的 `resolve` 在
- * `:665-670`），而不是照抄那三行回退 —— 拼一份就是第二份真值：手机看到的"工作目录"
- * 与桌面看到的会漂。
+ * - 相对路径按 `scope.roots[0].rootDir` 拼成绝对路径（按根的 Windows/POSIX 风格选 `path.join`）；
+ * - 根绑定是 exec-host 时把 `hostId` 一起带上；
+ * - `list` 的围栏由宿主按 roots 做（越界回 `workspace-file/outside-workspace`）；`read`
+ *   按 DSH 0.4 的语义由授权主机的文件系统决定，**不额外加"只能在根内"的边界**
+ *   （`packages/api/workspace-files/README.md` 的 Addressing and paths）。
+ *
+ * scope 仍**调宿主自己的 lookup**（`ctx.typert.lookups.get('workspaceFileScope').resolve(id)`，
+ * registry 形状 `packages/typert/protocol/src/types.ts:18,670,782`），不照抄会话 cwd /
+ * sandboxPolicy 的回退 —— 拼一份就是第二份真值：手机看到的"工作目录"与桌面看到的会漂。
  *
  * ## 与 `@` 补全不是同一条路
  *
@@ -37,28 +44,29 @@
  * `.agents/notes/implemented/2026-10-24-workspace-file-browser.md`。
  */
 import type { Context } from '@deepseek-ai/cordis'
+import type { WorkspaceFileScope, WorkspaceFiles, WorkspaceLocation } from '@deepseek-ai/dsh-api-workspace-files'
+import { posix, win32 } from 'node:path'
 
 import { asProtocolError, ProtocolError } from '../protocol/errors.js'
 
-/** typert 注册表里本层用到的部分（`ctx.typert`，`types.ts:947-950`）。 */
+/** typert 注册表里本层用到的部分（`ctx.typert`，`packages/typert/protocol/src/types.ts:782`）。 */
 interface TypertRegistry {
   lookups: {
-    get(key: string): { resolve(id: string): unknown | Promise<unknown> } | undefined
+    get(key: string):
+      | { resolve(id: string): WorkspaceFileScope | undefined | Promise<WorkspaceFileScope | undefined> }
+      | undefined
   }
 }
 
-/** `workspaceFiles` 服务面（**按形状收窄、不 import DSH 类型**）。 */
-interface WorkspaceFilesService {
-  list(scope: unknown, path: string, signal: AbortSignal): Promise<unknown>
-  read(
-    scope: unknown,
-    path: string,
-    range: { offset?: number; limit?: number },
-    signal: AbortSignal,
-  ): Promise<unknown>
-}
+/**
+ * `workspaceFiles` 服务面：`Pick` 宿主真实的 `WorkspaceFiles` 类型。
+ *
+ * 不能用"按形状手写接口"（0.4 就是在这里漏掉了 `(scope, location, ...)` 签名变化，
+ * `tsc` 一路绿、运行期才在 `location.path` 上炸）。shape 由真实类型来钉。
+ */
+type WorkspaceFilesReader = Pick<WorkspaceFiles, 'list' | 'read'>
 
-/** 给手机的一个目录项（宿主的 `WorkspaceDirectoryEntry`，`types.ts:94-106`）。 */
+/** 给手机的一个目录项（宿主的 `WorkspaceDirectoryEntry`，`types.ts:93-105`）。 */
 export interface FileEntry {
   name: string
   type: 'file' | 'directory' | 'other'
@@ -75,7 +83,7 @@ export interface FileListing {
   truncated: boolean
 }
 
-/** 给手机的一页文本（宿主的 `WorkspaceFileText`，`types.ts:48-62`）。 */
+/** 给手机的一页文本（宿主的 `WorkspaceFileText`，`types.ts:48-61`）。 */
 export interface FilePage {
   /** 这一页的行（`\n` 连接、末尾不带换行；空串可能是"越过末行"也可能是"一页空行"）。 */
   text: string
@@ -111,6 +119,34 @@ export interface FilesFace {
  */
 const FILE_TIMEOUT_MS = 60_000
 
+/** 与 DSH `assertAbsolutePath` 同一口径：POSIX / Windows 驱动器 / UNC 都算绝对路径。 */
+function isAbsoluteWorkspacePath(path: string): boolean {
+  return path.startsWith('/') || path.startsWith('\\\\') || /^[A-Za-z]:[/\\]/u.test(path)
+}
+
+/** 按根路径的字面风格选 join —— 连接器可能连的是 Windows 本机或 POSIX 执行主机。 */
+function pathStyleOf(rootDir: string): typeof posix {
+  return rootDir.startsWith('\\\\') || /^[A-Za-z]:[/\\]/u.test(rootDir) ? win32 : posix
+}
+
+/**
+ * 手机的路径 → DSH 0.4 的 `WorkspaceLocation`。
+ *
+ * 相对路径按会话根拼成绝对路径；绝对路径原样传（`read` 的"工作区外文件也能读"是
+ * DSH 0.4 的既定语义，`workspace-files/README.md` 的 Addressing and paths）。`list` 的
+ * 越界围栏由宿主对 roots 判断 —— 这里不重复一套。
+ */
+function locationOf(scope: WorkspaceFileScope, path: string): WorkspaceLocation {
+  const root = scope.roots[0]
+  if (root === undefined) {
+    throw new ProtocolError('internal', 'workspaceFileScope 没有工作区根')
+  }
+  const absolute = isAbsoluteWorkspacePath(path) ? path : pathStyleOf(root.rootDir).join(root.rootDir, path)
+  return root.host.kind === 'exec-host'
+    ? { hostId: root.host.id, path: absolute }
+    : { path: absolute }
+}
+
 /**
  * 建文件面。
  *
@@ -118,8 +154,8 @@ const FILE_TIMEOUT_MS = 60_000
  * 走到这里缺键只可能是装配写错了，那时如实抛 —— 回空清单会被手机读成"这个目录是空的"。
  */
 export function createFilesFace(ctx: Context, deps: FilesDeps): FilesFace {
-  const serviceOf = (): WorkspaceFilesService => {
-    const service = ctx.get('workspaceFiles') as WorkspaceFilesService | undefined
+  const serviceOf = (): WorkspaceFilesReader => {
+    const service = ctx.get('workspaceFiles') as WorkspaceFilesReader | undefined
     if (service === undefined) {
       throw new ProtocolError('internal', 'workspaceFiles 服务不在：工作区文件面不可用')
     }
@@ -133,7 +169,7 @@ export function createFilesFace(ctx: Context, deps: FilesDeps): FilesFace {
    * 不是"这条链路坏了"，所以按 `internal` 说清楚（不伪装成 `session/not-found`：
    * 那个码的客户端动作是"从列表移除"，会删掉一个好会话）。
    */
-  const scopeOf = async (sid: string): Promise<unknown> => {
+  const scopeOf = async (sid: string): Promise<WorkspaceFileScope> => {
     const dshSessionId = deps.sessionOf(sid)
     if (dshSessionId === undefined) {
       throw new ProtocolError('session/not-found', `未知的会话别名：${sid}`)
@@ -154,16 +190,19 @@ export function createFilesFace(ctx: Context, deps: FilesDeps): FilesFace {
   }
 
   return {
-    // **宿主的拒绝要抬成协议错误**：`workspace-file/not-text` / `-too-large` /
-    // `-not-found` / `-not-regular-file` 都在 §3.1 的封闭表里（桌面按它们换文案，
-    // `ui-sidebar-documentpreview/src/client/failure-line.ts:24-35`）。
-    // 不抬的话 `protocol/methods.ts:361-370` 会把它们归成 `internal`，
+    // **宿主的拒绝要抬成协议错误**：`workspace-file/not-text` / `-too-large` / `-not-found` /
+    // `-not-regular-file` / `-outside-workspace` / `-not-directory` / `-host-not-authorized` /
+    // `-host-unavailable` 都在 §3.1 的封闭表里（前四个桌面按
+    // `ui-sidebar-documentpreview/src/client/failure-line.ts:24-33` 换文案，目录面两个按
+    // `ui-sidebar-files/src/client/workspace-tree.ts:22-23`；0.4 的码见 `types.ts:206-233`）。
+    // 不抬的话 `protocol/methods.ts:426-429` 会把它们归成 `internal`，
     // 手机只剩宿主的英文原文可显示 —— 真机上就是「读取失败：<english>」。
     list: (sid, path) =>
       asProtocolError(async () => {
+        const scope = await scopeOf(sid)
         const raw = await serviceOf().list(
-          (await scopeOf(sid)) as never,
-          path,
+          scope,
+          locationOf(scope, path),
           AbortSignal.timeout(FILE_TIMEOUT_MS),
         )
         return listingOf(raw, path)
@@ -171,9 +210,10 @@ export function createFilesFace(ctx: Context, deps: FilesDeps): FilesFace {
 
     read: (sid, path, range) =>
       asProtocolError(async () => {
+        const scope = await scopeOf(sid)
         const raw = await serviceOf().read(
-          (await scopeOf(sid)) as never,
-          path,
+          scope,
+          locationOf(scope, path),
           { ...(range.offset === undefined ? {} : { offset: range.offset }), ...(range.limit === undefined ? {} : { limit: range.limit }) },
           AbortSignal.timeout(FILE_TIMEOUT_MS),
         )

@@ -118,6 +118,7 @@ class SideJob {
     required this.kind,
     required this.state,
     required this.statusText,
+    this.description,
     this.durationText = '',
     this.output = '',
     this.gapNote,
@@ -127,6 +128,13 @@ class SideJob {
 
   /// 命令或子智能体名（等宽字体）。
   final String label;
+
+  /// DSH's optional user-facing heading. The label remains available as the command identity.
+  final String? description;
+
+  /// DSH 的 job 行文案就是 `description ?? label`
+  /// （`packages/client/ui-jobs/src/client/JobActivityViews.tsx:134`）。
+  String get displayLabel => description ?? label;
 
   /// `pwsh` / `bash` / …（工具色、等宽）。
   final String kind;
@@ -641,7 +649,7 @@ class _JobRow extends StatelessWidget {
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     Text(
-                                      job.label,
+                                      job.displayLabel,
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
                                       style: TextStyle(
@@ -682,7 +690,7 @@ class _JobRow extends StatelessWidget {
                                   children: [
                                     Flexible(
                                       child: Text(
-                                        job.label,
+                                        job.displayLabel,
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
                                         style: TextStyle(

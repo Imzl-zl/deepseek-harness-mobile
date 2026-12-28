@@ -19,6 +19,7 @@ import type { JobOutputFrame } from '../src/protocol/job-output.js'
 import {
   createJobControlPort,
   createJobsPort,
+  onJobsLifecycle,
   type JobControlService,
   type JobFollowFrameLike,
 } from '../src/dsh/jobs.js'
@@ -60,16 +61,17 @@ test('listOwnedBy：排掉无主任务（list(caller) 会把它们并进每个�
         calls.push(caller)
         return [
           view({ id: 'j1', owner: { id: 'sess-1' } as never, progress: '2/5' }),
+          view({ id: 'j-attached', owner: { id: 'sess-1' } as never, attached: true }),
           // 无主：`list(caller)` 会把它一起返回。
           view({ id: 'j-orphan' }),
-          view({ id: 'j2', owner: { id: 'sess-1' } as never, finishedAt: 99, detail: 'ok' }),
+          view({ id: 'j2', owner: { id: 'sess-1' } as never, finishedAt: 99, detail: 'ok', description: '部署服务' }),
         ]
       },
     }),
   )
 
   const rows = port.listOwnedBy('sess-1')
-  assert.deepEqual(rows.map((row) => row.id), ['j1', 'j2'], '无主任务不算"属于本会话"')
+  assert.deepEqual(rows.map((row) => row.id), ['j1', 'j2'], '无主任务与尚未 detached 的前台任务不进入可见清单')
   assert.deepEqual(calls, ['sess-1'], 'caller 必须传：不传只返回无主任务，不是全集')
   // 逐字段映射：缺的键不出现。
   assert.deepEqual(rows[0], {
@@ -82,6 +84,7 @@ test('listOwnedBy：排掉无主任务（list(caller) 会把它们并进每个�
     progress: '2/5',
   })
   assert.deepEqual(Object.keys(rows[1] ?? {}).sort(), [
+    'description',
     'detail',
     'finishedAt',
     'id',
@@ -91,6 +94,7 @@ test('listOwnedBy：排掉无主任务（list(caller) 会把它们并进每个�
     'startedAt',
     'status',
   ])
+  assert.equal(rows[1]?.description, '部署服务', 'DSH 描述应原样通过任务行')
 })
 
 test('readOutput：走 readAt（非消耗式），caller 是第三个参数，lossy 如实上报', () => {
@@ -266,6 +270,8 @@ test('subscribe：无主事件两种形状都要排掉（含 output —— 它�
   const unsubscribe = port.subscribe('sess-1', (event) => seen.push(event))
 
   const events: JobEvent[] = [
+    { type: 'registered', job: view({ id: 'j-attached', owner: { id: 'sess-1' } as never, attached: true }) },
+    { type: 'detached', job: view({ id: 'j1', owner: { id: 'sess-1' } as never, description: '后台运行' }) },
     { type: 'progress', job: view({ id: 'j1', owner: { id: 'sess-1' } as never }) },
     // 无主 + 有 job：排掉。
     { type: 'progress', job: view({ id: 'j-orphan' }) },
@@ -278,9 +284,46 @@ test('subscribe：无主事件两种形状都要排掉（含 output —— 它�
 
   assert.deepEqual(
     seen.map((event) => (event.type === 'output' ? `output:${event.id}` : `job:${event.job.id}`)),
-    ['job:j1', 'output:j1'],
+    ['job:j1', 'job:j1', 'output:j1'],
   )
 
   unsubscribe()
   assert.equal(disposed, 1, '退订要把注册器给的 disposer 转出去')
+})
+
+test('任务列表变化：忽略 attached 前台任务，detached 后刷新归属会话', () => {
+  let deliver: (event: JobEvent) => void = () => {}
+  const port = createJobsPort(
+    fakeRegistry({
+      events: {
+        subscribe: (_filter: unknown, listener: (event: JobEvent) => void) => {
+          deliver = listener
+          return () => {}
+        },
+      },
+    }),
+  )
+  const seen: JobEvent[] = []
+  port.subscribe('sess-1', (event) => seen.push(event))
+  deliver({ type: 'registered', job: view({ id: 'attached', owner: 'sess-1' as never, attached: true }) })
+  deliver({ type: 'detached', job: view({ id: 'detached', owner: 'sess-1' as never, description: '后台任务' }) })
+  assert.deepEqual(seen.map((event) => event.type), ['detached'])
+  assert.equal(seen[0]?.type === 'detached' ? seen[0].job.description : undefined, '后台任务')
+})
+
+test('挂载级任务列表失效通知包含 detached，不把 attached 任务当可见行', () => {
+  let deliver: (event: JobEvent) => void = () => {}
+  const jobs = fakeRegistry({
+    events: {
+      subscribe: (_filter: unknown, listener: (event: JobEvent) => void) => {
+        deliver = listener
+        return () => {}
+      },
+    },
+  })
+  const changed: string[] = []
+  onJobsLifecycle(jobs, (sessionId) => changed.push(sessionId))
+  deliver({ type: 'registered', job: view({ id: 'attached', owner: 'sess-1' as never, attached: true }) })
+  deliver({ type: 'detached', job: view({ id: 'detached', owner: 'sess-2' as never }) })
+  assert.deepEqual(changed, ['sess-2'])
 })

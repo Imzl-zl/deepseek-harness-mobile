@@ -2766,8 +2766,8 @@ class ChatPageState extends State<ChatPage> {
     final outcome = await widget.app.killJob(sid, job.id);
     if (!mounted) return;
     _toast(switch (outcome) {
-      'requested' => '已请求停止 ${job.label}',
-      'already-finished' => '${job.label} 已经结束了',
+      'requested' => '已请求停止 ${job.displayLabel}',
+      'already-finished' => '${job.displayLabel} 已经结束了',
       _ => '停止失败：电脑侧没有给结论',
     });
   }
@@ -2777,13 +2777,13 @@ class ChatPageState extends State<ChatPage> {
   /// 映射只在这里发生一次：UI 不认识 `job.list` 的 JSON，
   /// `AppModel` 也不认识 `SideJob` 长什么样。
   List<SideJob> _jobsFor(String? sid) {
-    final rows = widget.app.jobsOf(sid ?? '');
     return [
-      for (final row in rows)
+      for (final row in widget.app.jobsOf(sid ?? ''))
         SideJob(
           id: row.id,
           kind: row.kind,
           label: row.label,
+          description: row.description,
           state: row.status,
           statusText: row.statusText,
           durationText: _jobDuration(row),

@@ -99,6 +99,7 @@ JobRow _jobRowOf(WireFields fields) {
     id: fields.requireNonEmptyString('id'),
     kind: fields.requireString('kind'),
     label: fields.requireString('label'),
+    description: fields.optionalString('description'),
     status: fields.requireString('status'),
     startedAt: fields.requireInt('startedAt'),
     outputTotal: fields.requireInt('outputTotal'),

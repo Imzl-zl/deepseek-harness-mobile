@@ -849,6 +849,7 @@ void main() {
     final job = jobs.first;
     expect(job.id, row['id']);
     expect(job.kind, row['kind']);
+    expect(job.description, row['description']);
     expect(job.status, row['status']);
     expect(job.startedAt, row['startedAt']);
     expect(job.outputTotal, row['outputTotal']);

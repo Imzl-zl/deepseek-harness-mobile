@@ -29,6 +29,7 @@ class JobRow {
     required this.status,
     required this.startedAt,
     required this.outputTotal,
+    this.description,
     this.progress,
     this.detail,
     this.finishedAt,
@@ -39,6 +40,9 @@ class JobRow {
 
   /// 命令或子智能体名（等宽字体显示）。
   final String label;
+
+  /// Optional user-facing heading supplied by DSH 0.4 jobs.
+  final String? description;
 
   /// `pwsh` / `bash` / …
   final String kind;
@@ -371,6 +375,9 @@ JobRow _parseRow(Object? raw, String jobId) {
     id: raw['id'] is String ? raw['id'] as String : jobId,
     kind: raw['kind'] is String ? raw['kind'] as String : '',
     label: raw['label'] is String ? raw['label'] as String : '',
+    description: raw['description'] is String
+        ? raw['description'] as String
+        : null,
     status: status,
     startedAt: _requireInt(raw['startedAt'], 'startedAt'),
     outputTotal: _requireInt(raw['outputTotal'], 'outputTotal'),

@@ -3859,12 +3859,12 @@ class AppModel extends ChangeNotifier implements HostStateTarget {
   ///
   /// **只替换那一行**，不重读整份基线：宿主回的就是改后的行。
   /// 标题**原样发出**（不在这里 `trim`）：宿主自己 `trim()` 并判空
-  /// （`workspace-controller/src/commands.ts:74-77`），重名回
-  /// `workspace/name-conflict`（`:80-87`）—— 两条都由 [lastError] 如实带出，
-  /// 界面据此提示，**不吞成一句"保存失败"**。
+  /// （`workspace-controller/src/commands.ts:84-87`）。DSH 0.4 的 rename 允许重名
+  /// （`:78-93`），不再回 `workspace/name-conflict`（旧连接器仍可能发，码在封闭表里）——
+  /// 失败都由 [lastError] 如实带出，界面据此提示，**不吞成一句"保存失败"**。
   ///
   /// [title] 与现有标题**完全相同时直接返回 true 不发请求**：宿主那条路径
-  /// 也会跳过落盘（`:80-83`），但白跑一次往返没有意义。
+  /// 也会跳过落盘（`:90`），但白跑一次往返没有意义。
   Future<bool> renameWorkspace(String workspaceId, String title) async {
     final current = _workspaceById(workspaceId);
     if (current == null) {

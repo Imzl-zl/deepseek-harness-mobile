@@ -11,20 +11,23 @@
 
 | 手机上的事 | 连接器方法 | 宿主方法 |
 |---|---|---|
-| 列一个目录 | `file.list` `{sid, path}` | `workspaceFiles.list(scope, path, signal)`（`:303-329`） |
-| 读一页文本 | `file.read` `{sid, path, offset?, limit?}` | `workspaceFiles.read(scope, path, range, signal)`（`:233-247`） |
+| 列一个目录 | `file.list` `{sid, path}` | `workspaceFiles.list(workspaceFileScope, location, signal)`（`:384`） |
+| 读一页文本 | `file.read` `{sid, path, offset?, limit?}` | `workspaceFiles.read(workspaceFileScope, location, range, signal)`（`:253`） |
 
-**scope 由宿主自己的 `workspaceFileScope` lookup 按 sessionId 解析**（`:203-221`）：
-活会话取 header 的 `cwd`，否则 `sessionPersistence.stat` 的 header，再退
-`sandboxPolicy.workspaceRoot`。连接器不自己拼 `{sessionId, workspaceRoot}` ——
-拼一份就是第二份真值。
+**scope 由宿主自己的 `workspaceFileScope` lookup 按 sessionId 解析**（`:223-230`）：
+0.4 的 `scope` 是 `{sessionId, roots: [{host, rootDir}]}`（`scope-auth.ts:36-41`）。连接器不
+自己拼会话 cwd / sandboxPolicy 的回退 —— 拼一份就是第二份真值。
 
 ## 2. 路径规则
 
-- `path` 是**相对工作区的路径**，根是空串（手机发空串，连接器归一成 `.` —— 宿主对空串回
-  `gateway/bad-request`，`:391`）；
-- 子项路径 = `父路径 + '/' + name`（宿主 `list` 的注释同一句，`types.ts:110-115`）；
-- **越界（`..`、绝对路径、符号链接）由宿主判**，手机不解析归属。
+- `path` 是**相对工作区的路径**，根是空串（手机发空串，连接器归一成 `.`）；连接器再按
+  `scope.roots[0].rootDir` 拼成 0.4 要求的绝对 `WorkspaceLocation.path`，exec-host 绑定时带
+  `hostId`（`connector/src/dsh/files.ts` 的 `locationOf`）；
+- 子项路径 = `父路径 + '/' + name`（宿主 `list` 的类型注释，`types.ts:108-123`）；
+- **`list` 的越界（`..`、绝对路径、符号链接）由宿主按 roots 判**（越界回
+  `workspace-file/outside-workspace`）；**`read` 按 DSH 0.4 的语义不设工作区围栏**，
+  绝对路径与工作区外文件由授权主机的文件系统决定（`workspace-files/README.md` 的
+  Addressing and paths）。手机不解析归属。
 
 ## 3. 不做什么
 
@@ -63,7 +66,7 @@
   逐页读，且每次翻页都是一次请求。
 - **只读文本**：宿主对四种"读得懂但打不开"各回一个码，手机按码换文案
   （`app/lib/model/file_failure.dart`，照桌面
-  `ui-sidebar-documentpreview/src/client/failure-line.ts:24-35` 与 `locales.ts:27-31`）：
+  `ui-sidebar-documentpreview/src/client/failure-line.ts:24-34` 与 `locales.ts:27-31`）：
 
   | 码 | 手机显示 |
   |---|---|
@@ -75,11 +78,14 @@
   这四类**不重试**（`disable-and-annotate`，§3.1）。桌面在 `not-text` / `too-large`
   上还提供"用外部程序打开"；手机没有这条能力，所以只说不能预览。
   其它码保留 `读取失败：{宿主原文}`（桌面 `error.unavailable` 同一句）。
+  DSH 0.4 的 `list`/`read` 还会回 `outside-workspace` / `not-directory` /
+  `host-not-authorized` / `host-unavailable`；前三个是置灰并注明、`host-unavailable`
+  是退避重试（§3.1），预览文案走上面的默认分支保留宿主原文。
 - **按后缀选渲染器**（与桌面 viewer 注册表同一张表）：`.md` / `.markdown` 走 `DshMarkdown`
   （`app/lib/model/file_open.dart` 的 `isMarkdownPath`，照 `markdown/index.ts:17`），
   其余按等宽代码字体（`text/index.ts:16` 的纯文本兜底）。
 - **代码高亮**：认得出的后缀上 `re_highlight`（纯 Dart，28 种语言，
   `app/lib/ui/dsh_code_highlight.dart`），认不出按纯文本；聊天里的围栏代码块同一套。
   图片 / PDF / Excel / Office 在文件页仍要 `file.readBytes`，它不在能力位里
-  （`connector/src/dsh/files.ts:14`、`caps.ts:146`：原样字节撞单帧预算），属于协议扩展，未做；
+  （`connector/src/dsh/files.ts:14`、`caps.ts:172-177`：原样字节撞单帧预算），属于协议扩展，未做；
   会话事件里的图片走 `attachment.read`（`attachments.md`）。

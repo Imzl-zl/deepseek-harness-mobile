@@ -795,6 +795,7 @@ export function fixtureHandlers(
                 id: 'j1',
                 kind: 'shell',
                 label: '构建',
+                description: '执行应用构建',
                 status: 'running',
                 progress: '2/5',
                 startedAt: 10,

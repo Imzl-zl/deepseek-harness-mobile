@@ -1,10 +1,11 @@
 /// 工作区文件的线上形状（契约 §5.7 的 `file.list` / `file.read`）。
 ///
 /// 字段以宿主的 `WorkspaceDirectoryListing` / `WorkspaceFileText` 为准
-/// （`packages/api/workspace-files/src/types.ts:94-123`、`:48-62`），这里只做解析 ——
+/// （`packages/api/workspace-files/src/types.ts:108-123`、`:48-61`），这里只做解析 ——
 /// **手机不自己解析路径归属**：`path` 是"相对工作区的路径、根是空串"，子项的路径是
-/// `父路径 + '/' + name`（宿主 `list` 的注释同一句）；越界（`..`、绝对路径）的判定在宿主，
-/// 手机照它给的清单走。
+/// `父路径 + '/' + name`（宿主 `list` 的注释同一句）。DSH 0.4 的 `list` 由宿主按授权 roots
+/// 围栏（越界回 `workspace-file/outside-workspace`）；单文件 `read` 不设工作区围栏
+/// （`workspace-files/README.md` 的 Addressing and paths）。手机照宿主给的清单走。
 library;
 
 /// 一个目录项的类型（宿主的第三档 `other` = 既不是普通文件也不是目录）。

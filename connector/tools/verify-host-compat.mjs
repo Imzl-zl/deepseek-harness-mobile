@@ -8,9 +8,11 @@
  * 安装到仓库内新建的随机隔离目录，默认在结束时删除。设 KEEP_HOST_COMPAT_TMP=1 可留证据。
  *
  * 覆盖：每版实际 dsh-app-boot.evaluatePluginCompatibility(本产物 manifest)、实际 Cordis
- * Context 上的模型目录 API（rc5 SessionController.modelCatalog → 0.3 ModelController.catalog），
+ * Context 上的模型目录 API（0.4 ModelController.catalog）、
  * 真实 SessionStore / SessionProjectionRegistry 快照，以及 SessionController /
- * WorkspaceController / SubagentRuntime 的方法契约。
+ * WorkspaceController / SubagentRuntime 的方法契约、JobController 与
+ * workspace-files 包上 `list` / `read` 的 DSH 0.4 签名（`(scope, location, ...)`，
+ * 类型声明从真实包读取 —— 0.4 正是这里签名变了，只验方法存在会漏过去）。
  * 这是包边界/服务调用 probe，不启动完整 DSH profile，也不声称覆盖真实 Gateway/RPC 端到端。
  */
 import assert from 'node:assert/strict'
@@ -22,9 +24,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 const connectorRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const workspaceRoot = path.dirname(connectorRoot)
 const versions = [
-  { dsh: '0.3.0-rc.4', cordis: '4.2.1', schemastery: '3.20.1' },
-  { dsh: '0.3.0-rc.5', cordis: '4.2.1', schemastery: '3.20.1' },
-  { dsh: '0.4.0-alpha.1', cordis: '4.2.2-alpha.3', schemastery: '3.20.2-alpha.3' },
+  { dsh: '0.4.0-rc.1', cordis: '4.3.0', schemastery: '3.21.0' },
 ]
 const connectorManifest = JSON.parse(await readFile(path.join(connectorRoot, 'package.json'), 'utf8'))
 const artifactPath = path.join(connectorRoot, 'lib', 'index.js')
@@ -77,6 +77,8 @@ function installHost(directory, host) {
     `@deepseek-ai/dsh-api-settings-controller@${host.dsh}`,
     `@deepseek-ai/dsh-api-workspace-controller@${host.dsh}`,
     `@deepseek-ai/dsh-subagent@${host.dsh}`,
+    `@deepseek-ai/dsh-api-workspace-files@${host.dsh}`,
+    `@deepseek-ai/dsh-api-job-controller@${host.dsh}`,
     `@deepseek-ai/dsh-session@${host.dsh}`,
     `@deepseek-ai/dsh-session-projection@${host.dsh}`,
     `@deepseek-ai/dsh-session-store@${host.dsh}`,
@@ -190,9 +192,9 @@ async function verifyHost(host) {
   ctx.provide('llm', probeModelServices())
   ctx.provide('agentDefaultModel', { currentSelection: () => ({ provider: 'default-provider', model: 'default-model' }) })
 
-  assert.equal(sessionPrototype.modelCatalog, undefined, '0.3 removes the old SessionController catalog entry')
+  assert.equal(sessionPrototype.modelCatalog, undefined, 'model catalog must live on ModelController')
   const settingsApi = await importPackage(directory, '@deepseek-ai/dsh-api-settings-controller')
-  assert.equal(typeof settingsApi.ModelController?.prototype.catalog, 'function', '0.3 catalog lives on ModelController')
+  assert.equal(typeof settingsApi.ModelController?.prototype.catalog, 'function', 'model catalog lives on ModelController')
   const controller = new settingsApi.ModelController(ctx)
   const catalog = await controller.catalog()
   console.log('  model catalog: called real ModelController.catalog()')
@@ -200,6 +202,40 @@ async function verifyHost(host) {
   assert.ok(serializedCatalog.includes('host-compat-probe'), 'catalog must retain provider from real API call')
   assert.ok(serializedCatalog.includes('catalog-model'), 'catalog must retain model from real API call')
   console.log('  catalog result: provider/model survived host API projection')
+
+  for (const method of ['follow', 'updateEnvironment', 'checkResources']) {
+    assert.equal(typeof workspacePrototype[method], 'function',
+      `DSH ${host.dsh} WorkspaceController.${method} must exist`)
+  }
+  console.log('  workspace environment API: follow / updateEnvironment / checkResources present')
+
+  const jobApi = await importPackage(directory, '@deepseek-ai/dsh-api-job-controller')
+  for (const method of ['list', 'follow', 'kill']) {
+    assert.equal(typeof jobApi.JobController?.prototype[method], 'function',
+      `DSH ${host.dsh} JobController.${method} must exist`)
+  }
+  console.log('  JobController: list / follow / kill contract present')
+
+  const filesApi = await importPackage(directory, '@deepseek-ai/dsh-api-workspace-files')
+  const filesPrototype = filesApi.WorkspaceFiles?.prototype
+  assert.ok(filesPrototype, 'host package must export WorkspaceFiles')
+  for (const method of ['list', 'read']) {
+    assert.equal(typeof filesPrototype[method], 'function', `DSH ${host.dsh} WorkspaceFiles.${method} must exist`)
+  }
+  // 声明文件来自真实安装包：断言第二参数是 `WorkspaceLocation`，而不是 0.3 的字符串 path。
+  const filesTypes = await readFile(
+    path.join(packageRoot(directory, '@deepseek-ai/dsh-api-workspace-files'), 'lib', 'types', 'index.d.ts'),
+    'utf8',
+  )
+  for (const method of ['list', 'read']) {
+    const signature = new RegExp(
+      `\\b${method}\\(workspaceFileScope: WorkspaceFileScope, location: WorkspaceLocation,`,
+      'u',
+    )
+    assert.ok(signature.test(filesTypes),
+      `DSH ${host.dsh} WorkspaceFiles.${method} must take (workspaceFileScope, location: WorkspaceLocation, ...)`)
+  }
+  console.log('  WorkspaceFiles: list / read take (workspaceFileScope, location: WorkspaceLocation, ...)')
 
   await probeSessionProjection(directory, host)
 }

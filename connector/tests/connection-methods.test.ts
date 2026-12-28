@@ -270,7 +270,7 @@ test('端到端：手机问 job.list —— sid 反解回会话，未知 sid 回
   const listed = responseOf(f, keys, 1)
   assert.equal(listed.ok, true)
   assert.deepEqual((listed.envelope['result'] as { jobs: unknown[] }).jobs, [
-    { id: 'j1', kind: 'shell', label: '构建', status: 'running', startedAt: 10, outputTotal: 42, progress: '2/5' },
+    { id: 'j1', kind: 'shell', label: '构建', description: '执行应用构建', status: 'running', startedAt: 10, outputTotal: 42, progress: '2/5' },
   ])
 
   // 未知别名：回结构化错误，连接留着（§9）—— 手机据此把那个会话从列表移除。

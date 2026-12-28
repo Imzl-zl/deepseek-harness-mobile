@@ -13,17 +13,18 @@
 /// 手机这一侧只做一件事：把**桌面已经给出（或桌面将要解析）的那一串路径**原样转交。
 /// 所以下面这些在 `app/lib` 里**故意都不做**：
 ///
-/// - 不拼会话 cwd：scope 由宿主 `workspaceFileScope` lookup 按 sessionId 解析
-///   （`packages/api/workspace-files/src/index.ts:203-221`；连接器
-///   `connector/src/dsh/files.ts:136-154`），与桌面 `openFile` 的兜底是同一个 cwd
-///   （`packages/client/ui-chat/src/client/apply.ts:271-278`）；
-/// - 不规范化分隔符 / 大小写：宿主按自己的文件系统判（连接器只是原样转交，
-///   `connector/src/handlers.ts:1296-1309`）；
-/// - 不判断是否在工作区内：绝对路径与 `..` 由宿主 `locateFile` 接手
-///   （`packages/api/workspace-files/src/index.ts:228,241` 的注释原话
-///   "absolute path or path relative to the workspace root; files outside it are allowed"）；
+/// - 不拼会话 cwd：DSH 0.4 的 `workspaceFiles` 要绝对 `WorkspaceLocation`，相对路径由连接器
+///   按会话 scope 的 `rootDir` 拼成绝对路径（`connector/src/dsh/files.ts` 的 `locationOf`；
+///   scope 来自宿主 `workspaceFileScope` lookup，`packages/api/workspace-files/src/index.ts:223-230`、
+///   `scope-auth.ts:36-41,270-277`），与桌面 `openFile` 的兜底同一个 cwd
+///   （`packages/client/ui-chat/src/client/apply.ts:282-288`）；
+/// - 不规范化分隔符 / 大小写：连接器只做相对 → 绝对拼接（`connector/src/dsh/files.ts` 的
+///   `locationOf`、`connector/src/handlers.ts` 的 `pathOf`），其余由宿主按文件系统判；
+/// - 不判断是否在工作区内：`list` 由宿主按授权 roots 围栏（`workspace-file/outside-workspace`）；
+///   单文件 `read` 按 DSH 0.4 不设工作区围栏（`packages/api/workspace-files/README.md` 的
+///   Addressing and paths）；
 /// - 不查本地文件、不算 diff、不判断二进制：结论由宿主的 `workspaceFiles` /
-///   `workspace-changes` 给（`workspace-changes/src/types.ts:56-76`）。
+///   `workspace-changes` 给（`workspace-changes/src/types.ts:25-97`）。
 ///
 /// 于是 [FileOpenRequest.path] 的语义是"**照桌面看到的那一串**"，
 /// 不是"手机算出来的路径"。手机自己拼一份，等于在电脑之外又长出一套文件语义。

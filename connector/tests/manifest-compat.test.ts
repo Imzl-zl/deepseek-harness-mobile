@@ -1,8 +1,6 @@
 /**
- * `engines.dsh` 使用标准 SemVer 范围（`>=0.3.0-rc.4 <0.5.0-0`）：
- * 覆盖 0.3.0-rc.4 起的 0.3 线与整条 0.4 线（含 `0.4.0-alpha.1` 等预发布），
- * 同时拦住 0.2.x、`0.3.0-rc.3` 及更早的 0.3 预发布与 0.5.0+。
- * 判据见 `docs/adr/0418-connector-dsh-040-compat.md`（沿革见 ADR-0410）。
+ * `engines.dsh` 使用标准 0.4 线 SemVer 范围（`>=0.4.0-rc.1 <0.5.0-0`）：
+ * 支持最新的 0.4.0-rc.1 及后续 0.4.x，拒绝 0.3 线与 0.4 alpha。
  */
 import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
@@ -16,24 +14,22 @@ const semver = createRequire(import.meta.url)("semver") as {
 }
 
 const SUPPORTED_DSH = [
-  "0.3.0-rc.4",
-  "0.3.0-rc.5",
-  "0.3.0",
-  "0.3.1",
-  "0.4.0-alpha.1",
-  "0.4.0-alpha.2",
   "0.4.0-rc.1",
+  "0.4.0-rc.2",
   "0.4.0",
   "0.4.1",
 ] as const
 const REJECTED_DSH = [
+  "0.3.0-rc.4",
+  "0.3.0-rc.5",
+  "0.3.0",
   "0.2.2-rc.5",
   "0.2.2",
-  "0.3.0-alpha.1",
-  "0.3.0-rc.0",
-  "0.3.0-rc.3",
+  "0.4.0-alpha.1",
+  "0.4.0-alpha.3",
+  "0.4.0-rc.0",
   "0.5.0-alpha.1",
-  "0.5.0",
+  "0.5.0-rc.1",
   "1.0.0",
 ] as const
 
@@ -59,12 +55,12 @@ const dshDevVersions = (): string[] =>
     .filter(([name]) => isDshPackage(name))
     .map(([, version]) => version)
 
-test("所有 DSH devDependencies 使用 0.4.0-alpha.1 构建基线", () => {
+test("所有 DSH devDependencies 使用 0.4.0-rc.1 构建基线", () => {
   const versions = new Set(dshDevVersions())
-  assert.deepEqual([...versions], ["0.4.0-alpha.1"], `DSH devDependencies 基线不统一：${[...versions].join(" / ")}`)
+  assert.deepEqual([...versions], ["0.4.0-rc.1"], `DSH devDependencies 基线不统一：${[...versions].join(" / ")}`)
 })
 
-test("engines.dsh 与 DSH peer range 使用标准 SemVer 范围（>=0.3.0-rc.4 <0.5.0-0）", () => {
+test("engines.dsh 与 DSH peer range 使用 0.4 线标准 SemVer 范围（>=0.4.0-rc.1 <0.5.0-0）", () => {
   const range = manifest.engines?.dsh
   assert.ok(range !== undefined && range !== "", "package.json 缺少 engines.dsh")
   const peerRanges = dshPeerRanges()
@@ -74,14 +70,14 @@ test("engines.dsh 与 DSH peer range 使用标准 SemVer 范围（>=0.3.0-rc.4 <
 
   for (const version of SUPPORTED_DSH) {
     assert.equal(semver.satisfies(version, range, { includePrerelease: true }), true,
-      `engines.dsh 未包含受支持版本 ${version}`)
+      `engines.dsh 未包含 0.4 线支持版本 ${version}`)
   }
   for (const version of REJECTED_DSH) {
     assert.equal(semver.satisfies(version, range, { includePrerelease: true }), false,
       `engines.dsh 放行了越界版本 ${version}`)
   }
 
-  const expectedRange = ">=0.3.0-rc.4 <0.5.0-0"
+  const expectedRange = ">=0.4.0-rc.1 <0.5.0-0"
   assert.equal(semver.subset(range, expectedRange, { includePrerelease: true }), true)
   assert.equal(semver.subset(expectedRange, range, { includePrerelease: true }), true)
   assert.equal(semver.subset(peerRange, expectedRange, { includePrerelease: true }), true)

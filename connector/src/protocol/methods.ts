@@ -96,16 +96,16 @@ export const METHODS = [
   // 技能目录（只读，契约 §5.7）：桌面 `/` 菜单的另一半 —— 这一会话可见的技能，
   // 与命令表拼在同一个候选面板里（`ui-skill/src/client/index.ts:171-184`）。
   // **与 Web 同一个 DSH 方法**：`sessionSkillCatalog.list({sessionId}, signal)`
-  // （`session-controller/src/skill-catalog.ts:36` 的 `@Remote`，namespace `skills`）。
+  // （`session-controller/src/skill-catalog.ts:35-36` 的 `@Remote`，namespace `skills`）。
   // 宿主已经滤成"用户可调用"；手机只用来画 `/` 菜单那一列，选中就是插一条
   // `/名字`（技能不是命令：它在 DSH 里是被引用进消息的文本，不是一次 execute）。
   // 按 `caps.skills` 挂（`dsh/caps.ts` 的 `skillsAvailable`）。
   'skill.catalog',
   // `@` 候选的两个只读面（契约 §5.7）。**与 Web 同一对 DSH 方法**：
   // 文件 / 目录 `fileReferences.list(agent, query, signal)`
-  // （`packages/api/session-controller/src/file-references.ts:32-39`），
+  // （`packages/context/file-reference/src/index.ts:41-45`），
   // 会话 `sessionReferenceResolver` 的 `@Remote('candidates')`
-  // （`packages/context/session-reference/src/index.ts:281-295`）。
+  // （`packages/context/session-reference/src/index.ts:283-297`）。
   // 两者都**只透传**：候选上限交给宿主（`candidateLimit`），我们不截断、不缓存；
   // 空结果是空数组。手机只把 `mention` 当不透明文本插进输入框。
   // 按 `caps.references` 挂（`dsh/caps.ts` 的 `referencesAvailable`）。
@@ -118,8 +118,9 @@ export const METHODS = [
   'attachment.read',
   // 工作区文件（契约 §5.7）：目录清单 + UTF-8 文本按行分页。
   // **与 Web 同一对 DSH 方法**：`workspaceFiles.list` / `read`
-  // （`packages/api/workspace-files/src/index.ts:233-247,303-329`），
-  // scope 由宿主自己的 `workspaceFileScope` lookup 按 sessionId 解析（`:203-221`）。
+  // （`packages/api/workspace-files/src/index.ts:384,253`），线上都是
+  // `(workspaceFileScope, location: {path, hostId?}, ...)`（`types.ts:14-19`）；
+  // scope 由宿主自己的 `workspaceFileScope` lookup 按 sessionId 解析（`:223-230`）。
   // **`readBytes` 与 `changes` 不接**：前者原样字节撞单帧预算（契约 §40），
   // 后者是另一条订阅面 —— 见 `dsh/files.ts` 的文件头。
   'file.list',
@@ -186,14 +187,14 @@ export const METHODS = [
   // `SessionSummary` 里**没有** workspaceId，所以手机要照 Web 分组只能读这里。
   //
   // 写入面（都是 Web 侧栏本来就有的动作，API 均已核实）：
-  // - 同工作区内重排：`insertSessionBefore`（`index.ts:149-152`，DOM insertBefore 语义，
+  // - 同工作区内重排：`insertSessionBefore`（`index.ts:186-188`，DOM insertBefore 语义，
   //   跨工作区会被拒成 `workspace/move-invalid`）；
   // - 置顶 / 取消置顶：`pinSession` / `unpinSession`（`index.ts` 的两个 `@Remote`，
   //   返回 registry 全局的 `{pinnedSessionIds}`）；
-  // - 改名 / 删除工作区：`rename` / `delete`（`workspace-controller/src/index.ts:120,130`
-  //   → `commands.ts:72-106`）。**新建工作区仍不做**：手机上要输一个宿主目录路径，
+  // - 改名 / 删除工作区：`rename` / `delete`（`workspace-controller/src/index.ts:126,166`
+  //   → `commands.ts:83-93,145-152`）。**新建工作区仍不做**：手机上要输一个宿主目录路径，
   //   那是电脑上的事（`create` 的 `path` 必须是宿主已存在的目录，
-  //   `commands.ts:36-70` 会去 realpath 校验）。
+  //   `commands.ts:57-76` 会去 realpath 校验）。
   'workspace.list',
   // 归档 / 取消归档。`stopActivity` 见 `dsh/workspaces.ts` 的注释：不带它时
   // 有活动在跑的会话会被拒（`workspace/session-active`），带上才停活动。
@@ -201,14 +202,15 @@ export const METHODS = [
   'workspace.unarchive',
   'workspace.insertSessionBefore',
   // 工作区在注册表里的**显示顺序**（拖动侧栏项目头）。DSH 的
-  // `insertBefore`（`workspace-controller/src/index.ts:135-145` → `commands.ts:108-125`），
+  // `insertBefore`（`workspace-controller/src/index.ts:176-178` → `commands.ts:159-172`），
   // 请求 `{workspaceId, beforeWorkspaceId?}`，返回**整份**新顺序 `{workspaceIds}`。
   'workspace.insertBefore',
   'workspace.pin',
   'workspace.unpin',
   // 改名 / 删除工作区注册。失败语义原样过线（都在 `ERROR_TABLE` 里）：
-  // 空标题 `gateway/bad-request`、重名 `workspace/name-conflict`、
-  // 认不出的 id `workspace/not-found`。
+  // 空标题 `gateway/bad-request`、认不出的 id `workspace/not-found`。
+  // DSH 0.4 的 rename 允许重名（`commands.ts:78-93`），不再发 `workspace/name-conflict`
+  // —— 那个码留给旧连接器，仍在 `ERROR_TABLE` 里。
   'workspace.rename',
   'workspace.delete',
   // 端点自报：当前可拨的地址表（中转 + 局域网直连）。只读。

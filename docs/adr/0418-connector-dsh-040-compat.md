@@ -145,3 +145,8 @@ DSH 上游已发布 `0.4.0-alpha.1`（tag `dsh-v0.4.0-alpha.1`），`D:\sudy\git
   （新增 `sessionWorktree` 解码 1 条）。
 - `node app/tools/verify-platform-boundary.mjs` → 1218 项 PASS；`node app/tools/verify-size.mjs` → PASS；
   `node app/tools/verify-rpc-single-caller.mjs` → PASS；`node mock/proto/tools/verify-icons.cjs` → PASS。
+
+## 后续
+
+当前连接器版本线已由 [ADR-0419](0419-connector-dsh-04-rc1.md) 取代（2026-12-28：当前源码 `0.1.40` 收窄为
+`>=0.4.0-rc.1 <0.5.0-0`，补 0.4 RC1 的任务与文件面契约；`0.1.39` 的窗口、worktree 双键兼容继续对已发布版本有效）。

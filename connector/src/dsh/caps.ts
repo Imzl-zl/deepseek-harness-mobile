@@ -59,7 +59,7 @@ export const OPTIONAL_SERVICES = [
   // （`@Remote('catalog')`），`commands` 跑 `/permission <档位>` 这条写路径，
   // `agents` 把会话 id 换成写路径要的 live root agent。三者都**不**决定能力位 ——
   // 缺了只是 `permission.catalog` / `permission.switch` 不出现，
-  // 手机上那个权限控件照 DSH 的规则隐藏（`permission-presets/src/types.ts:58-59`）。
+  // 手机上那个权限控件照 DSH 的规则隐藏（`permission-presets/src/types.ts:72-73`）。
   'permissionPresets',
   'commands',
   // 投影面（`dsh/projections.ts`）：`sessionController` 的 `@Remote('projections')`
@@ -73,51 +73,51 @@ export const OPTIONAL_SERVICES = [
   // 写路径不需要它：新建会话时带 `agentPreset` 走的是 `session.create`。
   'agentPresets',
   // `@` 候选的两个只读面（`dsh/references.ts`，契约 §5.7）：  // `fileReferences` 是文件 / 目录候选的宿主服务
-  // （`packages/context/file-reference/src/index.ts:20-42`），
+  // （`packages/context/file-reference/src/index.ts:29-41`），
   // `sessionReferenceResolver` 是会话候选
-  // （`packages/context/session-reference/src/index.ts:106,281-295`）。
-  // 两者都在 `bundle/web-app` 里（`cordis.patch.yml:86-90` 的 `session-reference` 与
+  // （`packages/context/session-reference/src/index.ts:102-116,283-297`）。
+  // 两者都在 `bundle/web-app` 里（`cordis.patch.yml:103-107` 的 `session-reference` 与
   // `file-reference-local`），base 没有 —— 所以这对键**决定 `caps.references`**，
   // 缺任一个手机就不显示 `@` 面板（契约 §7 的能力位模型）。
   'fileReferences',
   'sessionReferenceResolver',
   // 技能目录（`dsh/skills.ts`，契约 §5.7 的 `skill.catalog`）：
-  // `session-controller/src/skill-catalog.ts:36` 的 `sessionSkillCatalog`
+  // `session-controller/src/skill-catalog.ts:25,35-36` 的 `sessionSkillCatalog`
   // （`@Remote`，namespace `skills`）。缺了只是 `skill.catalog` 不出现 ——
   // 手机 `/` 菜单里少"技能"一段，而不是一个必然失败的候选。
   'sessionSkillCatalog',
   // 插件面（`dsh/plugins.ts`，契约 §5.7 的 `plugin.list` / `plugin.setEnabled`）：
-  // `pluginManager` 是 `packages/boot/plugin-manager/src/index.ts:333` 注册的服务
+  // `pluginManager` 是 `packages/boot/plugin-manager/src/index.ts:381` 注册的服务
   // （14 个 `@Remote` 都在那里；`host/plugin-inventory` 那个 `list()` **没有 `@Remote`**，
   // 不是方法面）。缺了只是插件页显示"这台电脑没有插件服务"，
   // 不挂这两个方法（`caps.plugins` 为 false）。
   'pluginManager',
   // 工作区文件面（`dsh/files.ts`，契约 §5.7 的 `file.list` / `file.read`）：
-  // `workspaceFiles` 是 `packages/api/workspace-files/src/index.ts:199-201` 注册的服务
-  // （`list` / `read` 的 `@Remote` 在 `:233-247`、`:303-329`）；`typert` 是它的
-  // `workspaceFileScope` lookup（`:203-221` 注册，注册表形状见
+  // `workspaceFiles` 是 `packages/api/workspace-files/src/index.ts:211` 注册的服务
+  // （`list` / `read` 的 `@Remote` 在 `:384`、`:253`）；`typert` 是它的
+  // `workspaceFileScope` lookup（`:223-230` 注册，注册表形状见
   // `packages/typert/protocol/src/types.ts:782-825`）—— 两个都在才挂，见 `filesAvailable`。
   'workspaceFiles',
   'typert',
   // 图片附件面（`dsh/attachments.ts`，契约 §5.7 的 `attachment.read`）：`attachments` 是
-  // `LocalAttachmentStore` 注册的服务（`packages/attachment/attachment-local/src/index.ts:159-160`，
+  // `LocalAttachmentStore` 注册的服务（`packages/attachment/attachment-local/src/index.ts:160,190`，
   // 服务键在 `attachment/src/index.ts:79`）。缺了就不挂 `attachment.read`、`caps.attachments` 为 false。
   'attachments',
   // 改动面（`dsh/changes.ts`，契约 §5.7 的 `file.changes`）：`workspaceChanges` 是
   // `packages/deliverables/workspace-changes/src/index.ts:120` 注册的服务
-  // （类型 `src/types.ts:110-114`）。它只在 `bundle/web-app` 里挂
+  // （类型 `src/types.ts:79-97`）。它只在 `bundle/web-app` 里挂
   // （`cordis.patch.yml:358-359`），base 没有 —— 所以这个键**决定 `caps.changes`**：
   // 缺了手机就不画改动卡，而不是画一张永远读不到的卡。
   'workspaceChanges',
   // 交互转发的两个宿主缝（`dsh/interaction-client.ts`，契约 §6.2）：`typertGateway` 的
-  // `$events` 转发流（`packages/api/gateway/src/types.ts:148-151`）+ `connection` 的
-  // in-process owner peer（`packages/client/connection/src/rpc-host.ts:140`）。
+  // `$events` 转发流（`packages/api/gateway/src/stream-protocol.ts:11`）+ `connection` 的
+  // in-process owner peer（`packages/client/connection/src/rpc-host.ts:59-60,81`）。
   // **缺任一个就不做手机交互**（不转发、不 claim）—— 它们是"手机能不能答审批/提问"的
   // 前提，但**不进 `inject`**：缺了只是那个面不工作，插件本身照常跑（会话、配对、
   // 订阅都不依赖它们）。
   'typertGateway',
   'connection',
-  // Agent Teams（`packages/team/agent-team/src/index.ts:61` 的 `super(ctx, 'agentTeams')`）。
+  // Agent Teams（`packages/team/agent-team/src/index.ts:64` 的 `super(ctx, 'agentTeams')`）。
   // 这一轮它只被**只读**消费：任务板是投影 `agentTeam`（`projection.ts:210-211`），
   // 由 DSH 自己注册、我们原样透传，所以这个键**不决定挂哪个方法**，
   // 只决定 `caps.team` —— 老宿主 / 没带 tool bundle 的部署 ⇒ false ⇒
@@ -272,7 +272,7 @@ export function pluginConfigsAvailable(ctx: Context): boolean {
  * 工作区文件面能不能挂（`file.list` / `file.read`）。
  *
  * 两个键缺一不可：`workspaceFiles` 出方法，`typert` 出 scope 解析
- * （`workspaceFileScope` lookup，`api/workspace-files/src/index.ts:203-221`）。
+ * （`workspaceFileScope` lookup，`api/workspace-files/src/index.ts:223-230`）。
  * `readCaps` 与 `index.ts` 的挂载判据读的是**这一个函数** —— 两处各写一遍必然漂成
  * "`repo.info` 说有能力、方法却不在表里"。
  */
@@ -305,7 +305,7 @@ export function changesAvailable(ctx: Context): boolean {
  * 与 `referencesAvailable` 同一个套路：**一处定义、两处用**（`readCaps` 的能力位与
  * `index.ts` 的挂载判据）—— 两处各写一遍必然漂成"`repo.info` 说有能力、方法却不在表里"。
  *
- * 判据是**服务在不在**（`packages/team/agent-team/src/index.ts:61`），不看这个会话开没开 Team：
+ * 判据是**服务在不在**（`packages/team/agent-team/src/index.ts:64`），不看这个会话开没开 Team：
  * 后者是投影的 `enabled`，会话级事实。挂载时还要再过一条"拿得到 in-process 通道"
  * （`createTeamFace` 返回 null 就不挂）—— 那是**我们这条通道**的能力，不是宿主的。
  */

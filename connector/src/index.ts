@@ -1427,7 +1427,7 @@ function buildSteps(assembly: Assembly): LifecycleStep[] {
         }))
 
         /**
-         * 任务表的增删 / 终态：宿主 `jobs.events` 的 `registered` / `settled` / `removed`
+         * 任务表的增删 / 终态：宿主 `jobs.events` 的 `registered` / `detached` / `settled` / `removed`
          * （判据与理由在 `dsh/jobs.ts` 的 `onJobsLifecycle`）。
          *
          * 别名未知时不发：手机不认识这个会话，它的任务表也就无从重取。

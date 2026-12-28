@@ -32,6 +32,7 @@ Map<String, Object?> _wireRow({
   Object? id = 'j1',
   Object? kind = 'pwsh',
   Object? label = 'flutter build apk',
+  Object? description,
   Object? status = 'running',
   Object? startedAt = 1700000000000,
   Object? outputTotal = 1024,
@@ -43,6 +44,7 @@ Map<String, Object?> _wireRow({
   'id': id,
   'kind': kind,
   'label': label,
+  'description': ?description,
   'status': status,
   'startedAt': startedAt,
   'outputTotal': outputTotal,
@@ -64,6 +66,7 @@ void main() {
           'job': _wireRow(
             progress: '50%',
             detail: 'building',
+            description: '构建安卓安装包',
             finishedAt: 1700000009999,
             sid: 's1',
           ),
@@ -78,6 +81,7 @@ void main() {
       expect(opened.row.id, 'j1');
       expect(opened.row.kind, 'pwsh');
       expect(opened.row.label, 'flutter build apk');
+      expect(opened.row.description, '构建安卓安装包');
       expect(opened.row.status, 'running');
       expect(opened.row.startedAt, 1700000000000);
       expect(opened.row.outputTotal, 1024);
