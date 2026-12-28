@@ -12,7 +12,7 @@
 
 包清单以 `connector/package.json` 为准，本文件不复制它（复制品一定会漂移）。固定的规则只有这几条：
 
-- 构建基线钉在 DSH `0.4.0-rc.1`；`engines.dsh` 与 `@deepseek-ai/dsh-typert-protocol` peer range 使用 0.4 线 SemVer 区间 `>=0.4.0-rc.1 <0.5.0-0`，接纳后续 0.4 RC 与正式版，拒绝 0.4 alpha 和 0.5 线。旧 0.3 宿主由已发布版本继续服务。
+- 构建基线钉在 DSH `0.4.0-rc.1`；`engines.dsh` 与 `@deepseek-ai/dsh-typert-protocol` peer range 使用 0.4 线 SemVer 区间 `>=0.4.0-rc.1 <0.5.0-0`，接纳后续 0.4 RC 与正式版，拒绝 0.4 alpha 和 0.5 线。0.3.0-rc.4+ 与 0.4 alpha 由已发布的不可变版本 `0.1.39` 继续服务（老用户由对应旧版本服务）。
 - `connector/tests/manifest-compat.test.ts` 双向验证 `engines.dsh` 与 peer range 严格等价于 `>=0.4.0-rc.1 <0.5.0-0`。
 - 运行时依赖只有 `ws`：监听面要一个 WS 服务端，而 Node 22 的全局 `WebSocket` 只有客户端、没有服务端实现（`docs/adr/0069-listener-face.md`）。
 - 其余 DSH 包只用于类型检查；`dsh-settings` / `dsh-credentials` 不是可选的，适配层靠它们的类型钉住 `describe({ redactSecrets: true })` 这个选项名（`docs/adr/0020-connector-settings-adapter.md`）。
@@ -26,11 +26,11 @@
       config: {}
 ```
 
-**版本基线**：开发与类型检查使用 `connector/package.json` 的 DSH `0.4.0-rc.1` devDependencies、Cordis `4.3.0` 与 Schemastery `3.21.0`；peer 范围以包清单声明为准。
+**版本基线**：开发与类型检查使用 `connector/package.json` 的 DSH `0.4.0-rc.1` devDependencies、Cordis `4.3.0` 与 Schemastery `3.21.0`；`@deepseek-ai/cordis` 与 `@deepseek-ai/schemastery` 的 peer 范围分别为 `>=4.2.0 <5.0.0-0` 与 `>=3.20.0 <4.0.0-0`。
 
 **兼容性只看 `engines.dsh`**（`packages/boot/app-boot/src/plugin-compatibility.ts:57-61`）；只有缺它时才逐条比对 `@deepseek-ai/dsh*` peer（`:62-73`），匹配用 `semver.satisfies(..., { includePrerelease: true })`（`:51-53`）。不匹配的 bundle 被跳过并记入 `skippedBundles`（`profile.ts:687-712`）。
 
-历史 connector 版本按不可变清单继续服务各自的 DSH 版本。已发布 `0.1.39` 服务 DSH `0.3.0-rc.4+` 与 0.4 alpha；当前待发布源码 `0.1.40` 聚焦 0.4 RC 线，真实宿主探针验证 `0.4.0-rc.1`；会话历史读 `SessionController.events`，模型目录读 `ModelController.catalog`，任务面隐藏 attached 前台任务并在 detached 后刷新；文件面把手机给的相对路径按会话 root 换成 0.4 要求的绝对 `WorkspaceLocation`（exec-host 带 `hostId`）；取舍见 `docs/adr/0419-connector-dsh-04-rc1.md`。
+历史 connector 版本按不可变清单继续服务各自的 DSH 版本（0.2.2 线由 `0.1.35` 服务）。已发布 `0.1.39` 经包级探针覆盖 `0.3.0-rc.4` / `0.3.0-rc.5` / `0.4.0-alpha.1`，列表行同时兼容 `forgeWorktree`（rc.4/rc.5）与 `sessionWorktree`（0.4.0+）；见 `docs/adr/0418-connector-dsh-040-compat.md`。当前待发布源码 `0.1.40` 聚焦 0.4 RC 线，真实宿主探针验证 `0.4.0-rc.1`；会话历史读 `SessionController.events`，模型目录读 `ModelController.catalog`，任务面隐藏 attached 前台任务并在 detached 后刷新；文件面把手机给的相对路径按会话 root 换成 0.4 要求的绝对 `WorkspaceLocation`（exec-host 带 `hostId`）；取舍见 `docs/adr/0419-connector-dsh-04-rc1.md`（沿革见 `docs/adr/0410-connector-dsh-03-semver-range.md`、`docs/adr/0413-host-history-entrypoint-events.md`）。
 
 配置(Schemastery,`.volatile()` 的字段会进手机端通用表单):
 

@@ -91,7 +91,8 @@ npm 却停在旧版是踩过的坑（2026-11-02）。两条 run 由 `concurrency
 
 | 插件版本 | `engines.dsh` | 服务对象 | 维护状态 |
 |---|---|---|---|
-| `0.1.39` | `>=0.3.0-rc.4 <0.5.0-0` | DSH 0.3.0-rc.4+ 与 0.4 线（实测 rc.4 / rc.5 / 0.4.0-alpha.1，覆盖后续 0.3.x 与 0.4.x） | 当前发布：适配 DSH 0.4.0-alpha.1 —— 列表行 worktree 投影双键兼容（rc.4/rc.5 `forgeWorktree` + 0.4.0 `sessionWorktree`）、devDeps 基线抬到 `0.4.0-alpha.1`、宿主探针矩阵扩到 `0.4.0-alpha.1`（含 WorkspaceController / SubagentRuntime 方法契约）；见 `docs/adr/0418-connector-dsh-040-compat.md` |
+| `0.1.40` | `>=0.4.0-rc.1 <0.5.0-0` | DSH 0.4 线（真实宿主探针与隔离 npx web 真机实测 `0.4.0-rc.1`，覆盖后续 0.4 RC 与 0.4.x） | 当前源码、待发布：DSH 0.4 RC1 任务可见性与 `description` 透传、`WorkspaceFiles` 绝对 `WorkspaceLocation` 迁移、四个 `workspace-file/*` 错误码；devDeps 基线 `0.4.0-rc.1`（Cordis `4.3.0` / Schemastery `3.21.0`）；含 `0.1.39` 的插件中心、forge 徽标与键盘让位；见 `docs/adr/0419-connector-dsh-04-rc1.md` |
+| `0.1.39` | `>=0.3.0-rc.4 <0.5.0-0` | DSH 0.3.0-rc.4+ 与 0.4 线（实测 rc.4 / rc.5 / 0.4.0-alpha.1，覆盖后续 0.3.x 与 0.4.x） | 已发布：插件中心第一竖切、会话行 forge 徽标、Android 键盘让位；列表行 worktree 投影双键兼容（rc.4/rc.5 `forgeWorktree` + 0.4.0 `sessionWorktree`）、devDeps 基线抬到 `0.4.0-alpha.1`；当前版本线已被 `0.1.40` 收窄，0.3.0-rc.4+ 与 0.4 alpha 继续使用本版；见 `docs/adr/0418-connector-dsh-040-compat.md` |
 | `0.1.38` | `>=0.3.0-rc.1 <0.4.0-0` | DSH 0.3 线（实测 rc.1 / rc.2 / rc.3 / rc.4，覆盖后续 0.3.x） | 上一版：会话历史入口改走 `SessionController.events`（`page` 别名已被宿主 master 删除）；宿主探针矩阵补 `0.3.0-rc.4`，会话面方法集改由适配层源码抽取 |
 | `0.1.37` | `>=0.3.0-rc.1 <0.4.0-0` | DSH 0.3 线（实测 rc.1 / rc.2 / rc.3） | 更早：构建基线升至 `0.3.0-rc.3`，移除 `0.2.2-rc.5` 旧模型目录分支；新增 `attachment.read`（会话图片 `thumb`/`preview` 两档，方法面 58）；电脑端插件弹框 Crisp Ocean Craft v3 重构 |
 | `0.1.36` | `=0.2.2-rc.5 \|\| =0.3.0-rc.1 \|\| =0.3.0-rc.2` | DSH 0.2.2-rc.5 与 0.3 rc.1/rc.2 过渡版 |
@@ -113,7 +114,7 @@ npm 却停在旧版是踩过的坑（2026-11-02）。两条 run 由 `concurrency
 历史版本仍按各自不可变清单或区间声明。宿主按 `engines.dsh` 在加载前判定（`plugin-manager` 的
 `listVersions` 给每个版本标 `incompatible`，`plugin-market` 的 `defaultVersion` 取「最高兼容版」）。
 
-`0.1.39` 起按标准 SemVer 区间 `>=0.3.0-rc.4 <0.5.0-0` 声明（覆盖 0.3.0-rc.4+ 与 0.4 线）；`0.1.37`–`0.1.38` 是 `>=0.3.0-rc.1 <0.4.0-0`；`0.1.36` 是曾同时覆盖 rc5 与 0.3 的已发布过渡例外。
+`0.1.40` 起按标准 0.4 线 SemVer 区间 `>=0.4.0-rc.1 <0.5.0-0` 声明；`0.1.39` 曾用 `>=0.3.0-rc.4 <0.5.0-0`（覆盖 0.3.0-rc.4+ 与 0.4 线）；`0.1.37`–`0.1.38` 是 `>=0.3.0-rc.1 <0.4.0-0`；`0.1.36` 是曾同时覆盖 rc5 与 0.3 的已发布过渡例外。
 DSH 的判定发生在加载前（`packages/boot/app-boot/src/plugin-compatibility.ts:57-61`），装上去再分支已经晚了。
 
 `0.1.20` 的上界是旧写法 `<0.2.2`：`includePrerelease` 下它放行整条 0.2.2 预发布线
@@ -122,10 +123,11 @@ DSH 的判定发生在加载前（`packages/boot/app-boot/src/plugin-compatibili
 
 ### 支持窗口
 
-当前源码版本 `0.1.39` 覆盖 DSH 0.3.0-rc.4+ 与 0.4 线：`>=0.3.0-rc.4 <0.5.0-0` 放行 `0.3.0-rc.4` /
-`0.3.0-rc.5` / 后续 `0.3.x` / `0.4.0-alpha.1` 等 0.4 预发布与 `0.4.x`；拦住 `0.2.x`、`0.3.0-rc.3` 及更早的
-0.3 预发布与 `0.5.0+`。不再跨大版本保留 `0.2.2` 兼容分支（DSH 0.2.2 用户停留在不可变版本 `0.1.35`）。
-取舍见 `docs/adr/0418-connector-dsh-040-compat.md`（沿革见 `docs/adr/0410-connector-dsh-03-semver-range.md`）。
+当前源码版本 `0.1.40` 聚焦 DSH 0.4 RC 线：`>=0.4.0-rc.1 <0.5.0-0` 放行 `0.4.0-rc.1` 起的后续 0.4 RC 与
+`0.4.x`，拒绝 0.3 线、0.4 alpha 与 0.5 预发布/正式版。已发布的 `0.1.39` 继续服务 DSH `0.3.0-rc.4+` 与
+`0.4.0-alpha.1`，不再跨大版本保留 `0.2.2` 兼容分支（DSH 0.2.2 用户停留在不可变版本 `0.1.35`）。
+取舍见 `docs/adr/0419-connector-dsh-04-rc1.md`（沿革见 `docs/adr/0418-connector-dsh-040-compat.md`、
+`docs/adr/0410-connector-dsh-03-semver-range.md`）。
 
 ### 抬线 playbook
 
@@ -133,11 +135,12 @@ DSH 的判定发生在加载前（`packages/boot/app-boot/src/plugin-compatibili
    命中项写进决策笔记。
 2. 三处同步更新：`peerDependencies`、`devDependencies`、`engines.dsh` 区间或白名单；
 3. `pnpm exec tsc --noEmit && pnpm build && pnpm test`；
-   `tests/manifest-compat.test.ts` 机械判定 `engines.dsh` 与 DSH peer range 都等价于 `>=0.3.0-rc.4 <0.5.0-0`。
-4. `node tools/verify-host-compat.mjs`：安装声明区间内的各版真实 DSH 包（当前 `0.3.0-rc.4` / `0.3.0-rc.5` / `0.4.0-alpha.1`），验证加载前准入、模型目录服务迁移，以及 Session / Workspace / Subagent 控制器与投影 API。此探针不启动完整 profile、Gateway 或 RPC 端到端。
-5. **真实宿主 e2e**：分别在受支持的宿主版本安装本包，跑 `node tools/verify-forge-host.mjs` 与
+   `tests/manifest-compat.test.ts` 机械判定 `engines.dsh` 与 DSH peer range 都等价于 `>=0.4.0-rc.1 <0.5.0-0`。
+4. `node tools/verify-host-compat.mjs`：安装声明区间内的真实 DSH 包（当前 `0.4.0-rc.1`），验证加载前准入、模型目录服务迁移、Session / Workspace / Subagent 控制器与投影 API，以及 `WorkspaceFiles.list/read` 的 `WorkspaceLocation` 类型声明。此探针不启动完整 profile、Gateway 或 RPC 端到端。
+5. **真实宿主 e2e**：在受支持的宿主版本安装本包，跑 `node tools/verify-forge-host.mjs` 与
    `node tools/verify-plugin-center-host.mjs`（`DSH_BIN` 可指向指定版本的 `dsh`），验插件挂载、管理面、设置与
-   `forgePanel` 接线。单测与包级探针不覆盖 profile/Gateway 完整接线；它们通过不能替代此项真实宿主验收。
+   `forgePanel` 接线；并做一次隔离 `DSH_HOME` 下的 npx web 进程 + 真机配对验收（文件页、任务面）。
+   单测与包级探针不覆盖 profile/Gateway 完整接线；它们通过不能替代此项真实宿主验收。
 6. 发布新插件版本；已发布历史插件版本保持不可变。
 
 ## 3.5 三个 APK：按 ABI 拆开（该下哪个）
