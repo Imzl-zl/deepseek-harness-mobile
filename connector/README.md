@@ -24,7 +24,7 @@
 | Node | `^22.19.0 \|\| >=24.0.0` |
 | 对端 | 手机 App（[Release](https://github.com/Imzl-zl/deepseek-harness-mobile/releases) 里的 APK） |
 
-> 当前源码版本 `0.1.40` 支持 DSH 0.4 RC 线（真实宿主探针与隔离 npx web 真机实测 `0.4.0-rc.1`，覆盖后续
+> 当前版本 `0.1.40` 支持 DSH 0.4 RC 线（真实宿主探针与隔离 npx web 真机实测 `0.4.0-rc.1`，覆盖后续
 > 0.4 RC 与 `0.4.x`）；判定使用 `semver.satisfies(runtime, range, { includePrerelease: true })`
 >（`packages/boot/app-boot/src/plugin-compatibility.ts:55-74`）。
 > 任务清单遵循 DSH 0.4 的 attached / detached 可见性并透传 `description`；工作区文件面向 0.4 的绝对
@@ -34,7 +34,7 @@
 
 ## 安装
 
-**两条通道，装哪个都行**（当前版本为 `0.1.40`；发布前请以 npm / Release 实际版本为准）：
+**两条通道，装哪个都行**（当前版本为 `0.1.40`；实际以 npm / Release 为准）：
 
 ```bash
 # ① npm（DSH 插件面板里按包名装 = 走这条；已带 provenance）

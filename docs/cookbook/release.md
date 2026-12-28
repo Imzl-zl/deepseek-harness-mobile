@@ -91,7 +91,7 @@ npm 却停在旧版是踩过的坑（2026-11-02）。两条 run 由 `concurrency
 
 | 插件版本 | `engines.dsh` | 服务对象 | 维护状态 |
 |---|---|---|---|
-| `0.1.40` | `>=0.4.0-rc.1 <0.5.0-0` | DSH 0.4 线（真实宿主探针与隔离 npx web 真机实测 `0.4.0-rc.1`，覆盖后续 0.4 RC 与 0.4.x） | 当前源码、待发布：DSH 0.4 RC1 任务可见性与 `description` 透传、`WorkspaceFiles` 绝对 `WorkspaceLocation` 迁移、四个 `workspace-file/*` 错误码；devDeps 基线 `0.4.0-rc.1`（Cordis `4.3.0` / Schemastery `3.21.0`）；含 `0.1.39` 的插件中心、forge 徽标与键盘让位；见 `docs/adr/0419-connector-dsh-04-rc1.md` |
+| `0.1.40` | `>=0.4.0-rc.1 <0.5.0-0` | DSH 0.4 线（真实宿主探针与隔离 npx web 真机实测 `0.4.0-rc.1`，覆盖后续 0.4 RC 与 0.4.x） | 当前发布：DSH 0.4 RC1 任务可见性与 `description` 透传、`WorkspaceFiles` 绝对 `WorkspaceLocation` 迁移、四个 `workspace-file/*` 错误码；devDeps 基线 `0.4.0-rc.1`（Cordis `4.3.0` / Schemastery `3.21.0`）；含 `0.1.39` 的插件中心、forge 徽标与键盘让位；见 `docs/adr/0419-connector-dsh-04-rc1.md` |
 | `0.1.39` | `>=0.3.0-rc.4 <0.5.0-0` | DSH 0.3.0-rc.4+ 与 0.4 线（实测 rc.4 / rc.5 / 0.4.0-alpha.1，覆盖后续 0.3.x 与 0.4.x） | 已发布：插件中心第一竖切、会话行 forge 徽标、Android 键盘让位；列表行 worktree 投影双键兼容（rc.4/rc.5 `forgeWorktree` + 0.4.0 `sessionWorktree`）、devDeps 基线抬到 `0.4.0-alpha.1`；当前版本线已被 `0.1.40` 收窄，0.3.0-rc.4+ 与 0.4 alpha 继续使用本版；见 `docs/adr/0418-connector-dsh-040-compat.md` |
 | `0.1.38` | `>=0.3.0-rc.1 <0.4.0-0` | DSH 0.3 线（实测 rc.1 / rc.2 / rc.3 / rc.4，覆盖后续 0.3.x） | 上一版：会话历史入口改走 `SessionController.events`（`page` 别名已被宿主 master 删除）；宿主探针矩阵补 `0.3.0-rc.4`，会话面方法集改由适配层源码抽取 |
 | `0.1.37` | `>=0.3.0-rc.1 <0.4.0-0` | DSH 0.3 线（实测 rc.1 / rc.2 / rc.3） | 更早：构建基线升至 `0.3.0-rc.3`，移除 `0.2.2-rc.5` 旧模型目录分支；新增 `attachment.read`（会话图片 `thumb`/`preview` 两档，方法面 58）；电脑端插件弹框 Crisp Ocean Craft v3 重构 |

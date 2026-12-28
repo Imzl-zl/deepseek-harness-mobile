@@ -30,7 +30,7 @@
 
 **兼容性只看 `engines.dsh`**（`packages/boot/app-boot/src/plugin-compatibility.ts:57-61`）；只有缺它时才逐条比对 `@deepseek-ai/dsh*` peer（`:62-73`），匹配用 `semver.satisfies(..., { includePrerelease: true })`（`:51-53`）。不匹配的 bundle 被跳过并记入 `skippedBundles`（`profile.ts:687-712`）。
 
-历史 connector 版本按不可变清单继续服务各自的 DSH 版本（0.2.2 线由 `0.1.35` 服务）。已发布 `0.1.39` 经包级探针覆盖 `0.3.0-rc.4` / `0.3.0-rc.5` / `0.4.0-alpha.1`，列表行同时兼容 `forgeWorktree`（rc.4/rc.5）与 `sessionWorktree`（0.4.0+）；见 `docs/adr/0418-connector-dsh-040-compat.md`。当前待发布源码 `0.1.40` 聚焦 0.4 RC 线，真实宿主探针验证 `0.4.0-rc.1`；会话历史读 `SessionController.events`，模型目录读 `ModelController.catalog`，任务面隐藏 attached 前台任务并在 detached 后刷新；文件面把手机给的相对路径按会话 root 换成 0.4 要求的绝对 `WorkspaceLocation`（exec-host 带 `hostId`）；取舍见 `docs/adr/0419-connector-dsh-04-rc1.md`（沿革见 `docs/adr/0410-connector-dsh-03-semver-range.md`、`docs/adr/0413-host-history-entrypoint-events.md`）。
+历史 connector 版本按不可变清单继续服务各自的 DSH 版本（0.2.2 线由 `0.1.35` 服务）。已发布 `0.1.39` 经包级探针覆盖 `0.3.0-rc.4` / `0.3.0-rc.5` / `0.4.0-alpha.1`，列表行同时兼容 `forgeWorktree`（rc.4/rc.5）与 `sessionWorktree`（0.4.0+）；见 `docs/adr/0418-connector-dsh-040-compat.md`。当前版本 `0.1.40` 聚焦 0.4 RC 线，真实宿主探针验证 `0.4.0-rc.1`；会话历史读 `SessionController.events`，模型目录读 `ModelController.catalog`，任务面隐藏 attached 前台任务并在 detached 后刷新；文件面把手机给的相对路径按会话 root 换成 0.4 要求的绝对 `WorkspaceLocation`（exec-host 带 `hostId`）；取舍见 `docs/adr/0419-connector-dsh-04-rc1.md`（沿革见 `docs/adr/0410-connector-dsh-03-semver-range.md`、`docs/adr/0413-host-history-entrypoint-events.md`）。
 
 配置(Schemastery,`.volatile()` 的字段会进手机端通用表单):
 
