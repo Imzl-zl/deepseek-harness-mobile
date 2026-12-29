@@ -1005,9 +1005,10 @@ function buildSteps(assembly: Assembly): LifecycleStep[] {
         const p2pNegotiator = p2pInUse()
           ? createP2pNegotiator({
               log: logger,
-              onPunched: (socket, peer) => {
+              onPunched: (socket, peer, close) => {
                 if (attachP2p === null) {
                   logger.warn('P2P 打通了但装配点还没就位（不该发生）：收掉这条 socket')
+                  void close()
                   return
                 }
                 logger.info(`P2P 通道接管：${peer.address}:${peer.port}`)
@@ -1898,30 +1899,45 @@ function buildSteps(assembly: Assembly): LifecycleStep[] {
               if (devicesTable === null) return []
               const live = presence.devices()
               const liveOf = new Map(live.map((row) => [row.id, row]))
-              return [...devicesTable.keys()].flatMap((id) => {
+              const records = [...devicesTable.keys()].flatMap((id) => {
                 const record = devicesTable?.get(id)
-                if (record === undefined) return []
+                return record === undefined ? [] : [[id, record] as const]
+              })
+              const recordsById = new Map(records)
+              const replacementPendingIds = new Set<string>()
+              for (const [replacementId, record] of records) {
+                // Only a still-enabled newer identity can finish the replacement.
+                // The old row remains until that identity authenticates; do not prune here.
+                if (record.revokedAt !== undefined) continue
+                const replacedIds = new Set([
+                  ...(record.replacesAll ?? []),
+                  ...(record.replaces === undefined ? [] : [record.replaces]),
+                ])
+                for (const oldId of replacedIds) {
+                  if (oldId !== replacementId && recordsById.has(oldId)) replacementPendingIds.add(oldId)
+                }
+              }
+              return records.map(([id, record]) => {
                 const present = liveOf.get(id)
                 const lastInteractedAt = present?.lastInteractedAt
-                return [
-                  {
-                    id,
-                    name: record.name,
-                    ...(record.deviceCode === undefined ? {} : { deviceCode: record.deviceCode }),
-                    pairedAt: record.pairedAt,
-                    revoked: record.revokedAt !== undefined,
-                    online: present?.online ?? false,
-                    foreground: present?.foreground ?? false,
-                    ...(lastInteractedAt === undefined
-                      ? {}
-                      : { lastInteractedAt: Math.max(0, ...Object.values(lastInteractedAt)) }),
-                    // 此刻这条链路（只读事实；离线时没有）。**不按配置猜** ——
-                    // 同一台设备换网后会在局域网 / P2P / 中转之间变。
-                    ...(present?.transportKind === undefined
-                      ? {}
-                      : { transportKind: present.transportKind }),
-                  },
-                ]
+                return {
+                  id,
+                  name: record.name,
+                  ...(record.deviceCode === undefined ? {} : { deviceCode: record.deviceCode }),
+                  pairedAt: record.pairedAt,
+                  revoked: record.revokedAt !== undefined,
+                  online: present?.online ?? false,
+                  foreground: present?.foreground ?? false,
+                  replacementPending: replacementPendingIds.has(id),
+                  ...(lastInteractedAt === undefined
+                    ? {}
+                    : { lastInteractedAt: Math.max(0, ...Object.values(lastInteractedAt)) }),
+                  // 此刻这条链路（只读事实；离线时没有）。**不按配置猜** ——
+                  // 同一台设备换网后会在局域网 / P2P / 中转之间变。
+                  ...(present?.transportKind === undefined
+                    ? {}
+                    : { transportKind: present.transportKind }),
+                }
               }).sort(compareDevicesForDisplay)
             },
             offer: offerPairing,

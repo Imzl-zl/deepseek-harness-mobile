@@ -168,8 +168,8 @@ const flush = (): Promise<void> => new Promise((resolve) => setImmediate(resolve
 
 /** 三行设备：一台在线前台、一台离线未停用、一台已停用。 */
 const DEVICES = [
-  { id: 'dev-live', name: '我的手机', pairedAt: 1760000000000, revoked: false, online: true, foreground: true, lastInteractedAt: 1760000600000 },
-  { id: 'dev-idle', name: '平板', pairedAt: 1750000000000, revoked: false, online: false, foreground: false },
+  { id: 'dev-live', name: '我的手机 · aa1111', deviceCode: 'AAAAAAAAAAAAAAAAaa1111', pairedAt: 1760000000000, revoked: false, online: true, foreground: true, lastInteractedAt: 1760000600000 },
+  { id: 'dev-idle', name: '我的手机 · bb2222', deviceCode: 'BBBBBBBBBBBBBBBBbb2222', pairedAt: 1750000000000, revoked: false, online: false, foreground: false, replacementPending: true },
   { id: 'dev-gone', name: '旧手机', pairedAt: 1740000000000, revoked: true, online: false, foreground: false },
 ]
 
@@ -184,6 +184,8 @@ const CONNECTION_VIEW = {
   capable: true,
   revision: 0,
   value: {
+    connectionMode: 'auto',
+    enableP2p: true,
     relayUrl: 'ws://127.0.0.1:8787/ws/connector',
     allowInsecurePublic: true,
     listenPort: 8790,
@@ -265,6 +267,12 @@ function loadClient(fetchImpl?: (url: string, init?: unknown) => unknown) {
   const reactDom = { createPortal: (node: unknown) => node }
   let registered: { zh: Record<string, string>; en: Record<string, string> } | null = null
   const panels: Array<(props: Record<string, unknown>) => unknown> = []
+  const registrations: Array<{
+    slot: string | null
+    def: Record<string, unknown>
+    component: (props: Record<string, unknown>) => unknown
+  }> = []
+  let currentSlot: string | null = null
   let layoutSelects: Array<string | null> = []
   const module = (loaded as unknown as {
     factory: (require: (id: string) => unknown) => {
@@ -277,18 +285,26 @@ function loadClient(fetchImpl?: (url: string, init?: unknown) => unknown) {
     layout: { selectPanel: (id: string | null) => { layoutSelects.push(id) } },
     slots: {
       // `inject(slot, factory)` 的语义是"在这个 slot 上注册"，所以要把 factory 调起来。
-      inject: (_slot: string, factory: () => unknown) => factory(),
-      register: (_def: unknown, component: (props: Record<string, unknown>) => unknown) => { panels.push(component) },
+      inject: (slot: string, factory: () => unknown) => {
+        currentSlot = slot
+        try { return factory() } finally { currentSlot = null }
+      },
+      register: (def: unknown, component: (props: Record<string, unknown>) => unknown) => {
+        registrations.push({ slot: currentSlot, def: def as Record<string, unknown>, component })
+        panels.push(component)
+      },
     },
   })
   assert.ok(registered !== null, '必须注册 locale 字典')
-  // 两个注册：侧边栏图标 + 主面板（弹框）。顺序即注册顺序。
-  assert.equal(panels.length, 2, '必须注册侧边栏条目与主面板两个组件')
+  // 三个注册：侧边栏图标 + main 兜底 + shell.overlay 弹框宿主。顺序即注册顺序。
+  assert.equal(panels.length, 3, '必须注册侧边栏条目、main 兜底与 shell.overlay 弹框')
   return {
     react,
     dict: registered as unknown as { zh: Record<string, string>; en: Record<string, string> },
     panel: panels[1] as unknown as (props: Record<string, unknown>) => unknown,
     icon: panels[0] as unknown as (props: Record<string, unknown>) => unknown,
+    overlay: panels[2] as unknown as (props: Record<string, unknown>) => unknown,
+    registrations,
     layoutSelects,
   }
 }
@@ -413,21 +429,35 @@ test('面板：每行的动作按钮与状态词对上新行为', async () => {
   assert.match(text, /已连接/, '在线的行显示"已连接"')
   assert.match(text, /未连接/, '离线未停用的行显示"未连接"')
   assert.match(text, /已停用/, '停用的行显示"已停用"')
+  assert.match(text, /在线连接：1/, '在线连接数单独标注，不称作手机台数')
+  assert.match(text, /有效配对记录：2/, '有效设备身份行数明确标成配对记录')
+  assert.match(text, /待新身份连接后替换/, '待收尾的旧身份行有可见状态')
+  assert.match(text, /我的手机 · aa1111/, '设备名带稳定安装码后缀')
+  assert.match(text, /我的手机 · bb2222/, '同名默认手机安装可区分')
   // 列语义：最近答话（只有答过审批/提问才有）与此刻连接（presence）。
   assert.match(text, /最近答话/)
   assert.match(text, /此刻连接/)
   assert.match(text, /还没答过话/, '没答过话要这么说，而不是"从未交互"')
   // 设备短码：同一台手机重扫会得到新行，靠短码认出"手里这台"。
-  assert.match(text, /短码 dev-li/, '每行带设备短码')
+  assert.match(text, /短码 AAAAAA/, '每行带稳定设备码短码')
   assert.match(text, /正常覆盖升级和重配不变/)
   // 已停用默认折叠，有一行展开入口。
-  assert.match(text, /已停用 1 台 · 展开/)
+  assert.match(text, /已停用记录 1 条 · 展开/)
 
   // 未停用的行（在线的我那台）：**停用 + 删除**。
   // 「删除」在活跃行上也给（用户原话："连接的都不能删除？我想删除咋办？"）；
   // 点下去是"先停用（拿到终态）再删记录"两步，顺序由 `removeActive` 保证。
   const rows = bodyRows(tree)
   assert.equal(rows.length, 2, '默认只显示未停用的两行')
+  const pendingRow = rows.find((row) => row.props['data-device-row'] === 'dev-idle')
+  const pendingMarker = flatten(pendingRow).find((element) => element.props['data-replacement-pending'] === 'true')
+  assert.ok(pendingMarker !== undefined, '仅待新身份上线收尾的旧行带替换标记')
+  const currentRow = rows.find((row) => row.props['data-device-row'] === 'dev-live')
+  assert.equal(
+    flatten(currentRow).some((element) => element.props['data-replacement-pending'] === 'true'),
+    false,
+    '当前新身份不带旧行替换标记',
+  )
   const liveRow = rows[0] as Element
   assert.equal(buttonWith(liveRow, '停用') !== undefined, true, '未停用的行有「停用」')
   assert.equal(buttonWith(liveRow, '删除') !== undefined, true, '未停用的行也有「删除」')
@@ -458,7 +488,7 @@ test('面板：勾选后出现浮现操作栏，不改变行本身', async () =>
 
   const after = react.render(panel, props)
   const text = allText(after)
-  assert.match(text, /已选 1 台/, '浮现栏显示已选几台')
+  assert.match(text, /已选 1 条记录/, '浮现栏显示选中的记录数')
   assert.equal(buttonWith(after, '停用所选') !== undefined, true, '浮现栏的动作是「停用所选」，不是删除')
   assert.equal(buttonWith(after, '取消') !== undefined, true, '浮现栏有「取消」')
   // **行本身没变**：还是那两个按钮，没有被勾选框挤掉。
@@ -475,7 +505,7 @@ test('对话框：停用的后果写明"现在就断开 + 下次重连失败"，
   ;(disable.props.onClick as () => void)()
 
   const shown = react.render(panel, props)
-  assert.match(allText(shown), /停用「我的手机」？/, '标题是问句')
+  assert.match(allText(shown), /停用「我的手机 · aa1111」？/, '标题带能区分安装的设备名')
   assert.match(
     allText(shown),
     /那台手机现在就会断开,下次重连也会失败,需要重新配对才能恢复。记录仍会保留。/,
@@ -495,7 +525,7 @@ test('对话框：**还在用的那行也能删**（一步里先停用再删除�
   ;(removeButton.props.onClick as () => void)()
 
   const dialog = allText(react.render(panel, props))
-  assert.match(dialog, /删除「平板」？它现在还在用。/)
+  assert.match(dialog, /删除「我的手机 · bb2222」？它现在还在用。/)
   assert.match(
     dialog,
     /会先停用它（立刻下线、拿到终态），再抹掉这条记录。那台手机必须重新扫码配对。/,
@@ -507,7 +537,7 @@ test('对话框：已停用的行删除，后果句是"那台手机需要重新�
   const { react, panel, props, tree } = await mountPanel()
 
   // 展开「已停用」，那一行也有删除键 —— 按**名字**挑，因为活跃行现在也有删除。
-  ;(buttonWith(tree, '已停用 1 台 · 展开')?.props.onClick as () => void)()
+  ;(buttonWith(tree, '已停用记录 1 条 · 展开')?.props.onClick as () => void)()
   const shown = react.render(panel, props)
   const revokedRow = bodyRows(shown).find(
     (row) => textOf(row).includes('旧手机') && buttonWith(row, '删除') !== undefined,
@@ -522,16 +552,28 @@ test('对话框：已停用的行删除，后果句是"那台手机需要重新�
 
 // ---- 2026-10-17：侧边栏弹框 + 传输方式分开关 + 配对时间列 ----
 
-test('注册：侧边栏条目与主面板两个组件，且都走标准槽', async () => {
+test('注册：侧边栏条目 + shell.overlay 弹框 + main 兜底，都走标准槽', async () => {
   const source = readFileSync(CLIENT_PATH, 'utf8')
   const code = source.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/\/\/[^\n]*/g, ' ')
   assert.match(code, /slots\.inject\('sidebar\.panellist'/, '侧边栏条目走标准列表槽')
-  assert.match(code, /slots\.inject\('main'/, '主面板走标准 keyed 槽')
+  assert.match(code, /slots\.inject\('main'/, 'main 兜底走标准 keyed 槽')
+  assert.match(code, /slots\.inject\('shell\.overlay'/, '弹框叠层走 root 级 shell.overlay 槽')
   assert.match(code, /order:\s*5/, 'order 5：插件(0)之下、自动化任务(10)之上')
+  // 侧边栏行点击必须在捕获阶段拦下 `selectPanel`：弹框不改主面板，会话不卸载。
+  assert.match(code, /addEventListener\('click', onClick, true\)/, '侧边栏行点击在捕获阶段被接管')
   assert.doesNotMatch(code, /plugins\.bundle\.config/, '插件页那张卡已撤（用户明确不要那个入口）')
+
+  const loaded = loadClient()
+  assert.deepEqual(
+    loaded.registrations.map((row) => row.slot),
+    ['sidebar.panellist', 'main', 'shell.overlay'],
+    '三个注册槽：侧边栏条目 / main 兜底 / shell.overlay 弹框',
+  )
+  assert.equal(loaded.registrations[0]?.def['order'], 5, '侧边栏条目 order 5')
+  assert.equal(loaded.registrations[2]?.def['id'], 'dsh-mobile.dialog', '叠层宿主用独立 id 注册进 shell.overlay')
 })
 
-test('弹框：role=dialog + 关闭键走 selectPanel(null)（标准"回会话视图"）', async () => {
+test('弹框（main 兜底）：role=dialog + 关闭键走 selectPanel(null)（标准"回会话视图"）', async () => {
   const selects: Array<string | null> = []
   const close = () => selects.push(null)
   const { react, panel, props, tree } = await mountPanel({ close })
@@ -640,7 +682,7 @@ test('对话框：停用所选（不是删除）—— 多选的动作只会让�
   ;(disableSelected.props.onClick as () => void)()
 
   const dialog = allText(react.render(panel, props))
-  assert.match(dialog, /停用所选的 2 台设备？/)
+  assert.match(dialog, /停用所选的 2 条记录？/)
   // 与单台停用同一句后果：**现在**就断开、之后失联要重新配对、记录仍保留。
   assert.match(dialog, /那台手机现在就会断开,下次重连也会失败,需要重新配对才能恢复。记录仍会保留。/)
   // 多选的动作仍是**停用**：这条框里不出现"先停用再删除"那句（那是单台删除才有的）。
@@ -654,15 +696,15 @@ test('对话框：按状态清的后果句必带"那几台手机需要重新配�
   assert.ok(cleanRevoked !== undefined)
   ;(cleanRevoked.props.onClick as () => void)()
   let dialog = allText(react.render(panel, props))
-  assert.match(dialog, /删除已停用的 1 台设备？/, '标题带数量')
-  assert.match(dialog, /那几台手机需要重新配对。/)
+  assert.match(dialog, /删除已停用的 1 条记录？/, '标题带记录数量')
+  assert.match(dialog, /对应手机需要重新配对。/)
 
   const clearAll = buttonWith(react.render(panel, props), '清空全部记录（3）')
   assert.ok(clearAll !== undefined)
   ;(clearAll.props.onClick as () => void)()
   dialog = allText(react.render(panel, props))
-  assert.match(dialog, /删除全部 3 台设备？/)
-  assert.match(dialog, /在线的 1 台会跳过。那几台手机需要重新配对。/)
+  assert.match(dialog, /删除全部 3 条记录？/)
+  assert.match(dialog, /在线连接 1 条会跳过。对应手机需要重新配对。/)
 })
 
 test('两个遮罩都用 fixed：主面板 + **确认对话框**（后者挂 body 后滚动也不会被裁）', async () => {
@@ -1149,6 +1191,27 @@ test('配对卡：监听在跑但此刻没有局域网地址 ⇒ 说事实，且
   assert.equal(buttonWith(tree, '出配对码')?.props.disabled, true, '没有可拨地址也出不了码')
 })
 
+test('P2P 状态行：概览按模式与开关回答"到底有没有开 P2P"', async () => {
+  const cases: Array<{ label: string; value: Record<string, unknown>; expected: RegExp }> = [
+    { label: '自动且开着', value: { connectionMode: 'auto', enableP2p: true }, expected: /P2P：已启用（自动模式下允许尝试）/ },
+    // 配置里没写这个字段 ⇒ 按电脑侧 `!== false` 同一判据读成开着。
+    { label: '自动且未配置', value: { connectionMode: 'auto', enableP2p: undefined }, expected: /P2P：已启用（自动模式下允许尝试）/ },
+    { label: '自动但关掉', value: { connectionMode: 'auto', enableP2p: false }, expected: /P2P：已关闭（可在「连接设置」开启）/ },
+    { label: '仅局域网', value: { connectionMode: 'lan', enableP2p: true }, expected: /P2P：仅「自动」模式下生效/ },
+    { label: '仅中转', value: { connectionMode: 'relay', enableP2p: true }, expected: /P2P：仅「自动」模式下生效/ },
+    { label: '仅局域网且关掉', value: { connectionMode: 'lan', enableP2p: false }, expected: /P2P：已关闭（可在「连接设置」开启）/ },
+    { label: '仅中转且关掉', value: { connectionMode: 'relay', enableP2p: false }, expected: /P2P：已关闭（可在「连接设置」开启）/ },
+  ]
+  for (const item of cases) {
+    const view = { ...CONNECTION_VIEW, value: { ...CONNECTION_VIEW.value, ...item.value } }
+    const fetchImpl = async (url: string) => String(url).includes('/connection')
+      ? { ok: true, status: 200, json: async () => view }
+      : defaultFetch()(url)
+    const { tree } = await mountPanel({}, fetchImpl)
+    assert.match(allText(tree), item.expected, `P2P 状态行（${item.label}）`)
+  }
+})
+
 
 
 test('连接卡只改直连端口：保存不等待无关中转，也不追加 5.5 秒轮询', { timeout: 60_000 }, async () => {
@@ -1205,7 +1268,7 @@ test('设备删除已确认：无关 connection 读面挂起不扣住设备列�
     return { ok: true, status: 200, json: async () => ({ devices: removed ? remaining : DEVICES }) }
   })
   try {
-    ;(buttonWith(mounted.tree, '已停用 1 台 · 展开')!.props.onClick as () => void)()
+    ;(buttonWith(mounted.tree, '已停用记录 1 条 · 展开')!.props.onClick as () => void)()
     let tree = mounted.react.render(mounted.panel, mounted.props)
     const row = bodyRows(tree).find((item) => allText(item).includes('旧手机'))!
     ;(buttonWith(row, '删除')!.props.onClick as () => void)()

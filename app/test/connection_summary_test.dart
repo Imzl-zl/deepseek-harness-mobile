@@ -31,12 +31,18 @@ void main() {
     List<Endpoint> endpoints = const [_direct, _relay],
     Map<String, EndpointAttempt> attempts = const {},
     bool onP2p = false,
+    bool p2pAttempting = false,
+    bool p2pSwitching = false,
+    String? p2pFailureReason,
   }) => connectionSummary(
     state: state,
     active: active,
     endpoints: endpoints,
     attemptOf: (e) => attempts[e.id],
     onP2p: onP2p,
+    p2pAttempting: p2pAttempting,
+    p2pSwitching: p2pSwitching,
+    p2pFailureReason: p2pFailureReason,
   );
 
   test('走 P2P：说「P2P 直连」，且**不显得没连上**（P2P 没有 Endpoint）', () {
@@ -50,6 +56,33 @@ void main() {
   test('P2P 不再是 P2P（已回落）⇒ 照端点表说', () {
     final result = summary(active: _relay, onP2p: false);
     expect(result.line, '当前连接：中转 · ws://192.168.2.43:8787');
+  });
+
+  test('P2P 打洞进行中：说明业务仍在中转，不把“尝试中”说成已直连', () {
+    final result = summary(active: _relay, p2pAttempting: true);
+    expect(result.line, '当前连接：中转 · ws://192.168.2.43:8787');
+    expect(result.note, '正在尝试 P2P 打洞；尝试期间业务仍经中转。');
+  });
+
+  test('P2P 打通但换腿重握手中：单独显示切换状态', () {
+    final result = summary(
+      state: ConnectionStateView.handshaking,
+      active: null,
+      p2pSwitching: true,
+    );
+    expect(result.line, '正在切换到 P2P 直连');
+    expect(result.note, '直连打洞已成功，正在重新握手并续接消息。');
+  });
+
+  test('P2P 失败：说清原因和仍留在中转的事实', () {
+    final result = summary(active: _relay, p2pFailureReason: 'udp_blocked');
+    expect(result.line, '当前连接：中转 · ws://192.168.2.43:8787');
+    expect(result.note, 'P2P 没打通：请求方没有提供可用的打洞地址。当前仍经中转连接。');
+  });
+
+  test('旧的或未知拒绝码：只说未建立，不猜 NAT / 防火墙', () {
+    expect(p2pFailureLabel('symmetric_both'), '电脑拒绝了这次 P2P 协商');
+    expect(p2pFailureLabel('old-refusal-code'), 'P2P 协商被拒绝或直连通道未建立');
   });
 
   test('kind 与端点行的说法各只有一套', () {
@@ -77,7 +110,7 @@ void main() {
       },
     );
     expect(result.line, '连接不上');
-    expect(result.note, '2 个端点都拨不通（电脑可能不在线，或换了网络地址）');
+    expect(result.note, '2 个端点都未建立连接');
   });
 
   test('有端点从没拨过：不说"都拨不通"（可能是刚启动还没跑完一轮）', () {

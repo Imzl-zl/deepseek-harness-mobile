@@ -80,6 +80,22 @@ Future<void> reconnectNow(BuildContext context, AppModel app) async {
   DshToast.show(context, '已重新发起连接');
 }
 
+/// 所有连接入口共用的字段映射（状态语义见 `docs/adr/0421-pairing-ledger-and-p2p-feedback.md`）：
+/// 摘要的状态主人仍是 [AppModel]，
+/// P2P 的当前链路/尝试/换腿/失败原因不允许由各页面各传一半。
+ConnectionSummary connectionSummaryOf(AppModel app) => connectionSummary(
+  state: app.connection,
+  active: app.activeEndpoint,
+  endpoints: app.endpoints,
+  attemptOf: app.attemptOf,
+  hint: app.connectionHint,
+  userDisconnected: app.userDisconnected,
+  onP2p: app.onP2p,
+  p2pAttempting: app.p2pAttempting,
+  p2pSwitching: app.p2pSwitching,
+  p2pFailureReason: app.p2pFailureReason,
+);
+
 class ConnectionSummaryBlock extends StatelessWidget {
   const ConnectionSummaryBlock({
     super.key,

@@ -16,13 +16,23 @@
 /// 所以：**事件 → 条目的投影只在这一处**，UI 只读投影结果。
 library;
 
-import '../core/endpoint.dart';
 import '../core/job.dart' show SubagentRow;
 import 'image_attachment.dart';
 import 'session_forge.dart';
 import 'session_stats.dart' show TokenUsage, formatTokenCount;
 import 'subagent.dart' show SubagentTiming;
 import 'tool_view.dart';
+
+export 'connection_summary.dart'
+    show
+        ConnectionStateView,
+        ConnectionSummary,
+        connectionHintAt,
+        connectionLabel,
+        connectionSummary,
+        endpointKindLabel,
+        endpointLine,
+        p2pFailureLabel;
 
 /// 一条会话条目在界面上长什么样。
 ///
@@ -1072,44 +1082,6 @@ class ModelRef {
       '${reasoningEffort == null ? '' : ', effort=$reasoningEffort'})';
 }
 
-/// 连接状态在界面上的说法（把 `ConnectionState` 翻成人话）。
-///
-/// 放在 model 层而不是 UI：**同一个状态在多个屏上都要显示**（会话列表顶部、
-/// 设置页、离线提示），文案分叉会让用户看到"两套说法"。
-String connectionLabel(ConnectionStateView state) => switch (state) {
-  ConnectionStateView.idle => '未连接',
-  ConnectionStateView.connecting => '连接中…',
-  ConnectionStateView.handshaking => '握手中…',
-  ConnectionStateView.serving => '已连接',
-  ConnectionStateView.backoff => '重连中…',
-  ConnectionStateView.closed => '已断开',
-
-  /// 连续失败太多次、已停止自动重连。**给结论，不给转圈**：
-  /// 电脑关机 / 中转挂着时，用户该看到"连不上"，而不是一个永远在转的东西。
-  ConnectionStateView.gaveUp => '连接不上',
-};
-
-/// 拨号阶段的提示文案（方案决策 7 的时序：2 s 出阶段、8 s 说"网络很慢"）。
-///
-/// **判据只有时间**（[elapsed] 是这一轮拨了多久），15 s 的硬上限不在这里 ——
-/// 那个在 `core/endpoint_transport.dart`（到点抛失败），这里只负责"说到哪一句"。
-/// 返回 `null` = 还没到该说话的时点（前 2 秒什么都不说，别一上来就报"慢"）。
-String? connectionHintAt(Duration elapsed) {
-  if (elapsed >= const Duration(seconds: 8)) {
-    return '网络很慢，仍在尝试…（最长 15 秒）';
-  }
-  if (elapsed >= const Duration(seconds: 2)) return '正在连接…';
-  return null;
-}
-
-/// 端点种类在界面上的说法（连接 sheet、设置页共用，**只有这一套**）。
-String endpointKindLabel(EndpointKind kind) =>
-    kind == EndpointKind.direct ? '直连' : '中转';
-
-/// 一个端点的一行式描述：`直连 · ws://192.168.2.43:8790`。
-String endpointLine(Endpoint endpoint) =>
-    '${endpointKindLabel(endpoint.kind)} · ${endpoint.url}';
-
 /// 子智能体 chip 的**可见**文案：`{count} 个子智能体`（总数）。
 ///
 /// 与 DSH 逐字一致：`SubagentHeaderLineage.tsx:710` 用的就是 `count.total`
@@ -1134,109 +1106,3 @@ String subagentChipAria({required int total, required int running}) =>
 /// 模板见 `ui-jobs/src/client/locales.ts:8-11`。
 String jobChipLabel({required int live, required int total}) =>
     live > 0 ? '$live 个后台任务运行中' : '$total 个后台任务';
-
-/// 当前连接的**两行式描述**（连接 sheet 与设置页共用）。
-///
-/// - [ConnectionSummary.line]：没连上时是状态（[connectionLabel]），连上了是
-///   `当前连接：<端点>`；
-/// - [ConnectionSummary.note]：非空时解释"为什么没走首选"—— 那是"换 WiFi /
-///   电脑换 IP 后直连失效、自动回落中转"的唯一提示，否则它只会安静重连，
-///   用户看着"已连接"不知道自己在走保底通道（议题：连接方式选择器第 3 步）。
-typedef ConnectionSummary = ({String line, String? note});
-
-ConnectionSummary connectionSummary({
-  required ConnectionStateView state,
-  required Endpoint? active,
-  required List<Endpoint> endpoints,
-  required EndpointAttempt? Function(Endpoint) attemptOf,
-
-  /// 拨号阶段的提示（`AppModel.connectionHint`：2 s 出阶段、8 s 说慢）。
-  String? hint,
-
-  /// 用户自己按了「断开连接」——**优先级最高**：这不是故障，别用"未连接"糊过去。
-  bool userDisconnected = false,
-
-  /// 此刻这条链路是 **P2P 直连**（`EndpointTransport.onP2p` 的事实）。
-  ///
-  /// 为什么必须单独一格：P2P **没有 `Endpoint`**（候选与 `connId` 随会话生灭，
-  /// 不进端点表），所以 `active == null` 与"没连上"在这个函数里长得一样。
-  /// 少了它，打通之后界面会显示「未连接」—— 比不显示更糟。
-  bool onP2p = false,
-}) {
-  if (userDisconnected) {
-    return (line: '已断开连接', note: '凭据还在，点「重新连接」随时回来');
-  }
-  if (onP2p && state == ConnectionStateView.serving) {
-    // 走的是直连，**没有任何"为什么没走首选"可解释** —— 这正是我们主动换过来的。
-    return (line: '当前连接：P2P 直连', note: null);
-  }
-  if (state != ConnectionStateView.serving || active == null) {
-    // 没连上：给状态名；**端点表里每一条都拨不通时补一句诊断** ——
-    // 那是"电脑不在线 / 换了网络地址"与"正在重连"的唯一区分，而空态与
-    // 连接 sheet 都靠它说人话（议题：连接方式选择器第 3 步）。
-    final note = hint ?? _allFailedNote(endpoints, attemptOf);
-    return (line: connectionLabel(state), note: note);
-  }
-  final line = '当前连接：${endpointLine(active)}';
-  // 当前就走第一位：没有"为什么没走首选"可解释。
-  if (endpoints.isEmpty || endpoints.first.id == active.id) {
-    return (line: line, note: null);
-  }
-  final preferred = endpoints.first;
-  final attempt = attemptOf(preferred);
-  // 首选没拨过、或上次是通的：说不出原因，就不编一个。
-  if (attempt == null || attempt.ok) return (line: line, note: null);
-  final reason = attempt.reason?.isNotEmpty == true
-      ? '（${attempt.reason}）'
-      : '';
-  return (
-    line: line,
-    note: '${endpointKindLabel(preferred.kind)} ${preferred.url} 拨不通$reason',
-  );
-}
-
-/// 端点表里**每一条**都有失败记录时的一句诊断；否则 `null`（不猜）。
-///
-/// 有"从没拨过"的端点时不说"都拨不通"—— 那可能是刚启动、第一轮还没跑完。
-String? _allFailedNote(
-  List<Endpoint> endpoints,
-  EndpointAttempt? Function(Endpoint) attemptOf,
-) {
-  if (endpoints.isEmpty) return null;
-  for (final endpoint in endpoints) {
-    if (attemptOf(endpoint)?.ok != false) return null;
-  }
-  return '${endpoints.length} 个端点都拨不通（电脑可能不在线，或换了网络地址）';
-}
-
-/// 连接状态的**界面视图**。
-///
-/// 与 `core/connection.dart` 的 `ConnectionState` 分开是刻意的：
-/// core 的那个是**协议状态机**（含 `closed` 这种中间态），而界面只需要"能给用户看"的几档。
-/// 直接让 UI import core 的枚举，会让"加一个协议状态"变成"改一堆 UI 文案"。
-enum ConnectionStateView {
-  /// 未连接（初始态）。
-  idle,
-
-  /// 建连中。
-  connecting,
-
-  /// 握手中。
-  handshaking,
-
-  /// 已连接、可收发。
-  serving,
-
-  /// 退避重连中。
-  backoff,
-
-  /// 已断开（等待重连或用户操作）。
-  closed,
-
-  /// 连续失败太多次，**已停止自动重连**（界面给结论 + 手动重试）。
-  ///
-  /// 它不是一个协议状态：core 的状态机停在 `backoff`，这一档是界面根据
-  /// "连接层是否已放弃"推出来的。所以映射写在 `AppModel._viewOf` 里，
-  /// 而这里只负责文案。
-  gaveUp,
-}

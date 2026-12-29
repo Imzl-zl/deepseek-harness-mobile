@@ -1572,15 +1572,7 @@ class ChatPageState extends State<ChatPage> {
         anchor: anchor,
         // 「当前连接」块（连接方式选择器第 1 步）：与设置页顶部同一块、
         // 同一套说法（`connectionSummary`）。
-        connection: connectionSummary(
-          state: widget.app.connection,
-          active: widget.app.activeEndpoint,
-          endpoints: widget.app.endpoints,
-          attemptOf: widget.app.attemptOf,
-          hint: widget.app.connectionHint,
-          userDisconnected: widget.app.userDisconnected,
-          onP2p: widget.app.onP2p,
-        ),
+        connection: connectionSummaryOf(widget.app),
         // **换电脑**（已配对两台以上才给这一行）：装配层注入，页面只转发。
         hostSwitch: widget.hostSwitch,
         // **已配对时「添加电脑」走的是同一条 `onConnect`**（进配对页、**不清凭据**）。
@@ -2975,15 +2967,9 @@ class _ChatTab extends StatelessWidget {
         // 就是因为原因只躺在客户端的诊断字段里（详见 `AppModel.connectionDiagnosis`）。
         errorText: app.lastError?.message ?? app.connectionDiagnosis,
         // **没连上时头条说连接**（配对照常显示"还没连电脑"）：全部端点拨不通时
-        // 带上"N 个端点都拨不通（电脑可能不在线，或换了网络地址）"。
+        // 带上"N 个端点都未建立连接"；不从超时猜电脑离线或网络原因。
         connectionState: app.connection,
-        connectionNote: connectionSummary(
-          state: app.connection,
-          active: app.activeEndpoint,
-          endpoints: app.endpoints,
-          attemptOf: app.attemptOf,
-          onP2p: app.onP2p,
-        ).note,
+        connectionNote: connectionSummaryOf(app).note,
       );
     }
     // **`reverse: true`**：进入会话时**落在最新一条**（列表底部），与 Web 一致 ——

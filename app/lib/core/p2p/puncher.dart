@@ -4,9 +4,10 @@
 /// 如果一端等另一端的包先到，两边的防火墙都不会为对方开孔 —— 这是"两边都自觉没通"
 /// 的经典死锁。所以进来的合法 PUNCH 也会让本端立刻回 PUNCH_ACK 并学会真实来源地址。
 ///
-/// 学到"真实来源"这一条还解决了对称 NAT：它给每个目的地分配不同的外部端口，
-/// 对端发来的 PUNCH 可能来自**候选里没有**的地址。候选只是"往哪打"，
-/// 真正锁定的地址是"第一次收到对方认证包的来源"。
+/// 学到真实来源只在对端 PUNCH **已被 NAT / 防火墙放进来**时有帮助：
+/// 候选只是"往哪打"，真正锁定的地址是"第一次收到对方认证包的来源"。
+/// 这不能穿透所有对称 / 端点相关映射与过滤规则；拦在第一包的 NAT 不会因为
+/// 我们能学习来源地址就被绕过，失败只能留在中转。
 ///
 /// 失败**不是连接失败**：用户看到的是继续留在中转，所以失败用
 /// [P2pPunchFailure] 记原因，而不是把异常抛给界面。
@@ -56,28 +57,25 @@ class P2pCandidate {
   String get label => '$host:$port';
 }
 
-/// 打洞失败的原因（规范 §1 的四档）。
+/// 本端打洞器能观察到的失败原因。
 ///
 /// 打洞器自己能判定的只有两档：[stunFailed]（根本没有可打的候选）与
-/// [timeout]（预算用尽）。[symmetricBoth] 与 [udpBlocked] 需要"两端的 NAT 类型"
-/// 这类打洞器看不到的证据，由协调层（`p2p.negotiate` 的发起方）判定后写进原因 ——
-/// 在这里凭空猜一个只会让诊断变假。
+/// [timeout]（预算用尽）。打洞器不能仅凭收包超时诊断为"UDP 被挡"或"对称 NAT"：
+/// 丢包、防火墙与端点相关 NAT 在这一层都可能表现成没有 ACK。其它拒绝码只接受
+/// 协商层显式返回的事实，不在这里推断。
 enum P2pPunchFailure {
   /// 预算用尽（对方没回、或回来的包没通过认证）。
   timeout('timeout'),
 
-  /// 对端根本收不到（UDP 被网络/防火墙挡死）。
-  udpBlocked('udp_blocked'),
-
-  /// 两端都是对称 NAT：能收到对方的包，但自己打过去的包对端收不到。
-  symmetricBoth('symmetric_both'),
-
   /// STUN 没拿到映射，且没有可用的本地候选。
-  stunFailed('stun_failed');
+  stunFailed('stun_failed'),
+
+  /// 打洞器内部步骤失败；不是超时，也不对网络原因作归因。
+  internalFailure('failed');
 
   const P2pPunchFailure(this.wire);
 
-  /// 线上/日志里的写法（规范用的就是这四个字符串）。
+  /// 线上/日志里的写法；未知或内部失败由上层按保守文案显示。
   final String wire;
 }
 
@@ -283,7 +281,10 @@ class _PunchSession {
       _fail(
         error is P2pPunchException
             ? error
-            : P2pPunchException(P2pPunchFailure.timeout, '打洞内部错误：$error'),
+            : P2pPunchException(
+                P2pPunchFailure.internalFailure,
+                '打洞内部错误：$error',
+              ),
       );
     });
     _chain = next;

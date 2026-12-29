@@ -21,15 +21,20 @@
  * 你就在插件下面，工作区上面啊？点击弹框多方便？？还有这个位置别的插件可能
  * 也会占，所以你不能硬编码，要规范，标准啊」。
  *
- * 所以走两个**标准槽**，一个字节的位置都不硬编码：
+ * 所以走**标准槽**，一个字节的位置都不硬编码：
  *
- * 1. `sidebar.panellist`（列表槽，`ui-sidebar/src/client/index.ts:83` 声明）——
+ * 1. `sidebar.panellist`（列表槽，`ui-sidebar/src/client/index.ts:91` 声明）——
  *    **order 5**：插件（`ui-plugin-manager` 的 order 0）之下、自动化任务
  *    （`ui-schedule` 的 order 10）之上，而面板列表整体在工作区树上方，
  *    于是正是"插件下面、工作区上面"。别的插件照样往这个槽注册、各自排序。
- * 2. `main`（keyed 槽，`ui-layout/src/client/index.ts:73`）—— 同一个 id 的
- *    主面板，内容画成**弹框**（`createPortal` 挂 body，点遮罩/Esc 关 =
- *    `ctx.layout.selectPanel(null)`）。
+ * 2. `shell.overlay`（root 级列表槽，`ui-layout/src/client/index.ts:104` 声明，
+ *    `AppFrame.tsx:287,334-336` 每帧渲染）—— 真正的**弹框**挂在这里（`createPortal` 挂 body，
+ *    点遮罩/Esc 关只关叠层）。它不占 `main`：`main` 是 keyed 槽，选中它会把
+ *    会话整棵卸载，关回来要重新挂载 —— 用户会话上万 DOM 节点时点「关闭」会
+ *    等 1–2 秒才消失（见 `docs/adr/0420-dialog-lives-in-shell-overlay.md`）。
+ *    侧边栏行仍要一个 `main` key 才能注册进标准 `sidebar.panellist`；点击行
+ *    由图标上的捕获监听拦下、直接开叠层。`main` 的同一个 key 保留成**兜底**
+ *    （万一行那句拦截没命中，或别处直接 `selectPanel('dsh-mobile')`）。
  *
  * 原来的 `plugins.bundle.config`（插件页组合包详情卡）**已撤**：用户明确不要
  * 那个入口，而同一个管理面不该有两个家。
@@ -201,6 +206,36 @@ window.__ModuleLoader__.load({
     const PANEL_ID = 'dsh-mobile'
 
     const NS = 'settings.dshMobile'
+
+    /**
+     * 弹框叠层的开关（模块级小 store）。
+     *
+     * **为什么弹框不挂在 `main`**：`main` 是 keyed 槽，DSH 的 `AppFrame` 每次只
+     * 渲染一个 key（`packages/client/ui-layout/src/client/AppFrame.tsx:48-53`），
+     * 选中主面板会把会话整棵卸载；关回来时重新挂载会话（实测同一会话约 9800
+     * 个 DOM 节点，Chrome 里点关闭到弹框消失 239–306 ms，Electron 里用户看到
+     * 1–2 秒）。弹框是叠层，不是一页 —— 它挂在每帧都在的 `shell.overlay`，
+     * 开关只是这个 store 的一个布尔。取舍与替代方案见
+     * `docs/adr/0420-dialog-lives-in-shell-overlay.md`。
+     */
+    let panelOpen = false
+    const panelOpenListeners = new Set()
+    const setPanelOpen = (next) => {
+      if (panelOpen === next) return
+      panelOpen = next
+      for (const listener of [...panelOpenListeners]) listener()
+    }
+    const usePanelOpen = () => {
+      const [open, setOpen] = useState(panelOpen)
+      useEffect(() => {
+        const listener = () => setOpen(panelOpen)
+        panelOpenListeners.add(listener)
+        setOpen(panelOpen)
+        return () => { panelOpenListeners.delete(listener) }
+      }, [])
+      return open
+    }
+
     const zh = {
       title: '手机连接',
       // 侧边栏入口（`sidebar.panellist`，order 5：插件 0 之下、自动化任务 10 之上）。
@@ -235,6 +270,9 @@ window.__ModuleLoader__.load({
       versionOpen: '打开 npm 页面',
       channelsTitle: '通道与地址',
       devicesTitle: '已配对设备',
+      onlineConnections: '在线连接：{n}',
+      activePairingRecords: '有效配对记录：{n}',
+      replacementPending: '待新身份连接后替换',
       rosterPending: '本地已生效，中转名册正在同步',
       rosterSynced: '最近一次中转名册已同步',
       rosterDeferred: '本地已生效，中转名册待重连后同步',
@@ -342,6 +380,11 @@ window.__ModuleLoader__.load({
       linkLan: '局域网',
       linkP2p: 'P2P',
       linkRelay: '中转',
+      // 概览卡里的 P2P 状态：P2P 不是可拨地址/通道，只在连上中转后由手机发起
+      // （`docs/subsystems/p2p-direct.md` §7）；这一行回答"我到底有没有 P2P"。
+      p2pStatusOn: 'P2P：已启用（自动模式下允许尝试）',
+      p2pStatusOff: 'P2P：已关闭（可在「连接设置」开启）',
+      p2pStatusAutoOnly: 'P2P：仅「自动」模式下生效',
       disabled: '已停用',
       neverSeen: '还没答过话',
       deviceShort: '短码 {code}',
@@ -358,11 +401,11 @@ window.__ModuleLoader__.load({
       remove: '删除',
       disableSelected: '停用所选',
       selectedAllDisabled: '选中的设备都已停用；要清理记录请到下面「已停用」里删除',
-      selectedCount: '已选 {n} 台',
+      selectedCount: '已选 {n} 条记录',
       cancel: '取消',
       cleanRevoked: '清掉已停用记录（{n}）',
       clearAll: '清空全部记录（{n}）',
-      showRevoked: '已停用 {n} 台 · 展开',
+      showRevoked: '已停用记录 {n} 条 · 展开',
       hideRevoked: '收起已停用',
       pair: '出配对码',
       pairing: '出码中…',
@@ -384,16 +427,16 @@ window.__ModuleLoader__.load({
       confirmRemoveActiveDescription: '会先停用它（立刻下线、拿到终态），再抹掉这条记录。那台手机必须重新扫码配对。',
       // 显式删除**可以删在线的**（见文件头），所以在线那台不是"不会删除"，
       // 而是"它在用，删了就得重新配对"——"跳过"只属于按状态批量。
-      confirmDisableSelectedTitle: '停用所选的 {n} 台设备？',
-      confirmCleanRevokedTitle: '删除已停用的 {n} 台设备？',
-      confirmCleanRevokedDescription: '那几台手机需要重新配对。',
-      confirmClearAllTitle: '删除全部 {n} 台设备？',
-      confirmClearAllDescription: '在线的 {s} 台会跳过。那几台手机需要重新配对。',
+      confirmDisableSelectedTitle: '停用所选的 {n} 条记录？',
+      confirmCleanRevokedTitle: '删除已停用的 {n} 条记录？',
+      confirmCleanRevokedDescription: '对应手机需要重新配对。',
+      confirmClearAllTitle: '删除全部 {n} 条记录？',
+      confirmClearAllDescription: '在线连接 {s} 条会跳过。对应手机需要重新配对。',
       // ---- 失败必须带原因（照 DSH `停用失败：{reason}`）----
       failedDisable: '停用失败：{reason}',
       failedEnable: '启用失败：{reason}',
       failedRemove: '删除失败：{reason}',
-      skippedOnline: '已跳过 {n} 台在线设备（正在用的不动）',
+      skippedOnline: '已跳过 {n} 条在线连接（正在用的不动）',
     }
     const en = {
       title: 'Mobile link',
@@ -424,6 +467,9 @@ window.__ModuleLoader__.load({
       versionOpen: 'Open npm page',
       channelsTitle: 'Channels & addresses',
       devicesTitle: 'Paired devices',
+      onlineConnections: 'Online connections: {n}',
+      activePairingRecords: 'Active pairing records: {n}',
+      replacementPending: 'Waiting for new identity to connect before replacement',
       rosterPending: 'Local change saved; relay roster is syncing',
       rosterSynced: 'The last relay roster update was synced',
       rosterDeferred: 'Local change saved; relay offline, roster sync deferred until reconnect',
@@ -503,6 +549,9 @@ window.__ModuleLoader__.load({
       linkLan: 'LAN',
       linkP2p: 'P2P',
       linkRelay: 'relay',
+      p2pStatusOn: 'P2P: enabled (attempts allowed in Auto mode)',
+      p2pStatusOff: 'P2P: off (enable in Connection settings)',
+      p2pStatusAutoOnly: 'P2P: available in Auto mode only',
       disabled: 'disabled',
       neverSeen: 'no answers yet',
       deviceShort: 'code {code}',
@@ -518,11 +567,11 @@ window.__ModuleLoader__.load({
       remove: 'Delete',
       disableSelected: 'Disable selected',
       selectedAllDisabled: 'Every selected device is already disabled. Use "disabled" below to purge records.',
-      selectedCount: '{n} selected',
+      selectedCount: '{n} records selected',
       cancel: 'Cancel',
       cleanRevoked: 'Delete disabled records ({n})',
       clearAll: 'Delete all records ({n})',
-      showRevoked: '{n} disabled · show',
+      showRevoked: '{n} disabled records · show',
       hideRevoked: 'hide disabled',
       pair: 'Pair a new phone',
       pairing: 'Issuing…',
@@ -537,15 +586,15 @@ window.__ModuleLoader__.load({
       confirmRemoveDescription: 'That phone will need to pair again.',
       confirmRemoveActiveTitle: 'Delete "{name}"? It is still in use.',
       confirmRemoveActiveDescription: 'It is disabled first (drops offline at once, gets a terminal state), then the record is removed. That phone must pair again.',
-      confirmDisableSelectedTitle: 'Disable the {n} selected devices?',
-      confirmCleanRevokedTitle: 'Delete the {n} disabled devices?',
-      confirmCleanRevokedDescription: 'Those phones must pair again.',
-      confirmClearAllTitle: 'Delete all {n} devices?',
-      confirmClearAllDescription: '{s} online will be skipped. Those phones must pair again.',
+      confirmDisableSelectedTitle: 'Disable the {n} selected records?',
+      confirmCleanRevokedTitle: 'Delete the {n} disabled records?',
+      confirmCleanRevokedDescription: 'The corresponding phones must pair again.',
+      confirmClearAllTitle: 'Delete all {n} records?',
+      confirmClearAllDescription: '{s} online connections will be skipped. The corresponding phones must pair again.',
       failedDisable: 'Could not disable: {reason}',
       failedEnable: 'Could not enable: {reason}',
       failedRemove: 'Could not delete: {reason}',
-      skippedOnline: 'Skipped {n} online device(s) — the one in use is left alone',
+      skippedOnline: 'Skipped {n} online connection(s) — the one in use is left alone',
     }
 
     /** 只引用 `--dsw-alias-*`：token 是唯一允许共享的样式依赖（practices.md:35）。
@@ -1367,6 +1416,17 @@ window.__ModuleLoader__.load({
           : directRunning
             ? t('pairNoLanAddress')
             : ''
+      // P2P 不是可拨的通道/地址：它在连上中转之后由手机发起协商（规范
+      // `p2p-direct.md` §7；配置行的独立判据见 `docs/adr/0420-dialog-lives-in-shell-overlay.md`）。概览卡只回答"这台电脑现在有没有开 P2P"，
+      // 判据与电脑侧 `p2pAvailable` 同一条：`auto` 且没被关掉。
+      const p2pMode = connection !== null && connection.value !== undefined ? connection.value.connectionMode : undefined
+      const p2pText = connection === null || connection.value === undefined
+        ? ''
+        : connection.value.enableP2p === false
+          ? t('p2pStatusOff')
+          : p2pMode === 'lan' || p2pMode === 'relay'
+            ? t('p2pStatusAutoOnly')
+            : t('p2pStatusOn')
 
       const pair = async () => {
         setBusy('pair')
@@ -1800,9 +1860,16 @@ window.__ModuleLoader__.load({
               ),
               h('span', { style: S.pill('var(--dsw-alias-state-business-primary)') }, modeLabelOf(t, connection)),
             ),
-            h('div', { style: { fontSize: 20, fontWeight: 700, color: 'var(--dsw-alias-label-primary)', fontVariantNumeric: 'tabular-nums' } },
-              `${onlineCount} / ${pairedCount} 台在线`),
+            h('div', { style: { display: 'flex', alignItems: 'baseline', gap: 14, flexWrap: 'wrap' } },
+              h('span', { style: { fontSize: 18, fontWeight: 700, color: 'var(--dsw-alias-label-primary)', fontVariantNumeric: 'tabular-nums' } },
+                t('onlineConnections', { n: onlineCount })),
+              h('span', { style: { fontSize: 12, color: 'var(--dsw-alias-label-secondary)', fontVariantNumeric: 'tabular-nums' } },
+                t('activePairingRecords', { n: pairedCount })),
+            ),
             h('p', { style: { ...S.label, margin: 0, lineHeight: 1.5, ...(anyRoute ? {} : S.warn) } }, routeLine),
+            p2pText === ''
+              ? null
+              : h('p', { key: 'p2p', style: { ...S.label, ...S.dim, margin: 0, fontSize: 11.5, lineHeight: 1.5 } }, p2pText),
             lanLine === ''
               ? null
               : h('p', { style: { ...S.label, ...S.dim, margin: 0, fontSize: 11.5, wordBreak: 'break-all' } }, lanLine),
@@ -2086,11 +2153,11 @@ window.__ModuleLoader__.load({
           ? h(
           'div',
           { key: 'devices', style: S.card },
-          // 卡头：标题 + 台数 + **清空全部记录**。批量清理属于"这张卡的事"，
+          // 卡头：标题 + 有效配对记录数 + **清空全部记录**。批量清理属于"这张卡的事"，
           // 放在标题那一行比压在表格下面更容易找到。
           h('div', { key: 'h', style: S.cardHead },
             h('span', { style: { fontSize: 13, fontWeight: 600 } }, t('devicesTitle')),
-            h('span', { style: S.pill('var(--dsw-alias-label-tertiary)') }, String(pairedCount)),
+            h('span', { style: S.pill('var(--dsw-alias-label-tertiary)') }, t('activePairingRecords', { n: pairedCount })),
             h('span', { style: { flex: 1 } }),
             devices.length > 0
               ? h('button', {
@@ -2162,6 +2229,9 @@ window.__ModuleLoader__.load({
                                   ? 'var(--dsw-alias-state-success-primary)'
                                   : 'var(--dsw-alias-label-tertiary)'),
                               }, deviceStateLine(device, t)),
+                          device.replacementPending === true
+                            ? h('span', { style: S.pill('var(--dsw-alias-state-warn-label)'), 'data-replacement-pending': 'true' }, t('replacementPending'))
+                            : null,
                         ),
                       ),
                       device.revoked
@@ -2296,7 +2366,26 @@ window.__ModuleLoader__.load({
     function EntryIcon(props) {
       const size = props.size || 18
       const color = props.active ? 'var(--dsw-alias-label-primary)' : 'currentColor'
+      const ref = useRef(null)
+      useEffect(() => {
+        const node = ref.current
+        if (node === null || typeof node.closest !== 'function') return
+        // **只在侧边栏导航行里接管点击**（`<nav>` 里的行按钮）：行本身的
+        // React onClick = `ctx.layout.selectPanel(id)`，那会切主面板、卸载会话。
+        // 弹框不改页，所以在 button 捕获阶段把这次点击拦下、只开叠层。
+        // 「更多」菜单里的同名条目留在菜单里走标准路径（否则菜单不会 onDismiss）。
+        const row = node.closest('button')
+        if (row === null || row.closest('nav') === null || row.closest('[role="menu"]') !== null) return
+        const onClick = (event) => {
+          event.preventDefault()
+          event.stopImmediatePropagation()
+          setPanelOpen(true)
+        }
+        row.addEventListener('click', onClick, true)
+        return () => row.removeEventListener('click', onClick, true)
+      }, [])
       return h('svg', {
+        ref,
         width: size, height: size, viewBox: '0 0 16 16', fill: 'none',
         'aria-hidden': true, style: { color, flex: 'none' },
       },
@@ -2313,19 +2402,21 @@ window.__ModuleLoader__.load({
     }
 
     /**
-     * 主面板：**弹框**，不是页面。
+     * 弹框本体：**叠层**，不是页面。
      *
      * 2026-10-17 用户定：入口放侧边栏（插件之下、工作区之上，走标准
      * `sidebar.panellist` 列表槽 + order，不硬编码位置），**点开是弹框** ——
      * 管理手机连接是"看一眼 + 一两个动作"的事，不值得占掉整页。
      *
-     * 弹框用 `createPortal` 挂到 `document.body`：主面板是框架的根级区域，
-     * 不会被带 `transform` 的祖先带跑（插件页那种内嵌卡片才需要 absolute）。
-     * 点遮罩或右上角关闭 = `selectPanel(null)`（标准"回会话视图"）。
+     * 弹框用 `createPortal` 挂到 `document.body`（与 DSH 自己的 `Modal` 同款），
+     * 不会被带 `transform` 的祖先带跑。两个调用方：
+     * - `ConnectorOverlay`（`shell.overlay` 槽）—— 正常路径，关闭只关叠层；
+     * - `ConnectorPanel`（`main` 槽）—— 兜底：侧边栏/菜单若走了标准
+     *   `selectPanel`，仍能打开弹框（代价是那一次会话要重新挂载）。
      */
-    function ConnectorPanel(props) {
+    function ConnectorDialog(props) {
       const t = props.t
-      const close = props.close || (() => {})
+      const close = props.onClose || (() => {})
       // Esc 关：弹框的标准键。挂在面板上（它在挂载期间一直活着）。
       useEffect(() => {
         const onKey = (event) => {
@@ -2364,12 +2455,27 @@ window.__ModuleLoader__.load({
       )
     }
 
+    /** `main` 兜底入口：别处直接 `selectPanel('dsh-mobile')` 时还能打开弹框。 */
+    function ConnectorPanel(props) {
+      return h(ConnectorDialog, { t: props.t, onClose: props.close || (() => {}) })
+    }
+
+    /**
+     * `shell.overlay` 宿主：每帧都在，但只在 `panelOpen` 为真时挂弹框。
+     * 打开/关闭都不碰 `main`，会话保持挂载 —— 点关闭就是这一格 store 变 false。
+     */
+    function ConnectorOverlay(props) {
+      const open = usePanelOpen()
+      if (!open) return null
+      return h(ConnectorDialog, { t: props.t, onClose: () => setPanelOpen(false) })
+    }
+
     return {
       inject: ['slots', 'locale', 'layout'],
 
       apply(ctx) {
         ctx.effect(() => ctx.locale.register(NS, { zh, en }))
-        // 关闭面板：标准 API（`selectPanel(null)` = 回会话视图）。
+        // `main` 兜底的关闭：标准 API（`selectPanel(null)` = 回会话视图）。
         const closePanel = () => ctx.layout.selectPanel(null)
         /**
          * ① 侧边栏条目 —— 标准列表槽 `sidebar.panellist`，**order 5**：
@@ -2391,7 +2497,9 @@ window.__ModuleLoader__.load({
         )
         /**
          * ② 主面板 —— 同一个 id，点条目时框架切到它，内容画成弹框。
-         * `main` 是 keyed 槽（`ui-layout/src/client/index.ts:73`）。
+         * `main` 是 keyed 槽（`ui-layout/src/client/index.ts:72`）。
+         * **只是兜底**：正常路径由 ③ 的叠层承担，侧边栏行的点击在 EntryIcon
+         * 里被拦下（见 ADR-0420）。
          */
         ctx.slots.inject('main', () =>
           ctx.slots.register(
@@ -2402,6 +2510,21 @@ window.__ModuleLoader__.load({
               inject: () => ({ close: closePanel }),
             },
             ConnectorPanel,
+          ),
+        )
+        /**
+         * ③ 弹框叠层 —— root 级 `shell.overlay` list 槽（`ui-layout/src/client/index.ts:104`，
+         * `AppFrame.tsx:287,334-336` 每帧渲染）。不占 `main`，开关不卸载会话；取舍见
+         * `docs/adr/0420-dialog-lives-in-shell-overlay.md`。
+         */
+        ctx.slots.inject('shell.overlay', () =>
+          ctx.slots.register(
+            {
+              name: 'shell.overlay',
+              id: `${PANEL_ID}.dialog`,
+              locale: NS,
+            },
+            ConnectorOverlay,
           ),
         )
       },

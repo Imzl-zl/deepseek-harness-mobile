@@ -505,7 +505,7 @@ DSH 右侧有一条**轮次导航轨**(`ui-chat/TurnNavigator.tsx`):每一轮一
 - **三条策略**:不做逐插件页面适配;给插件作者正路(声明 `.volatile()` + `description` 即自动进手机表单);其余标"在电脑端打开"。
 - 手机**可做**:只读清单 + 状态、行级开关、安装日志、安装卸载(两段确认)。**不该做**:静默批准 build script、安装做成一次点击。
 
-> **电脑端 DSH 插件管理弹框（`connector/client.js`）**：严格遵守 `window.__ModuleLoader__.load` 闭包格式、仅 `require('react')` / `require('react-dom')`、仅引用 `--dsw-alias-*` CSS token、`sidebar.panellist`（`order: 5`）+ `main` 弹框槽与 `/api/dsh-mobile/*` 契约。采用 `min(640px, 92vw)` 轻玻璃圆角弹框、一体化分段头（`概览 | 连接设置`）、双列 Bento 状态与配对卡（大圆角二维码 + 倒计时条 + 可拨地址清单）、现代设备卡片列表、精简单行版本栏与三选一向导式连接模式卡片；保留行首 checkbox + 顶部浮现多选批量栏、页面内 DOM 确认对话框（禁用 `window.confirm`）及按状态清跳过在线设备安全红线。详见 `cookbook/ui-redesign-v3-plan.md` §3 与 `docs/adr/0098-device-admin-face-dsh-house-style.md`。
+> **电脑端 DSH 插件管理弹框（`connector/client.js`）**：严格遵守 `window.__ModuleLoader__.load` 闭包格式、仅 `require('react')` / `require('react-dom')`、仅引用 `--dsw-alias-*` CSS token、`sidebar.panellist`（`order: 5`）+ `shell.overlay` 弹框（`main` 同 id 兜底）与 `/api/dsh-mobile/*` 契约。采用 `min(640px, 92vw)` 圆角弹框、一体化分段头（`概览 | 连接设置`）、双列 Bento 状态与配对卡（大圆角二维码 + 倒计时条 + 可拨地址清单；概览另显示只读 P2P 状态行）、现代设备卡片列表、精简单行版本栏与三选一向导式连接模式卡片；保留行首 checkbox + 顶部浮现多选批量栏、页面内 DOM 确认对话框（禁用 `window.confirm`）及按状态清跳过在线设备安全红线。详见 `cookbook/ui-redesign-v3-plan.md` §3、`docs/adr/0098-device-admin-face-dsh-house-style.md` 与 `docs/adr/0420-dialog-lives-in-shell-overlay.md`。
 
 > **设备删除与确认框(2026-11-01)**:在用的行也能删(界面先停用、再删除两步);确认框挂 body 居中;中转地址改成选择框(内置 / 自定义)。取舍见 `docs/adr/0268-dsh-panel-owns-the-delete.md`。
 

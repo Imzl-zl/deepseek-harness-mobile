@@ -228,14 +228,7 @@ class _CurrentHostCard extends StatelessWidget {
       if (version != null && version.isNotEmpty) 'DSH $version',
       host.shortCode,
     ];
-    final summary = connectionSummary(
-      state: app.connection,
-      active: app.activeEndpoint,
-      endpoints: app.endpoints,
-      attemptOf: app.attemptOf,
-      hint: app.connectionHint,
-      userDisconnected: app.userDisconnected,
-    );
+    final summary = connectionSummaryOf(app);
 
     return Container(
       padding: const EdgeInsets.all(16),

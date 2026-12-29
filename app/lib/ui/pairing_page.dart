@@ -100,6 +100,14 @@ bool _plaintextPublicRelay(String relayUrl) {
   return !isPrivateOrLoopback(uri.host);
 }
 
+/// 显式名称优先；默认名附上稳定的安装码后缀，让同名手机安装可区分。
+String pairingDeviceName({String? override, String? deviceCode}) {
+  if (override != null) return override;
+  if (deviceCode == null || deviceCode.length < 6) return '我的手机';
+  // 电脑面板与手机设置页都用安装码前六位，三处必须能逐字对上。
+  return '我的手机 · ${deviceCode.substring(0, 6)}';
+}
+
 /// 配对页。
 class PairingPage extends StatefulWidget {
   const PairingPage({
@@ -108,7 +116,7 @@ class PairingPage extends StatefulWidget {
     required this.send,
     required this.transportFor,
     this.onCancel,
-    this.deviceName = '我的手机',
+    this.deviceName,
     this.allowInsecureLocal = false,
     this.allowInsecurePublic = false,
     this.notice,
@@ -134,7 +142,8 @@ class PairingPage extends StatefulWidget {
   final VoidCallback? onCancel;
 
   /// 设备名（电脑侧用它显示"哪台设备"）。
-  final String deviceName;
+  /// 显式名称覆盖默认的「我的手机 · 安装码后缀」。
+  final String? deviceName;
 
   /// 允许本机明文调试（`ws://127.0.0.1`）。
   ///
@@ -310,6 +319,10 @@ class _PairingPageState extends State<PairingPage> {
       // 换一台电脑时它是 null —— 那边没有旧行可替换，报了也白报。
       final previousPairingId = await widget.previousPairingIdOf?.call(offer);
       final deviceCode = await widget.loadDeviceCode?.call();
+      final deviceName = pairingDeviceName(
+        override: widget.deviceName,
+        deviceCode: deviceCode,
+      );
       // 设备身份：主种子 + 派生的两把公钥。主种子此刻只在本页内存里，
       // 确认并配对成功之后才进系统安全存储。
       final masterSeedHex = toHex(randomBytes(32));
@@ -341,7 +354,7 @@ class _PairingPageState extends State<PairingPage> {
         },
         offer: offer,
         identity: identity,
-        deviceName: widget.deviceName,
+        deviceName: deviceName,
         send: widget.send,
         transportFor: widget.transportFor,
         allowInsecureLocal: widget.allowInsecureLocal,
@@ -705,7 +718,10 @@ class _PairingPageState extends State<PairingPage> {
             const SizedBox(height: 16),
             _IdentityCard(
               offer: attempt.offer,
-              deviceName: widget.deviceName,
+              deviceName: pairingDeviceName(
+                override: widget.deviceName,
+                deviceCode: _deviceCode,
+              ),
               fingerprint: _pcFingerprint ?? '',
               // **如实说走的是哪条路**：走局域网却写"中转"，会让人以为中转必须开着。
               dial: attempt.dial,

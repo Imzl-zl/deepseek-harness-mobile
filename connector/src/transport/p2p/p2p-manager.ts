@@ -1,7 +1,8 @@
 /**
  * P2P 的装配点：候选收集 → 打洞 → ARQ → 适配成连接层要的 [DialSocket]。
  *
- * 规范 `docs/subsystems/p2p-direct.md`。这一层是**唯一**把三件东西拼起来的地方：
+ * 规范 `docs/subsystems/p2p-direct.md`；P2P 状态/资源边界见
+ * `docs/adr/0421-pairing-ledger-and-p2p-feedback.md`。这一层是**唯一**把三件东西拼起来的地方：
  *
  * ```text
  * openUdpSocket()          一张双栈 UDP socket（STUN 与打洞与 ARQ 共用一张）
@@ -144,8 +145,9 @@ export interface P2pSession {
 /**
  * 建一条 P2P 通道。
  *
- * 失败（打洞超时 / 对方候选全不可达）**抛 [P2pPunchError]** —— 上层据此静默留在中转
- * 并记原因（`symmetric_both` / `udp_blocked` / `timeout`）。这里不重试：同一次网络环境下
+ * 失败（打洞超时 / 对方候选全不可达）**抛 [P2pPunchError]** —— 上层据此留在中转
+ * 并记录超时事实；仅凭“没收到 ACK”不能准确区分 NAT 类型、防火墙和 UDP 丢包。
+ * 类型保留其它受控拒绝码给协商层使用。这里不重试：同一次网络环境下
  * 反复打洞只是白发 UDP 包（规范 §7）。
  *
  * 顺序上**先打洞、后派生密钥**：派生本身没有副作用，但这样"打洞失败"那条路径上
@@ -180,16 +182,22 @@ export async function establishP2p(options: EstablishP2pOptions): Promise<P2pSes
       ...(options.log === undefined ? {} : { log: options.log }),
     })
     const keepPunch = answerPunches({ socket, connId: options.connId, kPunch: keys.kPunch })
+    let closed = false
+    const close = async (): Promise<void> => {
+      if (closed) return
+      closed = true
+      keepPunch()
+      await arq.close()
+      if (ownsSocket) await socket.close()
+    }
     return {
-      dialSocket: asDialSocket(arq),
+      // 连接层只持有 DialSocket；它的 close 也必须收掉 PUNCH 应答器与 UDP socket，
+      // 不能只退订 ARQ，否则每次成功换腿都会留下一个端口（ADR-0421 的资源边界）。
+      dialSocket: asDialSocket(arq, close),
       peer: result.peer,
       localCandidates,
       punchRttMs: result.rttMs,
-      close: async () => {
-        keepPunch()
-        await arq.close()
-        if (ownsSocket) await socket.close()
-      },
+      close,
     }
   } catch (error) {
     if (ownsSocket) await socket.close()
@@ -209,13 +217,13 @@ export async function establishP2p(options: EstablishP2pOptions): Promise<P2pSes
  * 受控失败（背压）在这里**不丢帧**：`send` 返回 `boolean`，连接层已经在按它的语义排队
  * （`connection.ts` 的 `write` 处理 `false`）。
  */
-export function asDialSocket(arq: UdpArq): DialSocket {
+export function asDialSocket(arq: UdpArq, close?: () => Promise<void>): DialSocket {
   const socket: DialSocket = {
     send: (data) => {
       arq.send(data.endsWith('\n') ? data.slice(0, -1) : data)
     },
     close: () => {
-      void arq.close()
+      void (close === undefined ? arq.close() : close())
     },
     onopen: null,
     onmessage: null,

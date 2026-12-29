@@ -11,7 +11,7 @@ import { createP2pNegotiator } from '../src/transport/p2p/negotiator.js'
 
 const punchKey = Buffer.from('c'.repeat(64), 'hex')
 
-test('协商：候选为空 ⇒ ok:false / udp_blocked（手机据此留在中转）', async () => {
+test('协商：请求方候选为空 ⇒ ok:false / udp_blocked（只证明请求方没有候选）', async () => {
   const negotiator = createP2pNegotiator({ onPunched: () => assert.fail('不该打通') })
   const answer = await negotiator.negotiate({ connId: '0a0b0c0d', punchKey, candidates: [] })
   assert.deepEqual(answer, { ok: false, reason: 'udp_blocked' })

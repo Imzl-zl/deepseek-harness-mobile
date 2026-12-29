@@ -75,6 +75,7 @@ import 'ui/archive_sheet.dart';
 import 'ui/chat_page.dart';
 import 'ui/connection_actions_sheet.dart';
 import 'ui/connection_mode_page.dart';
+import 'ui/connection_summary_block.dart' show connectionSummaryOf;
 import 'ui/dsh_brand.dart';
 import 'ui/dsh_shimmer.dart';
 import 'ui/dsh_toast.dart';
@@ -1294,14 +1295,7 @@ class _DshMobileAppState extends State<DshMobileApp>
       _navContext,
       // 「当前连接」块（连接方式选择器第 1 步）：走的哪条 + 为什么没走首选。
       // 与设置页顶部、聊天页顶栏入口同一块同一套说法（`connectionSummary`）。
-      connection: connectionSummary(
-        state: app.connection,
-        active: app.activeEndpoint,
-        endpoints: app.endpoints,
-        attemptOf: app.attemptOf,
-        hint: app.connectionHint,
-        userDisconnected: app.userDisconnected,
-      ),
+      connection: connectionSummaryOf(app),
       // **换电脑**（与聊天页顶栏那个 sheet 同一份缝）。
       hostSwitch: _hostSwitchSeam,
       // **添加电脑**：同一个 `_openPairing` —— 它只把配对页推到前面，**不动凭据**。
@@ -1955,7 +1949,8 @@ Future<AppModel> _assemble(
     ],
   );
 
-  final app = AppModel(
+  late final AppModel app;
+  app = AppModel(
     // 偏好走同一个库的 `meta` 表（见 `_assembleWithoutCredentials` 同一处）。
     prefs: MetaPreferences(store),
     client: client,
@@ -1999,22 +1994,27 @@ Future<AppModel> _assemble(
     onReconnect: client.reconnect,
     // **P2P 换腿**：打通的通道交给传输层，再走一次**正常重连** —— 关旧中转数据通道、
     // 重新握手、`sync.hello` 带水位续接全在那套既有语义里
-    // （见 `implemented/2026-12-08-p2p-upgrade-seam.md`）。
+    // （状态门闩见 `docs/adr/0421-pairing-ledger-and-p2p-feedback.md`）。
     // 打不通就什么都不做：连接照旧在中转上，用户无感。
     onP2pUpgrade: () async {
       final result = await p2pCoordinator.upgrade();
       if (result is! P2pUpgraded) {
-        // **静默留在中转**，但要在日志里留下原因：这条链在后台，没有界面可看。
+        // 业务照常留在中转；原因同时回 AppModel 给连接面板显示，日志保留详细值。
         if (result is P2pUpgradeRefused) {
           debugPrint('[p2p] 留在了中转：${result.reason}');
+          return result.reason;
         }
-        return;
+        return 'failed';
       }
       debugPrint('[p2p] 换腿 → ${result.peerLabel}');
       transport.adopt(result.transport);
+      // `SyncClient.reconnect()` 会先发一个必然的 closed；它属于 adopt 换腿时序，
+      // 不能被 AppModel 当成新网络周期（ADR-0421）。真实 P2P 仍等传输层回报。
+      app.markP2pSwitching();
       // 失败原因由 `EndpointTransport.connect()` 的 adopted 分支记
       // （`[p2p] 已打通的通道建连失败：…`）：这里只负责推进，不另记一份。
       await client.reconnect();
+      return null;
     },
     // **写回这一台的槽**：端点表与路由记忆都属于当前配对的这台电脑。
     onEndpointsChanged: (list) => pairingStore.saveEndpoints(

@@ -150,13 +150,7 @@ class SettingsPage extends StatelessWidget {
           padding: EdgeInsets.fromLTRB(16, 10, 16, embedded ? 108 : 32),
           children: [
             ConnectionSummaryBlock(
-              connection: connectionSummary(
-                state: app.connection,
-                active: app.activeEndpoint,
-                endpoints: app.endpoints,
-                attemptOf: app.attemptOf,
-                userDisconnected: app.userDisconnected,
-              ),
+              connection: connectionSummaryOf(app),
               onTap: () => unawaited(
                 openConnectionModePage(
                   context,

@@ -20,8 +20,7 @@ import 'package:flutter/material.dart';
 
 import '../core/endpoint.dart';
 import '../data/app_model.dart';
-import '../model/chat_item.dart'
-    show ConnectionStateView, connectionSummary, endpointKindLabel;
+import '../model/chat_item.dart' show ConnectionStateView, endpointKindLabel;
 import '../model/route_policy.dart';
 import '../theme/dsh_colors.dart';
 import '../theme/dsh_icons.dart';
@@ -30,6 +29,7 @@ import 'connection_summary_block.dart'
         ConnectionSummaryBlock,
         addEndpointOnly,
         connectEndpointNow,
+        connectionSummaryOf,
         reconnectNow;
 
 /// 打开这一页（全屏推到栈上）。连接面板与设置页共用。
@@ -66,23 +66,30 @@ class ConnectionModePage extends StatelessWidget {
             // 必须先摆在这里 —— 用户改策略之前得先看见现状。
             // 与设置页顶部那块是同一个组件（一份内容，两处触发点）。
             ConnectionSummaryBlock(
-              connection: connectionSummary(
-                state: app.connection,
-                active: app.activeEndpoint,
-                endpoints: app.endpoints,
-                attemptOf: app.attemptOf,
-                userDisconnected: app.userDisconnected,
-                onP2p: app.onP2p,
-              ),
+              connection: connectionSummaryOf(app),
               onReconnect: () => reconnectNow(context, app),
               reconnecting: app.connection == ConnectionStateView.connecting,
             ),
-            const _SectionTitle('这台手机走哪条路'),
+            if (app.canRetryP2p) ...[
+              Align(
+                alignment: Alignment.centerLeft,
+                child: OutlinedButton.icon(
+                  onPressed: app.retryP2p,
+                  icon: DshIcon('refresh', size: 16, color: c.accentBlue),
+                  label: Text(
+                    app.p2pFailureReason == null ? '尝试 P2P 直连' : '重试 P2P 直连',
+                  ),
+                ),
+              ),
+              const SizedBox(height: 4),
+            ],
+            const _SectionTitle('这台手机的拨号策略'),
+            const _Note('策略用于配对与拨号；改策略不强断当前连接。切到自动时，当前经中转且电脑开放 P2P 会立即尝试升级。'),
             for (final policy in RoutePolicy.values)
               _ChoiceRow(
                 title: policy.label,
                 selected: app.routePolicy == policy,
-                onTap: () => app.devicePrefs.setRoutePolicy(policy),
+                onTap: () => app.setRoutePolicy(policy),
               ),
             const _SectionTitle('可用地址'),
             if (onScanDirect != null) ...[

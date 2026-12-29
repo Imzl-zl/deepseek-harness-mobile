@@ -74,16 +74,20 @@ void main() {
   });
 
   test('一个候选都没有（本机地址不可用 + STUN 无应答）⇒ `no-candidate`', () async {
+    final socket = _TrackingSocket();
     final coordinator = build(
       negotiate: ({required connId, required punchKey, required candidates}) =>
           throw StateError('没有候选就不该发协商'),
       addresses: const ['127.0.0.1', 'fe80::1', '8.8.8.8'],
+      openSocket: () async => socket,
     );
     final result = await runUpgrade(coordinator);
     expect((result as P2pUpgradeRefused).reason, 'no-candidate');
+    expect(socket.closed, isTrue, reason: '没有候选也必须释放已绑定的 socket');
   });
 
   test('电脑拒绝 ⇒ 原样带出原因（`disabled` / `symmetric_both` …）', () async {
+    final socket = _TrackingSocket();
     final coordinator = build(
       negotiate:
           ({required connId, required punchKey, required candidates}) async {
@@ -101,19 +105,24 @@ void main() {
             expect(candidates, isNotEmpty);
             return const P2pNegotiation.refused('symmetric_both');
           },
+      openSocket: () async => socket,
     );
     final result = await runUpgrade(coordinator);
     expect((result as P2pUpgradeRefused).reason, 'symmetric_both');
+    expect(socket.closed, isTrue, reason: '协商拒绝也必须释放已绑定的 socket');
   });
 
   test('电脑回 ok 但候选为空 ⇒ `no-peer-candidate`（不是"拒绝"，但同样打不了）', () async {
+    final socket = _TrackingSocket();
     final coordinator = build(
       negotiate:
           ({required connId, required punchKey, required candidates}) async =>
               const P2pNegotiation.ready([]),
+      openSocket: () async => socket,
     );
     final result = await runUpgrade(coordinator);
     expect((result as P2pUpgradeRefused).reason, 'no-peer-candidate');
+    expect(socket.closed, isTrue, reason: '对端没有候选也必须释放已绑定的 socket');
   });
 
   test('打洞超时 ⇒ `timeout`，且这张 socket 被关掉（不占端口）', () async {
@@ -147,9 +156,14 @@ void main() {
 
     // 电脑侧替身：收到 PUNCH 就回 PUNCH_ACK。
     final peer = network.bind(host: '192.0.2.9');
+    var dataPackets = 0;
     peer.onMessage((bytes, host, port) async {
       final punch = await verifyP2pPunch(bytes: bytes, kPunch: keys.kPunch);
-      if (punch == null || punch.flags != P2pFlags.punch) return;
+      if (punch == null) {
+        dataPackets += 1;
+        return;
+      }
+      if (punch.flags != P2pFlags.punch) return;
       final ack = await encodeP2pPunch(
         flags: P2pFlags.punchAck,
         connId: connId,
@@ -193,6 +207,31 @@ void main() {
     // 交出去的那条**已经打通**：`connect()` 直接交出流，不会再打一轮洞。
     final stream = await upgraded.transport.connect();
     expect(stream, isNotNull);
+    expect(upgraded.transport.send('ownership-check'), isTrue);
+    await Future<void>.delayed(Duration.zero);
+    expect(
+      dataPackets,
+      greaterThan(0),
+      reason: '成功路径的 socket 仍由 UdpTransport 使用',
+    );
     await upgraded.transport.close();
   });
+}
+
+class _TrackingSocket implements UdpSocketPort {
+  @override
+  final int localPort = 40000;
+
+  bool closed = false;
+
+  @override
+  void sendP2p(Uint8List bytes, String host, int port) {}
+
+  @override
+  void onMessage(P2pDatagramHandler? handler) {}
+
+  @override
+  Future<void> close() async {
+    closed = true;
+  }
 }

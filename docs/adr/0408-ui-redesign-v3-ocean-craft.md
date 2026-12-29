@@ -55,3 +55,7 @@ Date: 2026-12-16
   - `connector/client.js` 无 TS 编译检查，视觉演进依赖 `node --check`、`client-i18n.test.ts` 与 `client-panel.test.ts` 守卫。
 - **被取代的旧笔记**：
   - `.agents/notes/archived/2026-12-12-mobile-tablet-ui-redesign.md`（原保守补丁式视觉基调与左抽屉单入口方案被本决定取代，其工程底座中的对比度、触控热区、平板断点与单行遥测均已吸收保留）。
+
+## 迁移关系
+
+- 本条中“保留原槽位（`main` 弹框）”的部分由 [ADR-0420](0420-dialog-lives-in-shell-overlay.md) 部分取代：弹框宿主改到 `shell.overlay`，`main` 同 id 保留兜底；视觉规范与其余决定继续有效。

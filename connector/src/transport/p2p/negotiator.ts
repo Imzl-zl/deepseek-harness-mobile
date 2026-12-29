@@ -53,7 +53,7 @@ export interface P2pNegotiatorPort {
 
 export interface P2pNegotiatorOptions {
   /** 打通用出来的 socket 交给谁（装配层在这里 `makeConnection().attach(socket)`）。 */
-  onPunched: (socket: DialSocket, peer: P2pPeer) => void
+  onPunched: (socket: DialSocket, peer: P2pPeer, close: () => Promise<void>) => void
   log?: P2pLogger
   /** STUN 服务器（默认 `stun.miwifi.com:3478` + `stun.qq.com:3478`）。 */
   stunServers?: readonly string[]
@@ -68,6 +68,7 @@ export function createP2pNegotiator(options: P2pNegotiatorOptions): P2pNegotiato
         // 形状不对是**手机侧的 bug**，不是"网络不行"：回 `udp_blocked` 会把排查带偏。
         throw new Error('p2p.negotiate 参数形状不对（connId 要 8 位十六进制、punchKey 要 32 字节）')
       }
+      // 兼容既有 wire reason；这里的事实只有“请求方没有提供候选”，不证明 UDP 被拦或电脑无地址。
       if (request.candidates.length === 0) return { ok: false, reason: 'udp_blocked' }
 
       const mine = ++generation
@@ -95,7 +96,7 @@ export function createP2pNegotiator(options: P2pNegotiatorOptions): P2pNegotiato
               return
             }
             options.log?.info(`P2P 已打通：${opened.peer.address}:${opened.peer.port}（${opened.punchRttMs}ms）`)
-            options.onPunched(opened.dialSocket, opened.peer)
+            options.onPunched(opened.dialSocket, opened.peer, opened.close)
           },
           (error: unknown) => {
             const reason = (error as { reason?: P2pFailReason }).reason ?? 'timeout'

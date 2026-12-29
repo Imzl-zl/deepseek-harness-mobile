@@ -109,6 +109,8 @@ export interface AdminDeviceRow {
   foreground: boolean
   /** 最后交互时刻（毫秒）；从未交互过就没有这个字段。 */
   lastInteractedAt?: number
+  /** 有未停用的新身份引用这条旧行，待新身份首次握手后由装配层清理。 */
+  replacementPending?: boolean
   /**
    * 此刻这条在线连接的链路：`lan` / `p2p` / `relay`。
    *

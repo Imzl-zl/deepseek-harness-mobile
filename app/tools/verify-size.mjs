@@ -75,7 +75,7 @@ const FILE_BUDGET = [
   ['app/lib/ui/usage_page.dart', 1634], // 图表与列表可分开；2026-11-15 +34 行是"有会话读不出来"那一行（`daysFailed`——电脑侧不再让整页报错，这半份账必须自己说），见 `implemented/2026-11-15-usage-scan-budget-and-diffstat.md`
   ['app/lib/ui/session_drawer.dart', 1650], // 抽屉 + 会话行 + 分组；2026-11-26 工作区行动作 +243 行（`_groupActionsOf` / `_showWorkspaceMenu` / 改名与删除两道 sheet + 三条新回调的注释），其中 `DshGroupAction` 已抽去 `ui/dsh_group_action.dart`（−31 行），1400 → 1650
   ['app/lib/ui/settings_page.dart', 850], // 42 项设置，可按分组分文件；2026-11-14 行内开关换成本项目基线那一枚（`ListTile` + `DshSwitch`，+3 行，见 `implemented/2026-11-14-agent-team-integration.md`）；2026-11-15 版本行连"查 / 确认 / 下载"三段搬去 `ui/app_update_row.dart`（−76 行）；2026-12-08 连接入口收口把「连接方式」行、端点管理卡（拖拽 / 设首选 / 已删除回收站）与「连接状态」行整段搬走（1350 → 871，见 `implemented/2026-12-08-connection-mode-is-the-only-switch.md`）；2026-12-17 分组白卡封装到 `SettingsGroupCard`（900 → 850）
-  ['app/lib/model/chat_item.dart', 1250], // 条目族定义，可按族拆
+  ['app/lib/model/chat_item.dart', 1150], // 条目族定义；连接摘要已移到 `model/connection_summary.dart`
   ['app/lib/ui/takeover.dart', 1250], // 接管队列 + 三种卡
   ['app/lib/data/projection.dart', 1150], // 事件投影，可按事件族拆
   ['app/lib/ui/pairing_page.dart', 1000], // 配对三段式
@@ -88,7 +88,7 @@ const FILE_BUDGET = [
  * 名字必须**唯一**（同名类出现在两个文件里就是抄错了）。
  */
 const CLASS_BUDGET = [
-  ['AppModel', 174], // 2026-12-24 插件簇（6 个方法）整簇搬去 `data/plugin_center.dart`（ADR-0415），180 → 174；页面用转发 getter，不占方法数
+  ['AppModel', 172], // 2026-12-24 插件簇整簇搬去 `data/plugin_center.dart`（ADR-0415）；2026-12-29 P2P 尝试状态移到 `data/app_model_p2p.dart`
   ['ChatPageState', 61], // 面板/文件区/轨迹该各自成 widget；2026-12-13 Phase 2：−4（`_viewOf` / `_turnText` / `_usageText` / `_contextPercent` 与三张统计 sheet 的入口一起搬去 `ui/stats_line.dart` 与检查器页签），65 → 61
   ['_SyncClient', 61], // 收帧 / 恢复 / 写操作三件事在同一类
   ['_DshMobileAppState', 49], // 装配之外的路由回调可下沉；2026-11-26 工作区行：+2（`_newSessionInWorkspace` 与共用的 `_newSessionIn`），47 → 49

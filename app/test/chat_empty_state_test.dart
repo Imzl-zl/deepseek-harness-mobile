@@ -128,7 +128,7 @@ void main() {
       findsOneWidget,
       reason: '空态头条说连接状态（顶栏副标说的是同一句，所以按空态取）',
     );
-    expect(find.text('2 个端点都拨不通（电脑可能不在线，或换了网络地址）'), findsOneWidget);
+    expect(find.text('2 个端点都未建立连接'), findsOneWidget);
     expect(
       find.text('还没有会话'),
       findsNothing,

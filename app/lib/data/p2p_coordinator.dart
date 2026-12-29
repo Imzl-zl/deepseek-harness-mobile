@@ -1,6 +1,7 @@
 /// 跨网 P2P 的**升级尝试**：中转已经 serving 之后，在后台问一次"能不能直连"。
 ///
 /// 规范 `docs/subsystems/p2p-direct.md` §1（三段流程）、§7（与既有通道的关系）。
+/// 资源所有权与失败反馈见 `docs/adr/0421-pairing-ledger-and-p2p-feedback.md`。
 ///
 /// ## 它做什么、不做什么
 ///
@@ -67,8 +68,8 @@ final class P2pUpgraded extends P2pUpgradeResult {
 final class P2pUpgradeRefused extends P2pUpgradeResult {
   const P2pUpgradeRefused(this.reason);
 
-  /// `disabled` / `stun_failed` / `udp_blocked` / `timeout` / `symmetric_both`
-  /// 或本端的 `no-candidate` / `socket-failed`。
+  /// 线上拒绝码（旧码保持原样）或本端的 `no-candidate` / `socket-failed`；UI 只解释
+  /// 代码实际证明的事实，不从旧拒绝码推断 NAT / 防火墙。
   final String reason;
 }
 
@@ -119,6 +120,7 @@ class P2pCoordinator {
   /// 设备行一直显示 relay，而两端一条记录都没有）。
   Future<P2pUpgradeResult> upgrade() async {
     final UdpSocketPort socket;
+    var socketHandedOff = false;
     try {
       socket = await openSocket();
     } catch (error) {
@@ -186,20 +188,24 @@ class P2pCoordinator {
         clock: clock,
         alreadyPunched: punched,
       );
+      // 成功路径把 socket 的所有权交给 UdpTransport；下面的 finally 不得再关它。
+      socketHandedOff = true;
       return P2pUpgraded(
         transport: transport,
         peerLabel: '${punched.host}:${punched.port}',
       );
     } on P2pPunchException catch (error) {
-      await _closeQuietly(socket);
       debugPrint('[p2p] 打洞失败：${error.reason.wire}（${error.message}）');
       return P2pUpgradeRefused(error.reason.wire);
     } catch (error) {
       // 形状/密码学/宿主拒绝：**如实带上原文**（它会进日志），但对用户只是一句
       // "这次没打通"。
-      await _closeQuietly(socket);
       debugPrint('[p2p] 升级失败：$error');
       return P2pUpgradeRefused('failed：$error');
+    } finally {
+      // no-candidate / 协商拒绝 / no-peer-candidate 也是失败路径，不能只靠 catch
+      // 清理。成功时所有权已交给 UdpTransport，由它在 close() 收口。
+      if (!socketHandedOff) await _closeQuietly(socket);
     }
   }
 

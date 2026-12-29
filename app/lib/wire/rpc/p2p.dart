@@ -38,7 +38,7 @@ final class P2pNegotiation {
   /// 电脑侧此刻的候选（`ready` 时非空）。
   final List<P2pCandidate> candidates;
 
-  /// 拒绝原因（`disabled` / `stun_failed` / `udp_blocked` / `timeout` / `symmetric_both`）。
+  /// 拒绝原因码；`udp_blocked` 在当前连接器实现中只表示请求方候选为空，旧码保持兼容但不作 NAT 推断。
   ///
   /// 它要**如实显示**（"当前走中转：双方对称 NAT"），但**不是错误**：连接照旧可用。
   final String? refusal;

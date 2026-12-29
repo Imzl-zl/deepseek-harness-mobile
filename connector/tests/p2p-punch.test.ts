@@ -11,7 +11,8 @@ import { test } from 'node:test'
 
 import { FLAGS, decodeHeader, deriveP2pKeys, encodePunch, randomChallenge, verifyPunch } from '../src/transport/p2p/codec.js'
 import { P2pPunchError, punch, type P2pCandidate } from '../src/transport/p2p/puncher.js'
-import { answerPunches } from '../src/transport/p2p/p2p-manager.js'
+import { answerPunches, asDialSocket } from '../src/transport/p2p/p2p-manager.js'
+import { UdpArq } from '../src/transport/p2p/udp-arq.js'
 import { sendHostFor } from '../src/transport/p2p/udp-socket.js'
 import { drainMicrotasks, memoryUdpPair } from './support/memory-udp.js'
 
@@ -134,6 +135,32 @@ test('打洞：**连上之后仍应答合法 PUNCH**（先通的一端不能收�
   await drainMicrotasks(8)
   assert.equal(replies.length, 1, '退订后不再应答')
   await pair.closeBoth()
+})
+
+test('成功 P2P 的 DialSocket.close 也收口 UDP socket（不只退订 ARQ）', async () => {
+  const pair = memoryUdpPair()
+  const sessionKeys = deriveP2pKeys(punchKey, connId)
+  const arq = new UdpArq({
+    socket: pair.a,
+    connId,
+    sendKey: sessionKeys.kA2B,
+    recvKey: sessionKeys.kB2A,
+    peer: { address: '127.0.0.1', port: pair.b.localPort },
+    keepaliveMs: 60_000,
+  })
+  let closeSession = 0
+  const dial = asDialSocket(arq, async () => {
+    closeSession += 1
+    await arq.close()
+    await pair.a.close()
+  })
+
+  // 连接层只持有 DialSocket；换腿收口必须沿这条窄接口释放完整会话资源。
+  dial.close()
+  await drainMicrotasks(8)
+  assert.equal(closeSession, 1)
+  assert.equal(pair.a.isClosed, true)
+  await pair.b.close()
 })
 
 test('打洞：HMAC 不对的包**不回声**（公网扫描不能被当成对端）', async () => {

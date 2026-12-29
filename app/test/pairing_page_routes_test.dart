@@ -66,6 +66,22 @@ class _DeadTransport implements ChannelTransport {
 }
 
 void main() {
+  test('默认手机名用稳定安装码后缀区分安装，显式名称优先', () {
+    expect(
+      pairingDeviceName(deviceCode: 'AAAAAAAAAAAAAAAAaa1111'),
+      '我的手机 · AAAAAA',
+    );
+    expect(
+      pairingDeviceName(deviceCode: 'BBBBBBBBBBBBBBBBbb2222'),
+      '我的手机 · BBBBBB',
+    );
+    expect(
+      pairingDeviceName(override: '客厅手机', deviceCode: 'AAAAAAAAAAAAAAAAaa1111'),
+      '客厅手机',
+    );
+    expect(pairingDeviceName(), '我的手机');
+  });
+
   testWidgets('降级码：扫完就显式说"只能在同一 Wi-Fi 下使用"，不用等失败才猜', (tester) async {
     await tester.pumpWidget(
       _page(

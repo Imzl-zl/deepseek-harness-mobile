@@ -96,6 +96,8 @@ import 'store.dart';
 import 'subagent_catalog_cache.dart';
 import 'ui_state.dart';
 
+part 'app_model_p2p.dart';
+
 /// 应用级状态。
 ///
 /// ## 名字为什么是 `AppModel` 而不是 `AppState`
@@ -116,7 +118,9 @@ import 'ui_state.dart';
 /// （`hasMore` 说了算），滑动 / 点"加载更多"照样能看到全部。
 const int kSessionRowPageSize = 50;
 
-class AppModel extends ChangeNotifier implements HostStateTarget {
+class AppModel extends ChangeNotifier
+    with AppModelP2pState
+    implements HostStateTarget {
   AppModel({
     required this.client,
     PreferenceStore? prefs,
@@ -440,6 +444,7 @@ class AppModel extends ChangeNotifier implements HostStateTarget {
   /// 当前拨通的那个端点（`null` = 还没连上）。
   ///
   /// 由装配层把 `EndpointTransport.onActivated` 接到这里。
+  @override
   Endpoint? get activeEndpoint => _endpointsBook.activeEndpoint;
 
   /// 报一次"这条连接走的是哪个端点"。
@@ -510,10 +515,11 @@ class AppModel extends ChangeNotifier implements HostStateTarget {
 
   /// 试一次 P2P 升级（阶段 4）。由装配层接到 `data/p2p_coordinator.dart`。
   ///
-  /// **它自己决定"怎么试"**（开 socket、协商、打洞、换腿）；这一层只决定"什么时候试"：
-  /// 进服务态、此刻走的是中转、这台电脑愿意（`caps.p2p`）、策略是 auto，且这一网络
-  /// 周期还没试过。失败就留在中转 —— 那不是错误，不该弹任何东西。
-  final Future<void> Function()? onP2pUpgrade;
+  /// 返回 `null` = 已打通并已交给传输层换腿；返回原因码 = 协商 / 打洞拒绝。
+  /// **它自己决定"怎么试"**（开 socket、协商、打洞、换腿）；这一层只决定"什么时候试"、
+  /// 保留本次状态给 UI。失败仍留在中转，不是连接故障；但不能只把原因藏在 debug 日志。
+  @override
+  final Future<String?> Function()? onP2pUpgrade;
 
   /// **用这个端点立刻连接**（点名连接）。
   ///
@@ -1266,6 +1272,7 @@ class AppModel extends ChangeNotifier implements HostStateTarget {
   /// 当前打开的会话（`null` = 在列表页）。
   String? _currentSid;
 
+  @override
   ConnectionStateView _connection = ConnectionStateView.idle;
 
   /// 最近一次错误（界面显示用；`null` = 没有）。
@@ -1313,6 +1320,7 @@ class AppModel extends ChangeNotifier implements HostStateTarget {
   final StreamController<InteractionSignal> _interactions =
       StreamController<InteractionSignal>.broadcast();
 
+  @override
   bool _disposed = false;
 
   /// 交互信号（开一个待处理项 / 收束一个）。
@@ -1916,6 +1924,7 @@ class AppModel extends ChangeNotifier implements HostStateTarget {
   //
   // 装配顺序：`_prefs` 构造时就有；`UiStateStore` 要等首帧前的 `loadUiState()`
   // 才装上 —— 所以 `DevicePrefs` 拿的是它**取当前 store 的闭包**，不是一份快照。
+  @override
   late final DevicePrefs _devicePrefs = DevicePrefs(
     prefs: _prefs,
     uiState: () => _uiState,
@@ -1934,6 +1943,7 @@ class AppModel extends ChangeNotifier implements HostStateTarget {
   CollapseTiming get collapseTiming => _devicePrefs.collapseTiming;
 
   /// 这台手机想走哪条路（`model/route_policy.dart`）：**配对与连接共用**。
+  @override
   RoutePolicy get routePolicy => _devicePrefs.routePolicy;
 
   /// 会话列表的**组内排序档**（`model/session_order.dart`）：默认「最近更新」。
@@ -2497,26 +2507,6 @@ class AppModel extends ChangeNotifier implements HostStateTarget {
   bool get jobsAvailable => _jobsAvailable;
   bool _jobsAvailable = true;
 
-  /// 电脑侧愿不愿意试跨网打洞（`repo.info.caps.p2p`）。老连接器 ⇒ false。
-  ///
-  /// 它只决定"要不要发起一次真的打洞"（会绑 UDP socket、发一圈包），
-  /// 与 `jobsAvailable` 同一档：缺了不是"少一屏"，而是**根本不该发**。
-  bool get p2pAvailable => _p2pAvailable;
-  bool _p2pAvailable = false;
-
-  /// 此刻这条链路是不是 **P2P 直连**（传输层报的事实，见 `EndpointTransport.onP2p`）。
-  ///
-  /// 界面要显示「P2P 直连」只能靠它：P2P 没有 `Endpoint`，`activeEndpoint` 是 `null`。
-  bool get onP2p => _onP2p;
-  bool _onP2p = false;
-
-  /// 传输层报"这条是不是 P2P"。只在新旧不同时通知（避免每次重连都刷一遍界面）。
-  void reportP2p(bool value) {
-    if (_onP2p == value) return;
-    _onP2p = value;
-    if (!_disposed) notifyListeners();
-  }
-
   // ---- 插件（状态在 `data/plugin_center.dart`，ADR-0415）----
 
   bool get pluginsAvailable => pluginCenter.pluginsAvailable;
@@ -2716,13 +2706,47 @@ class AppModel extends ChangeNotifier implements HostStateTarget {
       _lastError = null;
       // 连上了：重置"已呈递终态"标记（下一次真掉线再按需呈递）。
       _connectionTerminatedSurfaced = false;
+      final adoptedReconnect = _p2pAdoptReconnect;
+      _p2pAdoptReconnect = false;
+      if (_onP2p) {
+        _p2pAttempting = false;
+        _p2pSwitching = false;
+        _p2pFailureReason = null;
+      } else if (_p2pSwitching || adoptedReconnect) {
+        // P2P 打洞已成功，但重连没有停在 P2P：若赢的是直连，它比 P2P 更好；
+        // 若赢的是中转，则如实记录这次换腿没维持住，不在后台马上再打一轮。
+        _p2pAdoptReconnect = false;
+        _p2pSwitching = false;
+        if (activeEndpoint?.kind != EndpointKind.direct) {
+          _p2pFailureReason = 'switch_failed';
+        }
+      }
     } else {
       // **断连期间不排队**（契约 §5.9）：`host` 帧的重取请求在重连那一刻必然过期，
       // 而重连本身由 `landAfterConnect()` → `connectLanding` 整份重取兜底。
       _hostState.dropPending();
-      // **换了一个网络周期**：P2P 那一次尝试的"试过了"作废（换 WiFi / 4G 之后
-      // 打洞的成功率完全不同，不重置等于永远不再试）。
-      if (state == ConnectionState.closed) _p2pAttempted = false;
+      // **换了一个网络周期**：正常连接离开服务态时让 P2P 可在新周期再试。
+      // 若当前正在进行 P2P 换腿/重连，则保留 attempt 门闩：adopted 数据面失败
+      // 也会经过 closed；立即清门闩会在同一网络里约每 3.5 s 重打一轮。
+      if (state == ConnectionState.backoff && _p2pAdoptReconnect) {
+        // adopted 数据面失败后连接层已回到普通退避；失败不清 `_p2pAttempted`。
+        _p2pAdoptReconnect = false;
+        _p2pSwitching = false;
+        _p2pFailureReason = 'switch_failed';
+      } else if (state == ConnectionState.closed && _p2pAdoptReconnect) {
+        // `SyncClient.reconnect()` 先发的 closed 是换腿协议的一部分，不是新网络周期。
+      } else if (state == ConnectionState.closed) {
+        if (_p2pSwitching) {
+          _p2pSwitching = false;
+          _p2pFailureReason = 'switch_failed';
+        } else if (_p2pAttempting) {
+          // 本次协商还没回来；新 serving 先不并发起第二次，等旧尝试结算后补判。
+          _p2pNetworkChangedDuringAttempt = true;
+        } else {
+          _p2pAttempted = false;
+          _p2pFailureReason = null;
+        }
+      }
     }
     // **身份不被认是终态**：连接层确认"不再退避重连"后，把那个终态协议错误
     // 呈递给上层**一次**（`onConnectionTerminated` → `ConnectionRecovery`）。
@@ -2772,30 +2796,6 @@ class AppModel extends ChangeNotifier implements HostStateTarget {
       // 与 `_discoverEndpoints` 同一个时机、同一条纪律：失败只留声，不打断主链。
       _maybeUpgradeToP2p();
     }
-  }
-
-  /// 这一次网络环境里试过 P2P 了没有（换网时才作废）。
-  bool _p2pAttempted = false;
-
-  /// 跨网时试一次"能不能直连"（阶段 4）。
-  ///
-  /// **判据在 `data/p2p_trigger.dart`**（纯函数、可逐条单测）：这一层只负责
-  /// "记着试过了"与"叫装配层去试"，不重新表达那五条条件。
-  void _maybeUpgradeToP2p() {
-    final upgrade = onP2pUpgrade;
-    if (upgrade == null) return;
-    final should = shouldTryP2pUpgrade(
-      serving: true,
-      onRelay: activeEndpoint?.kind == EndpointKind.relay,
-      onP2p: _onP2p,
-      hostSupportsP2p: _p2pAvailable,
-      policy: routePolicy,
-      attemptedThisCycle: _p2pAttempted,
-    );
-    if (!should) return;
-    _p2pAttempted = true;
-    debugPrint('[p2p] 触发一次升级尝试（当前走中转）');
-    unawaited(upgrade());
   }
 
   /// 拉一次 `endpoint.describe` 并并进端点表。
