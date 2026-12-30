@@ -25,6 +25,7 @@ const connectorRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)),
 const workspaceRoot = path.dirname(connectorRoot)
 const versions = [
   { dsh: '0.4.0-rc.1', cordis: '4.3.0', schemastery: '3.21.0' },
+  { dsh: '0.4.0-rc.2', cordis: '4.3.0', schemastery: '3.21.0' },
 ]
 const connectorManifest = JSON.parse(await readFile(path.join(connectorRoot, 'package.json'), 'utf8'))
 const artifactPath = path.join(connectorRoot, 'lib', 'index.js')

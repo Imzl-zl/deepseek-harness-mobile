@@ -25,7 +25,7 @@
 - 电脑端「手机」弹框改挂 root 级 `shell.overlay`（`main` 同 id 保留兜底），点关闭不再卸载/重挂会话；概览新增只读 P2P 状态行（`auto` 且未关 / 已关闭 / 仅自动模式生效）；见 [ADR-0420](<docs/adr/0420-dialog-lives-in-shell-overlay.md>)。
 - 手机清单区分在线连接与有效配对记录，标出待替换身份，默认设备名用安装码前缀区分；P2P 状态拆成配置 / 尝试 / 换腿 / 当前链路，切到 `auto` 即补判、失败可在不掉中转时手动重试；adopt 换腿必然的 `closed` 不清周期门闩，失败路径释放 UDP socket，连接摘要所有入口共用同一映射；超时诊断不猜 NAT 类型，未把同网换腿测试夸成跨 NAT 验收。见 [ADR-0421](<docs/adr/0421-pairing-ledger-and-p2p-feedback.md>)。
 - DSH 版本线：当前 connector `0.1.40` 的 `engines.dsh` 与 DSH peer 为 `>=0.4.0-rc.1 <0.5.0-0`，devDeps 基线
-  `0.4.0-rc.1`（Cordis `4.3.0` / Schemastery `3.21.0`）；`verify-host-compat.mjs` 通过真实 `0.4.0-rc.1`
+  `0.4.0-rc.1`（Cordis `4.3.0` / Schemastery `3.21.0`）；`verify-host-compat.mjs` 通过真实 `0.4.0-rc.1` / `rc.2`
   包边界（Session/Workspace/Subagent/Job 控制器、模型目录、投影与 `WorkspaceFiles` 绝对 `WorkspaceLocation`
   类型声明）。已发布 `0.1.39` 继续服务 DSH `0.3.0-rc.4+` 与 `0.4.0-alpha.1`（真实宿主探针覆盖 rc.4 / rc.5 /
   0.4.0-alpha.1，仍保留 worktree 双键兼容），见 [ADR-0419](<docs/adr/0419-connector-dsh-04-rc1.md>) 与
@@ -42,7 +42,7 @@
 
 ## 验证与发布（2026-12-28）
 
-- Connector：`tsc --noEmit`、`pnpm build`、`pnpm test` **1019/1019**；`verify-host-compat.mjs` 真实 `0.4.0-rc.1`
+- Connector：`tsc --noEmit`、`pnpm build`、`pnpm test` **1019/1019**；`verify-host-compat.mjs` 真实 `0.4.0-rc.1` / `rc.2`
   包边界 **PASS**。
 - App：`dart analyze --fatal-infos lib test integration_test` 无问题，`flutter test --no-pub --timeout 60s`
   **2197/2197**；平台边界 1227、尺寸 / 工具路径门禁全绿。

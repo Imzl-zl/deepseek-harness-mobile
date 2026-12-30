@@ -1,6 +1,6 @@
 /**
  * `engines.dsh` 使用标准 0.4 线 SemVer 范围（`>=0.4.0-rc.1 <0.5.0-0`）：
- * 支持最新的 0.4.0-rc.1 及后续 0.4.x，拒绝 0.3 线与 0.4 alpha。
+ * 0.4.0-rc.1 之后的同线版本先放行，未验证的同线预发布版本也不在加载前拦截。
  */
 import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
@@ -18,6 +18,7 @@ const SUPPORTED_DSH = [
   "0.4.0-rc.2",
   "0.4.0",
   "0.4.1",
+  "0.4.1-alpha.1",
 ] as const
 const REJECTED_DSH = [
   "0.3.0-rc.4",

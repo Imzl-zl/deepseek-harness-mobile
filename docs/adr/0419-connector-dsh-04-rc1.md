@@ -35,6 +35,8 @@ Date: 2026-12-28
 
 本篇取代 [ADR 0418](0418-connector-dsh-040-compat.md) 对当前连接器版本线的结论（把当前源码窗口收窄到 `>=0.4.0-rc.1 <0.5.0-0`，并补上任务与文件面的 RC1 契约）；0418 继续记录已发布的 `0.1.39`。0418 曾部分取代 [ADR 0410](0410-connector-dsh-03-semver-range.md)，0410 对已发布 0.3 插件版本仍有效。
 
+本篇关于“0.4 线只按已验证 RC 与正式版描述”的口径，已由 [ADR-0422](0422-connector-same-line-unverified-versions.md) 部分取代。同线未验证预发布版本的加载准入改为先放行，文件适配、任务语义和真实探针要求继续有效。
+
 ## 验证
 
 - `cd connector && pnpm exec tsc --noEmit && pnpm build && pnpm test` → 类型检查、构建通过；**1017 / 1017** 全过。

@@ -71,3 +71,4 @@ Date: 2026-12-03
 ## 迁移关系
 
 - 相关结论已被 [ADR-0391 0391-dsh-022-rc5-raise](0391-dsh-022-rc5-raise.md) 取代：实测 rc.5 不相容后，“同线更靠后的 rc 一律等价”结论失效。
+- 本篇关于“同线未验证版本先放行”的准入原则，已由 [ADR-0422](0422-connector-same-line-unverified-versions.md) 在 DSH 0.4 线上重新采用；0.2 线的旧结论与版本相容性仍由 ADR-0391 取代。
